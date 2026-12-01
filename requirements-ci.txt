@@ -16,7 +16,7 @@
 # ============================================================================
 # Semgrep - the SAST gate (G29, P0.4.2), the FIRST pip-installed gate tool.
 # ============================================================================
-# Pinned EXACT-version `semgrep==1.183.0` + its COMPLETE transitive dependency
+# Pinned EXACT-version `semgrep==1.187.0` + its COMPLETE transitive dependency
 # tree, every distribution hash-locked. Two version axes are kept distinct (G29):
 #   - the Semgrep BINARY version is pinned HERE (this file, --require-hashes);
 #   - the RULE-PACK version is pinned by VENDORING under scripts/semgrep-rules/.
@@ -981,7 +981,7 @@ semantic-version==2.10.0 \
     --hash=sha256:bdabb6d336998cbb378d4b9db3a4b56a1e3235701dc05ea2690d9a997ed5041c \
     --hash=sha256:de78a3b8e0feda74cabc54aab2da702113e33ac9d9eb9d2389bcf1f58b7d9177
     # via semgrep
-semgrep==1.183.0 \
+semgrep==1.187.0 \
     --hash=sha256:204dce82a74be29cf6d84aa6a32b2244ff7429fafd3d77e0ea44996d0398ba4a \
     --hash=sha256:8e9d96b976d6cb8e1240d454e50245decd52d1329d84540df26c7f06787439f7 \
     --hash=sha256:a06b09d20c5595a31be210283b8ce50251305d49fb6e9214b50329a119779751 \
