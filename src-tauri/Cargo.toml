@@ -241,7 +241,7 @@ winapi-util = "0.1.11"
 # available-memory probe `crate::platform::available_memory_bytes`, the Windows leg of the §0.9/§1.10
 # memory-adaptive concurrency factor. The plan box pre-clears it ("the already-floored `rustix`/`windows-sys`
 # need no new row").
-windows-sys = { version = "0.61.2", features = ["Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+windows-sys = { version = "0.101.0", features = ["Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 # [P4.15.1] §2.12.3 best-effort Linux privilege-drop tier — the Landlock FS-restrict leg: restricts a spawned
 # decoder subprocess's filesystem to {input ro, scratch rw + the read/exec runtime paths it needs to launch and
