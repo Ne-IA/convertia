@@ -109,7 +109,7 @@ uuid = { version = "1.23.3", features = ["serde", "v4"] }
 # (no newly-resolved package). The §0.8 drift-FLOOR row already exists in check-supply-chain's PINNED_FLOORS
 # (added at P1.59, reconcile-to-present), so — unlike tokio-util (P2.133 dep / P2.134 floor) — no paired
 # L(-1) floor box is needed: the floor is satisfied the moment this edge lands.
-walkdir = "2.5.0"
+walkdir = "3.1.0"
 # [P3.6] §2.3.1 `\\?\`-prefix display normalisation for `fs_guard::resolve_identity`'s canonical path
 # (`dunce::canonicalize`; off-Windows a `std::fs::canonicalize` passthrough, so it is called uniformly). Caret-
 # pinned to the lock-resolved 1.0.5 (the normal-lib convention). ALREADY in Cargo.lock via `tauri`, so this
