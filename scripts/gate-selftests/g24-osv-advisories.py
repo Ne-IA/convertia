@@ -396,13 +396,13 @@ def git_repo(d: Path, files: list[str]) -> bool:
 _real_ignores, _real_problems = m.load_ignores(m.IGNORES.read_text(encoding="utf-8"))
 record("the committed scripts/osv-ignores.toml parses clean and holds exactly EXPECTED_IGNORE_COUNT entries",
        _real_problems == [] and len(_real_ignores) == m.EXPECTED_IGNORE_COUNT)
-# [Test-Change: push 4 C2a - old-obsolete+new-correct, build-gates G17 row] old: the pin read 1, the minimatch entry
-# alone, while the scan read pnpm-lock.yaml only. new: 6, the minimatch entry and the five advisories the pinned
-# Semgrep holds in requirements-ci.txt (mcp 1.29.0 four times, opentelemetry-api 1.37.0 once), which the owner-acked
-# commit that adds the PyPI sources accepts, with check-osv-advisories' count moved 1 -> 6 in the same commit;
-# moving the value stays an owner-acked edit of this pin.
-record("EXPECTED_IGNORE_COUNT is frozen at 6 (six accepted advisories; growth is an owner-acked edit of this pin)",
-       m.EXPECTED_IGNORE_COUNT == 6)
+# [Test-Change: push 6 S2 - old-obsolete+new-correct, build-gates G17 row] old: 6, the minimatch entry
+# GHSA-g3hv-75wg-m249 and the five advisories the pinned Semgrep holds in requirements-ci.txt. new: 5, the five:
+# eslint 10.16.0 and typescript-eslint 8.74.0 take minimatch 11.0.10, outside the advisory's range, so the scan no
+# longer reports it and the owner-acked commit that removes the stale entry moves check-osv-advisories' count
+# 6 -> 5 in the same commit; moving the value stays an owner-acked edit of this pin.
+record("EXPECTED_IGNORE_COUNT is frozen at 5 (five accepted advisories; growth is an owner-acked edit of this pin)",
+       m.EXPECTED_IGNORE_COUNT == 5)
 _ci_pins = dict(re.findall(r"(?im)^([a-z0-9][a-z0-9._-]*)==([^\s\\;]+)", (ROOT / "requirements-ci.txt").read_text(
     encoding="utf-8")))
 _ci_pins = {m._pypi_norm(k): v for k, v in _ci_pins.items()}

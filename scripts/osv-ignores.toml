@@ -26,10 +26,6 @@
 schema_version = 1
 
 [[ignore]]
-id = "GHSA-g3hv-75wg-m249"
-reason = "minimatch below 11.0.1 (CVE-2026-118764, MODERATE: denial of service through glob patterns whose parts amplify) is fixed only in 11.0.1, outside the ranges its dependents declare (eslint, @eslint/config-array and @typescript-eslint/typescript-estree ^10, eslint-plugin-react ^3, each so in its latest release); here its 10.x and 3.x copies are dev-only transitives of the lint toolchain, absent from the production dependency graph, and they match only the repo's own patterns (the files and ignores globs of eslint.config.mjs, the `eslint .` of the lint script, the `*` customComponentNames of react/no-danger)"
-
-[[ignore]]
 id = "GHSA-84m7-p3x7-pcfv"
 reason = "mcp 1.29.0 in requirements-ci.txt (CVE-2026-59951, MODERATE: the stateful Streamable HTTP server never reclaims its sessions; fixed in 1.30.0) is held there by the pinned Semgrep, whose every release on PyPI requires mcp==1.29.0 (read 2026-11-03); Semgrep starts an MCP server only under `semgrep mcp`, and the sast job's check-sast --full runs only --validate and --config scans, which import mcp at start-up and start no function of server/streamable_http.py or server/streamable_http_manager.py (measured on 2026-10-29); alert #17, dismissed as vulnerable_code_not_used on 2026-11-03 under the owner direction of 2026-10-29"
 held_by = "mcp@1.29.0"
