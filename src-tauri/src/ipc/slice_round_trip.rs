@@ -149,7 +149,7 @@ fn capture_channel<T: serde::Serialize + Send + Sync + 'static>(
 // real freeze, real in-core CSV→TSV engine, real per-OS publish primitive, real store retention.
 //
 // This is the box's per-OS proof: the SAME test body runs on all three `gate-tooling` legs
-// [ubuntu-22.04, macos-14, windows-2022], so a green here on each runner means that OS's create-only publish
+// (Linux, macOS and Windows), so a green here on each runner means that OS's create-only publish
 // primitive was reached THROUGH THE PRODUCT PATH and produced a readable output — not merely that a
 // primitive-level unit test compiled there. [Build-Session-Entscheidung: P3.66]
 #[tokio::test]

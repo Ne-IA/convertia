@@ -2913,7 +2913,7 @@ mod run_lifecycle {
     // `RunEvent::Opened` through the SAME §7.8.1 funnel via `handle_opened` (P2.56), so the §7.1.1 refuse-busy
     // gate + the §1.1 freeze apply to a macOS Open-with too. The arm is `#[cfg]`-gated to the Apple/mobile
     // targets (compiled out on Win/Linux) — but `include_str!` reads the raw TEXT, so this pins the wiring on
-    // EVERY platform; the arm's compile-correctness is the macos-14 compile-sanity leg. Needles
+    // EVERY platform; the arm's compile-correctness is the macOS compile-sanity leg. Needles
     // `concat!`-assembled (self-match avoidance).
     #[test]
     fn run_event_handler_routes_opened_through_the_funnel() {

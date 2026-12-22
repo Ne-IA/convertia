@@ -91,7 +91,7 @@
 
 - [ ] **P10.8** [BUILD] Execute the cross-platform native build matrix — three native legs, no cross-compile · §6.1.1 §6.1.4 · G30
   needs: P0.4.10, P10.4
-  > the Lane-B stage-1 matrix build on the three native legs (the pinned GitHub-hosted labels `windows-2022`, `macos-14` arm64 building `universal-apple-darwin`, and `ubuntu-22.04`) per §6.1.4; activates the P0.4.10 build-matrix contract. No cross-compile (§6.1.1). Per-leg toolchain (Rust host triple, both macOS targets via `rustup target add`, Node+pnpm) installed through the P0.2.1 pinned fetch-and-verify mechanism.
+  > the Lane-B stage-1 matrix build on the three native legs (the pinned GitHub-hosted labels `windows-2022`, `macos-26` arm64 building `universal-apple-darwin`, and `ubuntu-22.04`) per §6.1.4; activates the P0.4.10 build-matrix contract. No cross-compile (§6.1.1). Per-leg toolchain (Rust host triple, both macOS targets via `rustup target add`, Node+pnpm) installed through the P0.2.1 pinned fetch-and-verify mechanism.
 - [ ] **P10.9** [BUILD] Run `scripts/stage-engines` per leg from the verified engine-asset cache, then `tauri build` · §6.1.3 · G37 G37c G38
   needs: P10.8, P4.52, P10.62
   > **Forward-ref note (DECISION-C ordering inversion, 2026-09-24):** `needs: P10.62` points at the `[!extern]` owner act appended at the end of the phase: check-ci-supply-chain rule (10) REFUSES a restore + `scripts/stage-engines` pair in one job until P10.62 extends it with the sanctioned verify step, so the actor and the extension land first and this box wires the five-step shape the rule recognises. The `[!extern]` STOP holds this box (and its closure) until P10.62 is `[x]`. Acyclic + valid.

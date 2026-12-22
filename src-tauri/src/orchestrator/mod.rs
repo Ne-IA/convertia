@@ -2203,7 +2203,7 @@ async fn convert_item(
     // the failure back: handing `plan()` `source` again makes `input` an unused variable, and dropping the
     // seam call makes this module's `engine_input` import unused (and, without the import, the `pub(crate)`
     // fn itself dead — it is no root in a lib crate). The macOS-only half — that the seam really stages —
-    // is the `isolation::macos` unit test on the macos-14 leg. [Build-Session-Entscheidung: P4.25]
+    // is the `isolation::macos` unit test on the macOS leg. [Build-Session-Entscheidung: P4.25]
     //
     // CALL-SITE CONSTRAINT FOR P4.86 (the concurrent conductor), recorded because THIS box chose the site:
     // this runs BEFORE any §0.9 permit — the serialised-engine lane is acquired below and the global-degree
@@ -11806,7 +11806,7 @@ mod run_conversion_tests {
     // `convert_item` directly (the sibling cancel test's harness) so the test OWNS the `RunScratch` and can
     // read it back afterwards; the run-scope `cleanup_run` never fires here. Off macOS there is nothing to
     // observe — the seam is the identity — so this leg is `cfg`'d to the one target where staging exists
-    // and its first macos-14 CI execution is its validation: a green suite on another OS never ran it.
+    // and its first macOS CI execution is its validation: a green suite on another OS never ran it.
     //
     // NOTE FOR P4.88, which is scheduled to change what this asserts: the staged copy survives its item's
     // terminal transition ONLY because no per-item reclaim exists yet — §2.14.2 `[DECIDED]` requires one,

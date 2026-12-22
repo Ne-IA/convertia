@@ -405,7 +405,7 @@ mod macos_staging_tests {
 
     // §6.4.1 unit (G15), macOS-only: the §3.5.0 entry point really is a pure delegation — it adds POLICY,
     // not mechanism. This is the leg that makes the PORTABLE/GATED split verifiable on its own target rather
-    // than only argued: with it, the macos-14 CI leg covers every line of this module. It cannot run on the
+    // than only argued: with it, the macOS CI leg covers every line of this module. It cannot run on the
     // Build-Loop's Windows host (the macOS target does not compile here at all), so its first execution IS
     // its validation, on that leg. [Build-Session-Entscheidung: P4.24]
     #[cfg(target_os = "macos")]
@@ -476,7 +476,7 @@ mod macos_staging_tests {
     // first-accessor row and P7.16/P7.21/P7.28 all key on. Asserting the seam's path EQUALS the entry's own
     // `src-<jobId>[.<ext>]` product is what pins that routing without a spy: no other producer in this module
     // mints that name. Like its P4.24 sibling above, this cannot run on the Build-Loop's Windows host, so its
-    // first macos-14 CI execution is its validation. [Build-Session-Entscheidung: P4.25]
+    // first macOS CI execution is its validation. [Build-Session-Entscheidung: P4.25]
     #[cfg(target_os = "macos")]
     #[test]
     fn on_macos_the_engine_input_is_the_staged_copy_and_the_original_is_untouched() {

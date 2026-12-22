@@ -244,7 +244,7 @@ windows-x86_64 = { url = "https://github.com/taiki-e/cargo-llvm-cov/releases/dow
 # ratchet). Run at every phase-end sweep (test-strategy §11.2) - never per-push (run cost;
 # gate-status.md row). Upstream ships x86_64-only assets, so the entry declares
 # `missing_platforms = "skip"` (the installer's declared-gap arm): the ci.yml full install
-# on macos-14 (aarch64) SKIPs it visibly. The sweep's run is on windows-x86_64, the
+# on the macOS leg (aarch64) SKIPs it visibly. The sweep's run is on windows-x86_64, the
 # platform of the max_survived_mutants.toml counts (survivor counts are per platform).
 # The linux-x86_64 prebuilt needs glibc >= 2.39: it runs on ubuntu-24.04 and fails on
 # Debian bookworm (2.36) and ubuntu-22.04 (2.35), where

@@ -226,7 +226,7 @@ def install_tool(name: str, entry: dict, dest: Path, platform_key: str, offline:
         # gap in this L(-1) manifest (`missing_platforms = "skip"`, rationale recorded
         # in its `corroboration`); the installer then SKIPs it VISIBLY instead of
         # failing the whole run (first user: cargo-mutants, x86_64-only upstream, the
-        # P3.72 pin - the ci.yml full install runs on macos-14 aarch64). The default
+        # P3.72 pin - the ci.yml full install runs on the aarch64 macOS leg). The default
         # (no declaration) stays FAIL-CLOSED: an undeclared hole is an error, never a
         # silent skip. (Co-Pilot, owner-acked 2026-07-21; g24 legs cover both arms.)
         if entry.get("missing_platforms") == "skip":
