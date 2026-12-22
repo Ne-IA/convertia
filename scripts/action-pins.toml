@@ -60,9 +60,9 @@ image_exempt_reason = ""
 
 [[action]]
 uses = "step-security/harden-runner"
-sha = "46b06cea07f9e64621fdf066ba77ac6915163d43"
+sha = "a0aec960f8e7f7f2a0335a089fb53d28a4bedeab"
 metadata_file = "action.yml"
-metadata_sha256 = "8512e61fd002ae43586094369a23c969597f518208ca1c30f4bc97e1e7d77d1f"
+metadata_sha256 = "cb34e89731ca610095cc85754e61531a7117e1c6cb783291bcec0c8848e6ac61"
 using = "node24"
 nested_uses = []
 image = ""
