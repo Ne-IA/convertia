@@ -19,6 +19,8 @@ Skips with a warning (exit 0) if the pinned binary is absent (a dev box that did
 install-gate-tools); the L4 gate-tooling job installs it and runs this for real. stdlib-only.
 Exit 0 = all held / skipped; 1 = a self-test failed.
 """
+import importlib.machinery
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -164,6 +166,92 @@ for rel, want in EXPECTED_TEXT_ATTR.items():
     record(f"gitattributes: {rel} resolves text={want}", got == want, f"got {got!r}")
 record("gitattributes: tests/corpus/manifest.toml resolves eol=lf",
        attrs.get(("tests/corpus/manifest.toml", "eol")) == "lf")
+
+# --- the driver checks the tracked tree, never a walk, in command-line batches (build-gates G52 row) -------
+# check-editorconfig names the `git ls-files -z` paths present in the work tree and the checker reads only those: a
+# file that appears beside them during the run (the cargo tests' temporary folders under src-tauri/, which the
+# parallel pre-push creates and removes) is never read, so the gate cannot race them; and the paths reach the checker
+# unchanged and after `--`, in batches below Windows' 32767-character command line.
+_driver_path = ROOT / "scripts" / "check-editorconfig"
+_driver_loader = importlib.machinery.SourceFileLoader("check_editorconfig", str(_driver_path))
+ced = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_editorconfig", _driver_loader))
+try:
+    _driver_loader.exec_module(ced)
+    _driver_exited = False
+except SystemExit:                       # an entry point run on import would end this self-test with main()'s exit code
+    _driver_exited = True
+record("loading check-editorconfig as a module runs no entry point (its `__main__` guard holds)", not _driver_exited)
+_GIT_ENV = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+
+def _git(d: Path, *args: str) -> int:
+    return subprocess.run(["git", "-C", str(d), *args], capture_output=True, env=_GIT_ENV, timeout=60).returncode
+
+
+def _repo(d: Path, files: dict[str, bytes], tracked: list[str]) -> bool:
+    shutil.copy(EDITORCONFIG, d / ".editorconfig")
+    for rel, data in files.items():
+        (d / rel).parent.mkdir(parents=True, exist_ok=True)
+        (d / rel).write_bytes(data)
+    return _git(d, "init", "-q") == 0 and _git(d, "add", "--", ".editorconfig", *tracked) == 0
+
+
+_saved_git_env = {k: os.environ.get(k) for k in ("GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL")}
+os.environ.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+try:
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        ok = _repo(d, {"clean.toml": b"a = 1\n", "racing/crlf.toml": b"a = 1\r\nb = 2\r\n"}, ["clean.toml"])
+        rc_walk, out_walk = run_ec(d)
+        record("driver: an untracked CRLF file the checker's own walk flags (rc != 0) is outside the tracked tree: "
+               "the driver passes (rc == 0)",
+               ok and rc_walk != 0 and "crlf.toml" in out_walk and ced.run(d, EC) == 0)
+        record("driver: tracked_files lists the tracked files only, the untracked one absent",
+               ced.tracked_files(d) == [".editorconfig", "clean.toml"])
+        ok = _git(d, "add", "--", "racing/crlf.toml") == 0
+        record("driver: the same CRLF file once tracked fails the driver (rc == 1)", ok and ced.run(d, EC) == 1)
+        (d / "racing" / "crlf.toml").unlink()
+        record("driver: a tracked file missing from the work tree (an unstaged deletion) is skipped: clean (rc == 0)",
+               ced.run(d, EC) == 0 and "racing/crlf.toml" not in ced.tracked_files(d))
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        # a quote, a backslash and a tab are no file-name characters on Windows: those names run on Linux and macOS
+        odd = ["-dash.toml", "space and \u00e4.toml"] + ([] if os.name == "nt" else ['quote"and\\back.toml', "tab\there.toml"])
+        ok = _repo(d, {name: b"a = 1  \n" for name in odd}, odd)
+        listed = ced.tracked_files(d)
+        record("driver: a path starting with '-', one with a space and a non-ASCII letter and (off Windows) one with a "
+               "quote and a backslash and one with a tab reach the driver as git stores them",
+               ok and listed is not None and all(name in listed for name in odd))
+        for name in odd:
+            (d / name).write_bytes(b"a = 1\n")
+        for name in odd:
+            (d / name).write_bytes(b"a = 1  \n")
+            record(f"driver: trailing whitespace in the tracked {name!r} fails the driver (rc == 1; after `--`, no flag)",
+                   ced.run(d, EC) == 1)
+            (d / name).write_bytes(b"a = 1\n")
+        record("driver: the same files clean pass (rc == 0)", ced.run(d, EC) == 0)
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        many = [f"dir-{k:03d}/a-long-file-name-to-fill-the-batch-{k:03d}.toml" for k in range(40)]
+        ok = _repo(d, {name: b"a = 1\n" for name in many}, many)
+        parts = ced.batches(EC, ced.tracked_files(d), 600)
+        record("driver: batches keep the order and every path, each command line within the budget, more than one batch",
+               ok and len(parts) > 1 and [p for b in parts for p in b] == ced.tracked_files(d)
+               and all(len(subprocess.list2cmdline([EC, "--", *b])) <= 600 for b in parts))
+        record("driver: every batch clean -> rc == 0", ced.run(d, EC, 600) == 0)
+        (d / many[-1]).write_bytes(b"a = 1\r\n")
+        record("driver: a CRLF file in the last batch fails the run (rc == 1): every batch runs",
+               ced.run(d, EC, 600) == 1)
+        record("driver: one path longer than the budget gets a batch of its own",
+               ced.batches(EC, ["x" * 700, "y.toml"], 600) == [["x" * 700], ["y.toml"]])
+    with tempfile.TemporaryDirectory() as td:
+        record("driver: no git repository -> `git ls-files` fails -> rc == 2 (fail-closed)", ced.run(Path(td), EC) == 2)
+finally:
+    for _k, _v in _saved_git_env.items():
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
 
 # --- the real repo is clean today (check-editorconfig exits 0) ------------------------------------
 rc = subprocess.run([sys.executable, str(ROOT / "scripts" / "check-editorconfig")]).returncode

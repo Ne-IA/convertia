@@ -8,11 +8,21 @@ enforced. A CRLF drift in a `.sh` hook (or a security doc) is a real Windows foo
 gate caught exactly that on its first run. Rules live in the committed `.editorconfig`; `.gitattributes`
 (`eol=lf`) keeps a Windows checkout from drifting to CRLF in the first place.
 
-editorconfig-checker reads `.editorconfig`, scans the tree from the repo root, respects `.gitignore`
-(so the gitignored `.gate-tools/` binaries are skipped) + auto-skips detected binary files.
+The gate checks the tracked tree: the driver names every path `git ls-files -z` lists from the repository
+root that exists as a file in the work tree (a staged deletion is not listed, an unstaged one is skipped),
+and editorconfig-checker reads `.editorconfig` and checks exactly those files, auto-skipping detected binary
+files. The checker walks no directory, so a file another process creates or removes during the run (the cargo
+tests' temporary folders under src-tauri/, beside this gate in the parallel pre-push) is never read, and an
+untracked file is outside the gate as it is outside every commit. Input model: git's NUL-separated output, each
+path exactly as git stores it (no quoting, so a quote, a backslash, a control character or a non-ASCII byte
+reaches the checker unchanged), decoded as UTF-8 with surrogateescape; a git that fails fails closed (exit 2).
+The paths go to the checker after `--` (none is read as a flag), in batches whose command line stays below
+Windows' CreateProcess limit of 32767 characters, so every OS runs the same batches; each batch runs, and the
+gate fails when any batch fails.
 
 stdlib-only. L(-1) security-critical (scripts/l-neg1-files.toml, G71). Exit: 0 = clean (or binary
-absent on a dev box); 1 = a hygiene violation; 2 = bad invocation / missing .editorconfig.
+absent on a dev box); 1 = a hygiene violation; 2 = bad invocation / missing .editorconfig / `git ls-files`
+failed.
 """
 from __future__ import annotations
 
@@ -26,6 +36,9 @@ for _stream in (sys.stdout, sys.stderr):          # the console's codepage is no
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITORCONFIG = ROOT / ".editorconfig"
+# Windows' CreateProcess takes a command line of at most 32767 characters; a batch's command line, quoted as
+# subprocess quotes it there, stays below BATCH_BUDGET, which leaves headroom for the executable's path.
+BATCH_BUDGET = 30000
 
 
 def ec_bin() -> str | None:
@@ -34,6 +47,52 @@ def ec_bin() -> str | None:
         if cand.is_file():
             return str(cand)
     return shutil.which("editorconfig-checker")
+
+
+def tracked_files(root: Path) -> list[str] | None:
+    """The tracked paths that exist as files in the work tree, from `git ls-files -z` at the root; None when git fails."""
+    try:
+        r = subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", "-z", "--full-name", "--", ":/"],
+                           cwd=str(root), capture_output=True)
+    except OSError:
+        return None
+    if r.returncode != 0:
+        return None
+    names = [n for n in r.stdout.decode("utf-8", errors="surrogateescape").split("\0") if n]
+    return [n for n in names if (root / n).is_file()]
+
+
+def batches(exe: str, paths: list[str], budget: int = BATCH_BUDGET) -> list[list[str]]:
+    """(pure) `paths` in order, cut into batches whose `exe -- <batch>` command line stays within `budget`
+    characters as subprocess.list2cmdline quotes it; a single path longer than the budget gets a batch of its own."""
+    base = len(subprocess.list2cmdline([exe, "--"]))
+    out: list[list[str]] = []
+    cur: list[str] = []
+    size = base
+    for p in paths:
+        cost = len(subprocess.list2cmdline([p])) + 1
+        if cur and size + cost > budget:
+            out.append(cur)
+            cur, size = [], base
+        cur.append(p)
+        size += cost
+    if cur:
+        out.append(cur)
+    return out
+
+
+def run(root: Path, exe: str, budget: int = BATCH_BUDGET) -> int:
+    """Check the tracked tree under `root` with the checker `exe`: 0 clean, 1 a violation, 2 git failed."""
+    files = tracked_files(root)
+    if files is None:
+        print("[G52] FAIL: `git ls-files` failed - cannot list the tracked tree", file=sys.stderr)
+        return 2
+    worst = 0
+    for batch in batches(exe, files, budget):
+        rc = subprocess.run([exe, "--", *batch], cwd=str(root)).returncode
+        if rc != 0:
+            worst = 1
+    return worst
 
 
 def main() -> int:
@@ -45,10 +104,12 @@ def main() -> int:
     if not EDITORCONFIG.is_file():
         print(f"[G52] FAIL: {EDITORCONFIG} missing (the committed policy G52 enforces)", file=sys.stderr)
         return 2
-    r = subprocess.run([eb], cwd=str(ROOT))
-    if r.returncode == 0:
+    rc = run(ROOT, eb)
+    if rc == 0:
         print("[G52] EOL / charset / final-newline / trailing-whitespace hygiene OK")
         return 0
+    if rc == 2:
+        return 2
     print("[G52] FAIL: an EOL/charset/final-newline/trailing-whitespace violation (normalise the file "
           "to LF + utf-8 + a final newline; `.gitattributes` eol=lf prevents the drift)", file=sys.stderr)
     return 1
