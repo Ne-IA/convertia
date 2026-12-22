@@ -46,6 +46,11 @@ reason = "mcp 1.29.0 in requirements-ci.txt (CVE-2026-116684, MODERATE: the serv
 held_by = "mcp@1.29.0"
 
 [[ignore]]
-id = "GHSA-xcq7-p3pf-p88h"
-reason = "opentelemetry-api 1.37.0 in requirements-ci.txt (CVE-2026-114603, MODERATE: TraceState.from_header parses an inbound tracestate in quadratic time; fixed in 1.45.1) is held there by the pinned Semgrep, whose every release on PyPI requires opentelemetry-api~=1.37.0 (read 2026-11-03); check-sast --full never turns Semgrep's tracing on, and Semgrep's one trace-context extraction carries only `traceparent` from two environment variables, so TraceState.from_header and TraceContextTextMapPropagator.extract never run (measured on 2026-10-29); alert #30, dismissed as vulnerable_code_not_used on 2026-11-03 under the owner direction of 2026-10-29"
-held_by = "opentelemetry-api@1.37.0"
+id = "GHSA-qx49-fqc8-xw99"
+reason = "mcp 1.29.0 in requirements-ci.txt (CVE-2026-115563, HIGH: the SDK's OAuth client support, mcp.client.auth, lets the MCP server a client connects to choose where the client's OAuth credentials go; fixed in 1.30.0) is held there by the pinned Semgrep, whose every release on PyPI requires mcp==1.29.0 (read 2026-12-07); Semgrep uses mcp as a server only, and check-sast --full starts no function of client/auth/ (measured on 2026-12-07); alert #38"
+held_by = "mcp@1.29.0"
+
+[[ignore]]
+id = "GHSA-53pm-wgxf-c6qf"
+reason = "wcmatch 8.5.2 in requirements-ci.txt (CVE-2026-132276, MODERATE: with default flags a pattern holding several `*` takes polynomial time to reject a crafted name; fixed in 11.2) is held there by the pinned Semgrep, whose every release on PyPI requires wcmatch~=8.3 (read 2026-12-07); check-sast --full hands wcmatch only the repository's own paths (measured on 2026-12-07), so a crafted name arrives only with the scanned tree itself, a fork pull request's included, whose sast job its timeout-minutes bound; alert #39"
+held_by = "wcmatch@8.5.2"
