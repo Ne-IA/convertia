@@ -204,7 +204,7 @@
 
 ## The engine-source chain — lock validator, anchor enum, consumer verify, SBOM tooling (§3.7 / §3.8 / G37)
 
-> P4.100, the §1.7 `process-wrap` 10 adoption, is not part of the chain: it sits right after P4.94 so the
+> P4.100, the §1.7 `process-wrap` 11 adoption, is not part of the chain: it sits right after P4.94 so the
 > spawn-code major lands before the boxes that build on it.
 
 - [ ] **P4.94** [BUILD,RUST] Build the `lock.rs` Loop half of the engine-source allow-list gate — the (b2) distinct-host validator floor + the committed-manifest binding test · §3.8 §3.7.2 · G37
@@ -213,12 +213,19 @@
   > The uncaged `lock.rs` half of the P4.56.3 allow-list gate. (1) `validate()` rejects, as a `LockViolation`, a `mirrors` row whose `corroboration_urls` are not pairwise on distinct hostnames (§3.8 *Origin model*: the same URL twice, or two URLs on one host), with a planted fixture leg for each; it compares the parsed hostname, never the netloc.
   > (2) The committed-manifest binding test lives in `lock.rs`'s own `#[cfg(test)]` module (`mod lock;` is private): it parses the real `src-tauri/engines.lock` through the one §3.4.4a compile-time embed const (P4.40 or this box, whichever lands first, creates it) and asserts `validate()` is `Ok`, so every owner-acked manifest edit is gated.
   > If the hostname parse promotes `url` (a transitive dependency today) to a direct one, its §0.8 row and floor row land with the dep-add; never hand-roll a netloc split.
-- [ ] **P4.100** [RUST] Upgrade `process-wrap` 9.1.0 → 10.x and re-derive the isolation workarounds against its source · §1.7 §2.12.3 · G29 G31
+- [ ] **P4.100** [RUST] Upgrade `process-wrap` 9.1.0 → 11.1.0 and re-derive the isolation workarounds against its source · §1.7 §2.12.3 · G29 G31
   needs: P4.10, P4.17
-  > Bump `process-wrap` in `src-tauri/Cargo.toml` and `Cargo.lock`, refresh `fuzz/Cargo.lock` and raise its floor in the root `Cargo.toml` pinned-floors table in the same commit (a raise is ordinary box work, §0.8 *Relied-upon floors*).
-  > Re-read 10.x's source for the two residuals `crate::isolation` records (the limit-less own job, the crash-time reap): retire each workaround 10.x makes redundant, keep each it does not, and re-word the comments to the measured behaviour.
-  > Same-commit spec sync: §1.7's Windows kill/reap correction blocks state the measured 10.x behaviour; the FORCED DEVIATION and UPSTREAM notes and the 9.1.x literals retire.
+  > The re-land of Dependabot #86, which superseded #75: bump `process-wrap` in `src-tauri/Cargo.toml` and `Cargo.lock`, refresh `fuzz/Cargo.lock` and raise its floor in the root `Cargo.toml` pinned-floors table in the same commit (a raise is ordinary box work, §0.8 *Relied-upon floors*).
+  > Re-read 11.1.0's source for the two residuals `crate::isolation` records (the limit-less own job, the crash-time reap): retire each workaround 11.1.0 makes redundant, keep each it does not, and re-word the comments to the measured behaviour.
+  > What 11.1.0's source changes against them: `with_wrapper_at` keeps the peer wrappers registered, so with `KillOnDrop` the job carries `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; `wait()` returns once the job is empty; `post_spawn` still runs before the child is resumed.
+  > Same-commit spec sync: §1.7's Windows kill/reap correction blocks state the measured 11.1.0 behaviour; the FORCED DEVIATION and UPSTREAM notes and the 9.1.x literals retire.
   > P4.18.2 and P4.18.3 stay green on all three OS; the macOS lane green is part of done.
+- [ ] **P4.105** [RUST] Upgrade `walkdir` 2.5 → 3.1.1 for the §1.1 intake walk — walkdir's own Windows `MetadataExt` and the `max_open` choice · §1.1 §0.8 · G18 G18a G29
+  > The re-land of Dependabot #91: the code change a bump forces is its own box (roles §5a).
+  > Bump `walkdir` in `src-tauri/Cargo.toml` (the pin and its comment) and `Cargo.lock`, refresh `fuzz/Cargo.lock` and raise its floor in the root `Cargo.toml` pinned-floors table in the same commit (a raise is ordinary box work, §0.8 *Relied-upon floors*).
+  > The forced fix: the Windows attribute read goes through `walkdir::os::windows::MetadataExt`.
+  > `max_open` is decided at the walk with a `[Build-Session-Entscheidung: P4.105]` and a deep-tree test.
+  > Every `walkdir` use compiles and passes on all three OS; the Windows lane green is part of done.
 - [ ] **P4.98** [BUILD] Verify every staged engine byte at the consumer — `stage-engines` hash-on-copy + exact-key select, `fetch-engine-assets` hit re-verify · §6.3.4 §6.1.3 · G37
   needs: P4.27, P4.28
   l-neg1: same-push
