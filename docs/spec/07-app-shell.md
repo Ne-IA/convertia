@@ -994,6 +994,9 @@ record *what actually happened* without showing the user a stack trace.
   **Re-verified 2026-10-29** against the lockfile-pinned **`tauri-plugin-log` 2.10.1** (the
   Co-Pilot Tauri 2.12 re-land): the `KeepOne` arm is unchanged (`fs::remove_file(&self.path)?`)
   and `max_file_size` is still a `u128` byte cap — the ~1× bound stands for this pin.
+  **Re-verified 2026-12-22** against the lockfile-pinned **`tauri-plugin-log` 2.10.2** (the
+  Co-Pilot Tauri 2.13 re-land): the `KeepOne` arm is unchanged (`fs::remove_file(&self.path)?`)
+  and `max_file_size` is still a `u128` byte cap — the ~1× bound stands for this pin.
 
 ### 7.5.3 Redaction stance — reconciling diagnostics with privacy `[DECIDED + REC]`
 

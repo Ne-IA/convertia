@@ -36,8 +36,8 @@ fn main() {
 
 // [Build-Session-Entscheidung: P3.87] The Windows application manifest, embedded by the LINKER for EVERY
 // target of this crate (bin AND the lib unit-test harness). Since the bin+lib split the test suites compile
-// into the LIB test harness, and tauri-build's default packaging ships the app manifest inside the
-// bins-only `resource.lib` — an un-manifested test executable then loads the WinSxS comctl32 **5.82**,
+// into the LIB test harness, and tauri-build before 2.8 shipped the app manifest inside the bins-only
+// `resource.lib` — an un-manifested test executable then loads the WinSxS comctl32 **5.82**,
 // whose export table lacks the v6-only entry points the linked tauri/dialog surface imports
 // (`TaskDialogIndirect`, `SetWindowSubclass`/`DefSubclassProc`/`RemoveWindowSubclass`), so the loader
 // aborts the whole harness with `STATUS_ENTRYPOINT_NOT_FOUND` before any test runs. Cargo offers no
@@ -51,6 +51,11 @@ fn main() {
 // fragment the tauri default does not carry (launch semantics stay byte-equivalent; no-manifest-fragment
 // drift). Windows-only via `CARGO_CFG_WINDOWS` (the TARGET cfg, correct under cross-compilation); the
 // pinned Windows toolchain is msvc (§0.8), so MSVC-style args are the only dialect needed.
+// tauri-build 2.8 links `resource.lib` into every target of the package (`compile_for_everything`,
+// 2.8.1 `src/lib.rs`), so its default manifest member would reach the lib test harness as well;
+// `new_without_app_manifest()` keeps that member out of `resource.lib`, these directives stay the
+// one manifest source and no target gets the manifest twice. The committed manifest equals 2.8.1's
+// default `src/windows-app-manifest.xml` (CR-stripped).
 fn emit_windows_manifest_link_args() {
     if env::var_os("CARGO_CFG_WINDOWS").is_some() {
         let manifest =
