@@ -16,8 +16,8 @@
 # (G50, workflow security) and editorconfig-checker (G52, EOL/charset). The ruleset is
 # `.yamllint` (also L(-1)); it carries no Gnn of its own (the §6.7.1 Lane-A home).
 #
-# REGENERATION (an L(-1), owner-acked change): in a clean Linux py3.12 (== the ubuntu-22.04
-# runner; e.g. `docker run python:3.12-slim`), run:
+# REGENERATION (an L(-1), owner-acked change): in a clean Linux py3.12 (== the CI Linux
+# leg; e.g. `docker run python:3.12-slim`), run:
 #   printf 'yamllint==<new>\n' > req.in
 #   pip install pip-tools && pip-compile --generate-hashes --strip-extras --no-header \
 #     --output-file=- req.in

@@ -166,8 +166,8 @@ build numbers stay tunable against the §6.4 drift matrix, but the floor is fixe
 - **macOS 11 Big Sur and later** (covers the WKWebView feature set React 19 + our
   Tailwind build target need; `minimumSystemVersion: "11.0"`). Universal binary
   (Intel + Apple Silicon).
-- **Linux: a glibc desktop with `libwebkit2gtk-4.1`** (Ubuntu 22.04 LTS-class and
-  newer, Fedora current); shipped as an x86-64 AppImage. ARM is out of v1.
+- **Linux: a glibc desktop with `libwebkit2gtk-4.1`** (Ubuntu 24.04 LTS-class, glibc 2.39,
+  and newer, Fedora current); shipped as an x86-64 AppImage. ARM is out of v1.
 - **Minimum RAM (all platforms) `[DECIDED design; DEFER: corpus-calibrated]`:** **2 GB
   minimum-supported, 4 GB recommended.** The app runs in ≤ 2 GB by bounding concurrency
   (only ≤ the §0.9 degree of items decoded at once, lightweight frozen-set/queue records,
@@ -176,7 +176,7 @@ build numbers stay tunable against the §6.4 drift matrix, but the floor is fixe
   is outside the tested envelope; the exact floor is calibrated against the §6 corpus.
 
 Status: the **floor is `[DECIDED]`** (Windows 10 1809+/11; macOS 11+; Ubuntu
-22.04-LTS-class `libwebkit2gtk-4.1`; x86-64). The architecture is indifferent to the
+24.04 LTS-class `libwebkit2gtk-4.1`, glibc 2.39; x86-64). The architecture is indifferent to the
 exact numbers, and the *shape* is `[DECIDED]`: rely on the OS WebView; an absent WebView
 fails before the core runs (the §6.2.4 download-page note); an old or broken one the core
 observes is the §2.13.5 `WebviewFault` on a native surface; the floor is declared in

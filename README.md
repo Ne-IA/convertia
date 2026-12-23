@@ -70,8 +70,8 @@ The exact published hashes and the signing key are provided with the first relea
 - **Windows 10 (version 1809 / build 17763) or Windows 11**, 64-bit, with the
   **Microsoft Edge WebView2** runtime present (see Prerequisites).
 - **macOS 11 (Big Sur) or later.**
-- **Linux:** a 64-bit glibc desktop with **WebKitGTK 4.1** (Ubuntu 22.04 LTS or
-  newer, current Fedora, and equivalents).
+- **Linux:** a 64-bit glibc desktop with **WebKitGTK 4.1** and glibc 2.39 or newer (Ubuntu
+  24.04 LTS or newer, current Fedora, and equivalents).
 - **Memory:** 2 GB minimum, 4 GB recommended.
 
 ## Running it the first time

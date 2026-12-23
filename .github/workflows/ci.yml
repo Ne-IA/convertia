@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-26, windows-2022]
+        os: [ubuntu-24.04, macos-26, windows-2022]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -76,7 +76,7 @@ jobs:
       # dlopen'd tray (libappindicator-sys uses the libloading crate; x11-dl its own dlopen/libc wrapper —
       # neither needs a build-time `-dev`) are deliberately NOT installed here. These are CI build-ENVIRONMENT deps, NOT shipped/trust-bearing (the portable
       # AppImage locates the host WebKitGTK and never bundles it, §6.1/§0.3.1), so they track the runner image rather than
-      # the pinned gate-tool/engine set; webkit2gtk-4.1 = the §0.3.1 Ubuntu-22.04 floor. The Linux-CI
+      # the pinned gate-tool/engine set; webkit2gtk-4.1 = the §0.3.1 Linux floor. The Linux-CI
       # analogue of the local MSVC/WebView2 dev runway. Positioned here in the environment-setup block so it
       # precedes EVERY Rust-compiling step below — the G19 `cargo run -p xtask -- codegen` regen (live since
       # P1.28), the G3/G4 rust-lint contract, and any live-Rust gate self-test in the G10 canary — each of
@@ -121,6 +121,20 @@ jobs:
             delay=$((delay * 2 < 60 ? delay * 2 : 60))
           done
           sudo apt-get install -y --no-download "${pkgs[@]}"
+      # The net-ns unit test (src-tauri/src/platform/mod.rs) asserts its applied arm only where unprivileged user
+      # namespaces work; the Ubuntu kernel restricts them in combination with AppArmor (the Ubuntu 24.04 release
+      # notes, "Unprivileged user namespace restrictions"), and the test then takes its degrade arm. The job owns
+      # its VM and has passwordless sudo there (the §6.1.4 runner-image assumptions), so the Linux leg lifts the
+      # restriction on its own VM before the first Rust-compiling step (the G10 canary below), then prints the
+      # setting and an `unshare --user --map-root-user --net true` probe; the two reads never fail the step.
+      - name: 'Unprivileged user namespaces for the net-ns test: lift the AppArmor restriction on this VM (Linux; the state printed)'
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          rc=0
+          unshare --user --map-root-user --net true || rc=$?
+          echo "unshare --user --map-root-user --net true: exit $rc"
       # Node + pnpm via corepack (the runner ships Node; corepack activates the pinned pnpm@10.34.7 from
       # package.json's packageManager). Linux-only: the §6.7.1 JS legs (tsc/eslint/stylelint/prettier/
       # vitest + vitest-axe) are OS-agnostic, so they run ONCE on the Linux leg — populating node_modules
@@ -316,7 +330,7 @@ jobs:
 
   workflow-security:
     name: workflow-security
-    runs-on: ubuntu-22.04           # OS-independent audit; Linux-only saves macOS minutes (G56 cost discipline)
+    runs-on: ubuntu-24.04           # OS-independent audit; Linux-only saves macOS minutes (G56 cost discipline)
     timeout-minutes: 37             # 10 for the run + 27 for its slowest retried fetch, a gate-tool download (632 + 300 + 632 s; computed by g24-net-retry.py, build-gates §0)
     steps:
       # This job reads the REPO_ADMIN_READ_TOKEN secret (G56a --enforce), so G56 requires an
@@ -390,7 +404,7 @@ jobs:
 
   sast:
     name: sast
-    runs-on: ubuntu-22.04           # Semgrep is a Linux SAST source-scan (OS-independent findings); ubuntu-only saves macOS/Windows minutes (G56 cost discipline)
+    runs-on: ubuntu-24.04           # Semgrep is a Linux SAST source-scan (OS-independent findings); ubuntu-only saves macOS/Windows minutes (G56 cost discipline)
     timeout-minutes: 42             # 15 for the run + 27 for its slowest retried fetch, a gate-tool download (632 + 300 + 632 s; computed by g24-net-retry.py, build-gates §0)
     steps:
       - name: Checkout
@@ -426,7 +440,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-26, windows-2022]
+        os: [ubuntu-24.04, macos-26, windows-2022]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -534,7 +548,7 @@ jobs:
   # cache cannot be poisoned from a fork.
   engine-asset-plan:
     name: engine-asset-plan
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       fetch: ${{ steps.plan.outputs.fetch }}
@@ -613,7 +627,7 @@ jobs:
     name: engine-asset-populate
     needs: engine-asset-plan
     if: needs.engine-asset-plan.outputs.fetch != '[]'
-    runs-on: ubuntu-22.04              # a fetch is a download + verify + unpack — OS-independent, so the cheapest runner serves every triple (G56 cost discipline)
+    runs-on: ubuntu-24.04              # a fetch is a download + verify + unpack — OS-independent, so the cheapest runner serves every triple (G56 cost discipline)
     timeout-minutes: 59                # 30 for the run + 29 for its slowest retried fetch, an engine-asset fetch (720 + 300 + 720 s; computed by g24-net-retry.py, build-gates §0)
     strategy:
       fail-fast: false
@@ -657,7 +671,7 @@ jobs:
     name: engine-asset-compile
     needs: [engine-asset-plan, engine-asset-populate]
     if: needs.engine-asset-plan.outputs.compile != '[]'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 65            # 45 for the run + 20 for its slowest retried fetch, the apt-get loop (440 + 300 + 440 s; computed by g24-net-retry.py, build-gates §0)
     container:
       # The §6.1.3 digest-pinned build container (the P4.28.1 .github/** half): base image pinned

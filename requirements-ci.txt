@@ -35,7 +35,7 @@
 #
 # REGENERATION (on a version bump - an L(-1), owner-acked change): in the pinned
 # CI environment (clean python:3.12 on a manylinux glibc>=2.34 base == the
-# ubuntu-22.04 runner), run
+# CI Linux leg), run
 #   printf 'semgrep==<new>\n' > requirements.in
 #   pip-compile --generate-hashes --strip-extras --no-header \
 #     --output-file=- requirements.in

@@ -45,7 +45,7 @@ concurrency:
 jobs:
   advisories:
     name: advisories
-    runs-on: ubuntu-22.04   # every lock is OS-agnostic, so one Linux run reads them all (G56 cost discipline)
+    runs-on: ubuntu-24.04   # every lock is OS-agnostic, so one Linux run reads them all (G56 cost discipline)
     timeout-minutes: 42     # 15 for the run + 27 for its slowest retried fetch, a gate-tool download (632 + 300 + 632 s; computed by g24-net-retry.py, build-gates §0)
     steps:
       - name: 'Harden the runner — egress block (the advisory sources only)'

@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-26]
+        os: [ubuntu-24.04, macos-26]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,9 +85,9 @@ jobs:
       - name: 'G18a: the committed sub-workspace lockfile satisfies its manifest as-is (--locked)'
         working-directory: fuzz
         run: cargo metadata --locked --format-version 1 > /dev/null
-      # the gate script needs tomllib (Python >= 3.11); ubuntu-22.04's system python3 is 3.10, so the
-      # SAME SHA-pinned setup-python@3.12 every other python-invoking workflow uses is mandatory here
-      # (the R1 sonnet P0 - local green on 3.13 masked the runner's 3.10).
+      # the gate script needs tomllib (Python >= 3.11), and a runner's system python3 follows its image, so
+      # the SAME SHA-pinned setup-python@3.12 every other python-invoking workflow uses is mandatory here
+      # (the R1 sonnet P0 - local green on 3.13 masked the Linux runner's system 3.10).
       - name: 'Python 3.12 for the stdlib gate scripts (tomllib >= 3.11)'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

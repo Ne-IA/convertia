@@ -986,7 +986,7 @@ is concretely:
 | Notable | `ffmpeg`/`ffprobe`/`pdftotext`/`pandoc`/`convertia-imgworker` `.exe` are `externalBin` triple-suffixed (x264 is linked inside FFmpeg; LibreOffice is a resource tree, §3.3.1) | code-signing/notarization **out of scope** (SSOT) — unsigned `.app`; the integrity-hash trust substitute (§6.2) applies | AppImage carries glibc-compatible engine builds (no musl build) |
 
 The **supported-OS floor** per platform is **`[DECIDED]` in §0.3.1** (Win10 1809+/11;
-macOS 11+; Ubuntu-22.04-LTS-class WebKitGTK; exact build numbers `[DEFER: §6.4]`).
+macOS 11+; Ubuntu 24.04 LTS-class WebKitGTK, glibc 2.39; exact build numbers `[DEFER: §6.4]`).
 §3.4 only notes that *engine* binaries pin their own min-OS (e.g. a macOS FFmpeg
 built for the chosen min `MACOSX_DEPLOYMENT_TARGET`) and that floor must not exceed
 §0.3.1's.

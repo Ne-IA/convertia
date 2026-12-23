@@ -68,12 +68,12 @@ for _stream in (sys.stdout, sys.stderr):          # the console's codepage is no
 # sync with the ci.yml job matrix (DoD item 2); a SUBSET assertion, so P0.3/P0.4 adding heavier
 # required checks on the GitHub side never red-fails this - it asserts OUR minimum is enforced.
 EXPECTED_REQUIRED_CHECKS = (
-    "gate-tooling (ubuntu-22.04)",
+    "gate-tooling (ubuntu-24.04)",
     "gate-tooling (macos-26)",
     "gate-tooling (windows-2022)",
     "workflow-security",
     "sast",                       # G29 Semgrep + shellcheck SAST job (P0.4.2; owner adds it to branch protection)
-    "compile-sanity (ubuntu-22.04)",   # §6.7.1 step-5 compile+link the Tauri app on each OS (P1.58; added to the live ruleset + here in P1.61)
+    "compile-sanity (ubuntu-24.04)",   # §6.7.1 step-5 compile+link the Tauri app on each OS (P1.58; added to the live ruleset + here in P1.61)
     "compile-sanity (macos-26)",
     "compile-sanity (windows-2022)",
 )
