@@ -220,7 +220,7 @@
   > What 11.1.0's source changes against them: `with_wrapper_at` keeps the peer wrappers registered, so with `KillOnDrop` the job carries `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; `wait()` returns once the job is empty; `post_spawn` still runs before the child is resumed.
   > Same-commit spec sync: §1.7's Windows kill/reap correction blocks state the measured 11.1.0 behaviour; the FORCED DEVIATION and UPSTREAM notes and the 9.1.x literals retire.
   > P4.18.2 and P4.18.3 stay green on all three OS; the macOS lane green is part of done.
-- [ ] **P4.105** [RUST] Upgrade `walkdir` 2.5 → 3.1.1 for the §1.1 intake walk — walkdir's own Windows `MetadataExt` and the `max_open` choice · §1.1 §0.8 · G18 G18a G29
+- [x] **P4.105** [RUST] Upgrade `walkdir` 2.5 → 3.1.1 for the §1.1 intake walk — walkdir's own Windows `MetadataExt` and the `max_open` choice · §1.1 §0.8 · G18 G18a G29
   > The re-land of Dependabot #91: the code change a bump forces is its own box (roles §5a).
   > Bump `walkdir` in `src-tauri/Cargo.toml` (the pin and its comment) and `Cargo.lock`, refresh `fuzz/Cargo.lock` and raise its floor in the root `Cargo.toml` pinned-floors table in the same commit (a raise is ordinary box work, §0.8 *Relied-upon floors*).
   > The forced fix: the Windows attribute read goes through `walkdir::os::windows::MetadataExt`.

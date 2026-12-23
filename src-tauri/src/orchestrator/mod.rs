@@ -4177,6 +4177,10 @@ enum WalkAbort {
     FatalRoot(FatalWalkRoot),
 }
 
+/// The most directories the §1.1 intake walk holds open at once — walkdir's `max_open` (P4.105). The choice and
+/// its reason are recorded at the walk in [`walk_intake_roots`].
+const INTAKE_WALK_MAX_OPEN: usize = 32;
+
 /// **Step 1 of the §2.4.1 freeze spine (P2.64)** — expand the dropped/picked intake roots into a flat,
 /// **depth-first** list of candidate file paths (the input the §1.2 detection stage classifies). The WebView
 /// cannot enumerate a directory (§0.4), so a dropped/picked FOLDER is walked recursively in Rust; a dropped
@@ -4254,9 +4258,19 @@ fn walk_intake_roots(
         // DISCOVERED entry is pruned — a hidden DIR is not descended AND a hidden FILE is skipped — but the
         // dropped ROOT (`depth() == 0`) is EXEMPT (the user chose it explicitly; the ignore-list governs
         // RECURSION, §1.1). A dropped FILE root walks as a single entry.
+        // `max_open`: [Build-Session-Entscheidung: P4.105 — at most `INTAKE_WALK_MAX_OPEN` (32) directories open
+        // at once, not walkdir 3's unbounded default, which keeps one descriptor per open ancestor, as many as the
+        // tree is deep: past the process's soft descriptor limit such a walk cannot open the next directory and
+        // loses that subtree, and while it is that deep every other open of the process fails the same way.
+        // Bounded, a tree of up to 32 directory levels, the root included, is walked exactly as by the default,
+        // every ancestor open (walkdir 3's descriptor-relative traversal); deeper, walkdir closes the oldest open
+        // ancestor, keeps its unyielded entries in memory and opens a subdirectory among them by its path from
+        // the root, as walkdir 2 opened every directory, and an open that fails there is a per-item read error:
+        // an `Unreadable` skip, and the walk continues (§1.1).]
         let walk = WalkDir::new(root)
             .follow_links(false)
             .sort_by_file_name()
+            .max_open(INTAKE_WALK_MAX_OPEN)
             .into_iter()
             .filter_entry(|entry| entry.depth() == 0 || !entry_is_hidden_or_system(entry));
         for entry in walk {
@@ -4387,7 +4401,7 @@ fn entry_is_hidden_or_system(entry: &walkdir::DirEntry) -> bool {
 /// metadata error is treated as not-attribute-hidden (the entry is still classified by name above).
 #[cfg(windows)]
 fn windows_attr_hidden(entry: &walkdir::DirEntry) -> bool {
-    use std::os::windows::fs::MetadataExt;
+    use walkdir::os::windows::MetadataExt;
     const FILE_ATTRIBUTE_HIDDEN: u32 = 0x0000_0002;
     const FILE_ATTRIBUTE_SYSTEM: u32 = 0x0000_0004;
     entry
@@ -5692,6 +5706,47 @@ mod walk_tests {
             vec![deep, mid, top],
             "§1.9: depth-first, per-directory-sorted — a/b/deep.csv, then a/mid.csv, then top.csv; only the \
              3 files (directory entries are descended, not yielded)"
+        );
+    }
+
+    // §1.1/§1.9 (P4.105): a directory chain DEEPER than the walk's `max_open` bound. Every level holds `a.csv`, the
+    // next level `d/`, a subdirectory `e/` with one `f.csv`, and `z.csv` (`a.csv` < `d` < `e` < `z.csv`), so the walk
+    // closes its oldest open ancestors on the way down and, on the way back up, yields their buffered entries and
+    // opens each closed ancestor's `e/` by its path from the root. Every file is a candidate, in the depth-first,
+    // per-directory-sorted §1.9 order (each level's `a.csv` top-down, then each level's `e/f.csv` and `z.csv`
+    // bottom-up), and nothing is skipped. One-letter directory names keep the deepest path far inside Windows'
+    // 260-character `MAX_PATH` under the temp root.
+    #[test]
+    fn walk_of_a_chain_deeper_than_max_open_yields_every_file_in_order() {
+        let tmp = tempdir().expect("tempdir");
+        let root = tmp.path();
+        let depth = INTAKE_WALK_MAX_OPEN + 8;
+        let (mut down, mut up) = (Vec::new(), Vec::new());
+        let mut dir = root.to_path_buf();
+        for _ in 0..=depth {
+            down.push(touch(&dir, "a.csv"));
+            up.push((touch(&dir, "e/f.csv"), touch(&dir, "z.csv")));
+            dir.push("d");
+        }
+        let walk = walk_ok(&[root.to_path_buf()]);
+        assert_eq!(
+            walk.files.len(),
+            3 * (depth + 1),
+            "§1.1: every file of the chain is a candidate"
+        );
+        let mut want = down;
+        for (f, z) in up.into_iter().rev() {
+            want.push(f);
+            want.push(z);
+        }
+        assert_eq!(
+            walk.files, want,
+            "§1.9: depth-first, per-directory-sorted, past the max_open bound"
+        );
+        assert!(
+            walk.skipped.is_empty(),
+            "§1.1: nothing is skipped, got {:?}",
+            walk.skipped
         );
     }
 

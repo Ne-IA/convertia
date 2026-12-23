@@ -35,7 +35,7 @@ authors = ["Ne-IA and ConvertIA contributors"]
 [workspace.metadata.convertia.pinned-floors]
 tauri-specta = "2.0.0-rc.25"   # §0.4.5 IPC codegen (the bindings.ts surface)
 specta = "2.0.0-rc.25"         # §0.4.5 type introspection (coupled to tauri-specta)
-walkdir = "2.5.0"              # §1.1 recursive intake
+walkdir = "3.1.1"              # §1.1 recursive intake
 tempfile = "3.27.0"            # §0.8 owned-scratch atomic write
 proptest = "1.11.0"            # §6.4.2 Rust property-test library (dev-only; a floor is keyed by crate)
 tokio-util = "0.7.18"          # §0.4.4/§1.7 CancellationToken

@@ -103,13 +103,14 @@ tokio-util = "0.7.18"
 uuid = { version = "1.23.3", features = ["serde", "v4"] }
 # [P2.64] §1.1 recursive intake — the depth-first folder walk (`crate::orchestrator::walk_intake_roots`)
 # that expands a dropped/picked FOLDER into candidate file paths (the §2.4.1 freeze-spine step 1; the WebView
-# cannot enumerate a directory, §0.4). Caret-pinned to the lock-resolved 2.5.0 (the normal-lib convention
+# cannot enumerate a directory, §0.4). Caret-pinned to the lock-resolved 3.1.1 (the normal-lib convention
 # `serde`/`uuid`/`tokio-util` use; `=`-exact is reserved for the codegen-coupled specta tools); no extra
-# features. ALREADY in Cargo.lock transitively (via the dev/build graph), so this is a direct-edge promotion
-# (no newly-resolved package). The §0.8 drift-FLOOR row already exists in check-supply-chain's PINNED_FLOORS
-# (added at P1.59, reconcile-to-present), so — unlike tokio-util (P2.133 dep / P2.134 floor) — no paired
-# L(-1) floor box is needed: the floor is satisfied the moment this edge lands.
-walkdir = "2.5.0"
+# features. [P4.105] 3.1.1, the re-land of Dependabot #91, is a newly resolved package: `Cargo.lock` keeps
+# walkdir 2.5.1 beside it for the Tauri crates and `jni`, which require 2.x. Its §0.8 floor is the walkdir row
+# of the root `Cargo.toml` pinned-floors table, raised to 3.1.1 in the same commit. walkdir 3 has its own
+# metadata types, so the Windows attribute read takes `walkdir::os::windows::MetadataExt`; the walk sets
+# `max_open` (both in `crate::orchestrator`).
+walkdir = "3.1.1"
 # [P3.6] §2.3.1 `\\?\`-prefix display normalisation for `fs_guard::resolve_identity`'s canonical path
 # (`dunce::canonicalize`; off-Windows a `std::fs::canonicalize` passthrough, so it is called uniformly). Caret-
 # pinned to the lock-resolved 1.0.5 (the normal-lib convention). ALREADY in Cargo.lock via `tauri`, so this
