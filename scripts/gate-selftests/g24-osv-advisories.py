@@ -396,23 +396,22 @@ def git_repo(d: Path, files: list[str]) -> bool:
 _real_ignores, _real_problems = m.load_ignores(m.IGNORES.read_text(encoding="utf-8"))
 record("the committed scripts/osv-ignores.toml parses clean and holds exactly EXPECTED_IGNORE_COUNT entries",
        _real_problems == [] and len(_real_ignores) == m.EXPECTED_IGNORE_COUNT)
-# [Test-Change: push 6 S3 - old-obsolete+new-correct, build-gates G17 row] old: 5, mcp 1.29.0 four times and
-# opentelemetry-api 1.37.0 once, each held by the pinned Semgrep. new: 6: the Semgrep pin moves opentelemetry-api
-# to 1.45.3, past GHSA-xcq7-p3pf-p88h, whose entry leaves as stale, and still holds mcp 1.29.0 and wcmatch 8.5.2,
-# whose GHSA-qx49-fqc8-xw99 and GHSA-53pm-wgxf-c6qf the owner-acked commit accepts, moving check-osv-advisories'
-# count 5 -> 6 in the same commit; moving the value stays an owner-acked edit of this pin.
-record("EXPECTED_IGNORE_COUNT is frozen at 6 (six accepted advisories; growth is an owner-acked edit of this pin)",
-       m.EXPECTED_IGNORE_COUNT == 6)
+# [Test-Change: push 7 p7-7s - old-obsolete+new-correct, build-gates G17 row] old: 6, mcp 1.29.0 five times and
+# wcmatch 8.5.2 once, each held by the pinned Semgrep. new: 7: the pinned Semgrep still holds wcmatch 8.5.2, whose
+# GHSA-5fhc-4v76-7q52 (fixed in 13.0.0) the owner-acked commit accepts, moving check-osv-advisories' count 6 -> 7
+# in the same commit; moving the value stays an owner-acked edit of this pin.
+record("EXPECTED_IGNORE_COUNT is frozen at 7 (seven accepted advisories; growth is an owner-acked edit of this pin)",
+       m.EXPECTED_IGNORE_COUNT == 7)
 _ci_pins = dict(re.findall(r"(?im)^([a-z0-9][a-z0-9._-]*)==([^\s\\;]+)", (ROOT / "requirements-ci.txt").read_text(
     encoding="utf-8")))
 _ci_pins = {m._pypi_norm(k): v for k, v in _ci_pins.items()}
 _held = [e.held_by for e in _real_ignores.values() if e.held_by is not None]
-# [Test-Change: push 6 S3 - old-obsolete+new-correct, build-gates G17 row] old: five held_by pins (mcp 1.29.0 four
-# times, opentelemetry-api 1.37.0 once). new: six, mcp 1.29.0 five times and wcmatch 8.5.2 once, each still the pin
-# in requirements-ci.txt; the opentelemetry-api entry left with its pin.
-record("the committed held_by pins: six, each the vulnerable package's own exact pin in requirements-ci.txt, none "
+# [Test-Change: push 7 p7-7s - old-obsolete+new-correct, build-gates G17 row] old: six held_by pins (mcp 1.29.0
+# five times, wcmatch 8.5.2 once). new: seven, mcp 1.29.0 five times and wcmatch 8.5.2 twice, each still the pin in
+# requirements-ci.txt.
+record("the committed held_by pins: seven, each the vulnerable package's own exact pin in requirements-ci.txt, none "
        "naming Semgrep (plan-lint check 32 keeps its version in requirements-ci.txt alone)",
-       len(_held) == 6 and all(_ci_pins.get(m._pypi_norm(n)) == v for n, v in _held)
+       len(_held) == 7 and all(_ci_pins.get(m._pypi_norm(n)) == v for n, v in _held)
        and not any(m._pypi_norm(n) == "semgrep" for n, _ in _held))
 for _name, (_id, _alias, _eco, _pkg) in FIXTURES.items():
     _raw = (FX / _name).read_bytes()

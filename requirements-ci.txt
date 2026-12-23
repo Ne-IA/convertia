@@ -112,6 +112,10 @@
 # prelude, run in-container). Like every release from 1.183.0 on, it requires mcp==1.29.0 and wcmatch~=8.3,
 # so mcp 1.29.0 and wcmatch 8.5.2 stay and the six held_by acceptances of scripts/osv-ignores.toml hold.
 # Co-Pilot, owner-acked.
+# Accepted 2026-12-23: GHSA-5fhc-4v76-7q52 (CVE-2026-141598, Dependabot alert #48) on wcmatch 8.5.2, fixed in
+# 13.0.0, a security act (roles §5a): the pinned release requires wcmatch~=8.3, as every release from it to the
+# newest does (read 2026-12-23), so wcmatch 8.5.2 stays and the body does not move; the seven held_by acceptances
+# of scripts/osv-ignores.toml are mcp's five and wcmatch's two. Co-Pilot, owner-acked.
 # No other file names the pin: plan-lint check 32 requires the header line above to name it
 # and reds any other tracked text file that names a Semgrep version (the check's own canary
 # excepted), so a bump edits this file alone.

@@ -54,3 +54,8 @@ held_by = "mcp@1.29.0"
 id = "GHSA-53pm-wgxf-c6qf"
 reason = "wcmatch 8.5.2 in requirements-ci.txt (CVE-2026-132276, MODERATE: with default flags a pattern holding several `*` takes polynomial time to reject a crafted name; fixed in 11.2) is held there by the pinned Semgrep, whose every release on PyPI requires wcmatch~=8.3 (read 2026-12-07); check-sast --full hands wcmatch only the repository's own paths (measured on 2026-12-07), so a crafted name arrives only with the scanned tree itself, a fork pull request's included, whose sast job its timeout-minutes bound; alert #39"
 held_by = "wcmatch@8.5.2"
+
+[[ignore]]
+id = "GHSA-5fhc-4v76-7q52"
+reason = "wcmatch 8.5.2 in requirements-ci.txt (CVE-2026-141598, MODERATE: with GLOBSTAR, a pattern holding three or more `**` with other text between them takes polynomial time to match a crafted path; fixed in 13.0.0) is held there by the pinned Semgrep, whose every release from the requirements-ci.txt pin to the newest requires wcmatch~=8.3 (read 2026-12-23); check-sast --full hands wcmatch only the repository's own paths (measured on 2026-12-22), and the one rule-path glob that has that shape once Semgrep appends its `/**` belongs to a vendored PHP-only rule, which Semgrep matches only against the tree's PHP files, of which there are none, so a crafted name arrives only with the scanned tree itself, a fork pull request's included, whose sast job its timeout-minutes bound; alert #48"
+held_by = "wcmatch@8.5.2"
