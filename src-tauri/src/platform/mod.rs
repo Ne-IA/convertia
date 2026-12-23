@@ -1685,14 +1685,15 @@ const PRODUCTION_JOB_LIMITS: JobLimits = JobLimits {
 /// ConvertIA's OWN Job Object around one confined engine spawn (§2.12.3 Leg B, P4.17) — the
 /// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` + memory / active-process / die-on-unhandled-exception
 /// job the §1.7 P4.10 forward note assigns to this box. It is assigned in `post_spawn`, i.e.
-/// BEFORE `process_wrap`'s own (limit-less) job is assigned in `wrap_child`, so ours is the OUTER
-/// job of the Windows-8+ nested pair and its limits cover the whole tree; `process_wrap`'s
-/// `TerminateJobObject` group-kill and its completion-port wait keep working unchanged (the
-/// P4.10/P4.11 contract survives 1:1).
+/// BEFORE `process_wrap`'s own job is assigned in `wrap_child`, so ours is the OUTER job of the
+/// Windows-8+ nested pair and its limits cover the whole tree; `process_wrap`'s
+/// `TerminateJobObject` group-kill and its wait, which returns once the inner job is empty, work
+/// on the inner job (the P4.10/P4.11 contract survives 1:1).
 ///
 /// The handle is a `std::os::windows::io::OwnedHandle`, which closes on drop — and with
-/// kill-on-job-close armed, that close IS the crash-time reap `process_wrap` 9.1.0 cannot deliver
-/// (its `core`-is-empty defect leaves the flag off). `OwnedHandle` is `Send` + `Sync` by
+/// kill-on-job-close armed, that close reaps the tree, as the close of `process_wrap`'s own job
+/// does: `process_wrap` 11.1.0 arms kill-on-job-close on its job when `KillOnDrop` is registered,
+/// so the crash-time reap holds also where this leg degrades. `OwnedHandle` is `Send` + `Sync` by
 /// construction, so the tier needs no `unsafe impl Send` — which the G9 repo-invariant (c)
 /// forbids outside an `ffi` module anyway. [Build-Session-Entscheidung: P4.17]
 #[cfg(windows)]
@@ -1708,15 +1709,17 @@ impl ConfinedJob {
     /// harmlessly — the CLEAN-exit arm only. `crate::isolation`'s `GroupKillGuard` stands its
     /// explicit group-kill down on a clean completed wait (killing there would truncate a launcher
     /// that legitimately exits before its worker finished writing valid output, §1.7); this is the
-    /// Leg-B mirror of that decision, so the two teardown authorities agree. On the CRASH /
-    /// reap-fault / cancel arms the flag is deliberately LEFT ARMED, so a ConvertIA host crash
-    /// still reaps the engine tree (the P4.10 residual this box closes).
+    /// Leg-B mirror of that decision, so the two teardown authorities agree — the §2.12.3 arm split.
+    /// That clean wait has seen `process_wrap`'s inner job empty (11.1.0), so the stood-down close
+    /// finds no engine process. On the CRASH / reap-fault / cancel arms the flag is deliberately
+    /// LEFT ARMED, so a ConvertIA host crash still reaps the engine tree.
     ///
     /// If clearing the flag FAILS, the handle is deliberately LEAKED (`mem::forget`) instead of
-    /// closed: closing it while armed would kill exactly the launcher-outlives-worker tree this
-    /// stand-down exists to protect. One kernel handle then lives until the process exits — at
-    /// which point a job teardown is the correct behaviour anyway — which is strictly better than
-    /// a correctness regression on the success path. [Build-Session-Entscheidung: P4.17]
+    /// closed: closing it while armed would kill whatever of the tree were still in the job, the
+    /// launcher-outlives-worker tree this stand-down exists to protect. One kernel handle then lives
+    /// until the process exits — at which point a job teardown is the correct behaviour anyway —
+    /// which is strictly better than a correctness regression on the success path.
+    /// [Build-Session-Entscheidung: P4.17]
     pub(crate) fn stand_down(self) {
         use std::os::windows::io::AsRawHandle;
         if set_job_limits(self.job.as_raw_handle(), self.limits, false) {
@@ -2246,15 +2249,17 @@ fn set_job_limits(
 /// suspended child `pid` to it (§2.12.3 Leg B, P4.17). The child is already destined for
 /// `process_wrap`'s own job in `wrap_child`; Windows 8+ NESTED jobs make ours the outer one, so
 /// both coexist and the P4.10 `TerminateJobObject` group-kill keeps working on the inner job while
-/// our caps + kill-on-close cover the whole tree. Every failure yields `None` ⇒ cheap tier for
-/// this spawn, never an error the caller must handle.
+/// our caps + kill-on-close cover the whole tree (the inner job carries kill-on-close as well in
+/// `process_wrap` 11.1.0). Every failure yields `None` ⇒ cheap tier for this spawn, never an error
+/// the caller must handle.
 ///
 /// **Nested-job support is LOAD-BEARING ON THE SPAWN PATH, not merely on the caps.** Unlike every
 /// other failure here, a refusal of the SECOND assignment is not ours to swallow: it would surface
-/// inside `process_wrap`'s `JobObject::wrap_child`, whose `?` turns it into a `spawn()` error — i.e.
-/// EVERY Windows conversion would fail. Windows 8 introduced nesting and §0.8 floors the product at
-/// Windows 10, so the assumption holds on the whole supported range; it is pinned directly rather
-/// than by inference by `a_second_job_assignment_nests_rather_than_failing`.
+/// inside `process_wrap`'s `JobObject::wrap_child`, which then terminates the child and returns the
+/// failure as a `spawn()` error — i.e. EVERY Windows conversion would fail. Windows 8 introduced
+/// nesting and §0.8 floors the product at Windows 10, so the assumption holds on the whole supported
+/// range; it is pinned directly rather than by inference by
+/// `a_second_job_assignment_nests_rather_than_failing`.
 /// [Build-Session-Entscheidung: P4.17]
 #[cfg(windows)]
 fn attach_job_with(pid: u32, limits: JobLimits) -> Option<ConfinedJob> {

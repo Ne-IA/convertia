@@ -213,7 +213,7 @@
   > The uncaged `lock.rs` half of the P4.56.3 allow-list gate. (1) `validate()` rejects, as a `LockViolation`, a `mirrors` row whose `corroboration_urls` are not pairwise on distinct hostnames (§3.8 *Origin model*: the same URL twice, or two URLs on one host), with a planted fixture leg for each; it compares the parsed hostname, never the netloc.
   > (2) The committed-manifest binding test lives in `lock.rs`'s own `#[cfg(test)]` module (`mod lock;` is private): it parses the real `src-tauri/engines.lock` through the one §3.4.4a compile-time embed const (P4.40 or this box, whichever lands first, creates it) and asserts `validate()` is `Ok`, so every owner-acked manifest edit is gated.
   > If the hostname parse promotes `url` (a transitive dependency today) to a direct one, its §0.8 row and floor row land with the dep-add; never hand-roll a netloc split.
-- [ ] **P4.100** [RUST] Upgrade `process-wrap` 9.1.0 → 11.1.0 and re-derive the isolation workarounds against its source · §1.7 §2.12.3 · G29 G31
+- [x] **P4.100** [RUST] Upgrade `process-wrap` 9.1.0 → 11.1.0 and re-derive the isolation workarounds against its source · §1.7 §2.12.3 · G29 G31
   needs: P4.10, P4.17
   > The re-land of Dependabot #86, which superseded #75: bump `process-wrap` in `src-tauri/Cargo.toml` and `Cargo.lock`, refresh `fuzz/Cargo.lock` and raise its floor in the root `Cargo.toml` pinned-floors table in the same commit (a raise is ordinary box work, §0.8 *Relied-upon floors*).
   > Re-read 11.1.0's source for the two residuals `crate::isolation` records (the limit-less own job, the crash-time reap): retire each workaround 11.1.0 makes redundant, keep each it does not, and re-word the comments to the measured behaviour.

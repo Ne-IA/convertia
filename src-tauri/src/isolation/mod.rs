@@ -345,38 +345,32 @@ pub async fn run_confined(
     //     grandchild — see [`GroupKillGuard`]'s `Drop`.)
     //   * `KillOnDrop` — §1.7 names this shim; it sets tokio's own kill-on-drop flag on the builder, which is
     //     what makes tokio kill + background-reap the IMMEDIATE child if its handle is dropped unwaited (so a
-    //     dropped run leaves no zombie). See the FORCED DEVIATION below for what it does NOT buy.
+    //     dropped run leaves no zombie), and on Windows its registration is what `JobObject` reads to arm
+    //     kill-on-job-close (below).
     //
-    // FORCED DEVIATION (DoD item 2 — §1.7's kill-on-job-close clause; spec §1.7 reconciled in this commit):
-    // §1.7 also expects the Job Object to carry `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` ("closing its last handle
-    // with kill-on-close") via the `KillOnDrop` shim, so that even an UNGRACEFUL end of ConvertIA has the OS
-    // reap the job. `process-wrap` 9.1.0 CANNOT deliver that, verified in its source: `CommandWrap::spawn_with`
-    // does `let mut wrappers = mem::take(&mut self.wrappers);` and then passes `&self` as the `core` argument
-    // to every hook, so `core.has_wrap::<KillOnDrop>()` — the read `JobObject::wrap_child` uses to choose the
-    // limit — sees an EMPTY wrapper map and is unconditionally `false`, whatever the registration order. The
-    // job is therefore created with no kill-on-close limit and there is no public API to add one (the job
-    // handle lives in a `pub(crate)` `JobPort`). Consequences + compensations:
-    //   * IN-PROCESS teardown is carried by [`GroupKillGuard`] below — every exit path that ends the
+    // KILL-ON-JOB-CLOSE and the job's wait (§1.7's Windows clause; P4.100 re-derived both from `process-wrap`
+    // 11.1.0's source): `JobObject::wrap_child` arms `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` iff
+    // `core.has_wrap::<KillOnDrop>()`, and 11.1.0's `CommandWrap::with_wrapper_at` takes out only the wrapper
+    // whose hook is running, so the peer wrappers stay registered and that read sees `KillOnDrop`: the job is
+    // created WITH the limit, whatever the registration order. Closing its last handle — when the guard below
+    // drops the child, or the OS on any end of ConvertIA — terminates every process still in the job. Its
+    // `wait()` returns only once the job is empty: after the leader's exit it re-reads the job's
+    // active-process count until it is 0. What that leaves to this module:
+    //   * IN-PROCESS teardown is still carried by [`GroupKillGuard`] below — every exit path that ends the
     //     invocation WITHOUT a completed engine wait, INCLUDING the whole future being dropped by a caller
-    //     (the P4.12 watchdog, the §7.3.3 quit path), issues an explicit whole-group kill. For the paths that
-    //     actually need a teardown that is a stronger guarantee than a drop-flag: it is not limited to a
-    //     process exit. (After a COMPLETED wait the guard deliberately stands down — its `Drop` says why.)
-    //   * The residual was a HARD end of ConvertIA itself (crash / power-loss / SIGKILL), where no Rust `Drop`
-    //     runs: engine descendants could survive us — the posture §1.7 already accepts for POSIX
-    //     ("POSIX orphans are reaped by re-parenting + the startup cleanup"), and the §2.6 startup sweep
-    //     discards the previous run's owned temp either way.
-    //   * **CLOSED ON WINDOWS BY P4.17 (§2.12.3 Leg B) — for a STILL-RUNNING engine, WHERE LEG B ATTACHED**
-    //     (`attach_confined_job` can degrade to `None`, and the residual is then unchanged). The first-party Win32
-    //     job the P4.10 forward note assigns to that box now exists: [`crate::platform::attach_confined_job`]
-    //     creates ConvertIA's OWN job WITH `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (plus the memory /
-    //     active-process / die-on-unhandled-exception caps) and assigns the still-suspended child to it in the
-    //     `post_spawn` hook below — a Win8+ NESTED pair with `process-wrap`'s own limit-less job, so the
-    //     P4.10/P4.11 group-kill + wait contract is untouched while the OS reaps the tree when our handle
-    //     closes. The upstream `core`-is-empty defect is routed around, not depended on. **Arm split (§1.7's
-    //     `[CORRECTED — P4.17]` note):** the limit is cleared ONLY on a clean completed wait — the same
-    //     stand-down this guard makes, so a launcher-outlives-worker tree is never truncated — so the residual
-    //     survives in exactly one shape: a host crash AFTER a clean engine exit. POSIX keeps its re-parenting
-    //     posture.
+    //     (the P4.12 watchdog, the §7.3.3 quit path), issues an explicit whole-group kill. On POSIX that kill
+    //     is the only one that reaches the descendants (`KillOnDrop` kills only the IMMEDIATE child); on
+    //     Windows it runs first and the job's kill-on-close is the backstop behind it. (After a COMPLETED wait
+    //     the guard deliberately stands down on the clean arm — its `Drop` says why, per OS.)
+    //   * A HARD end of ConvertIA itself (crash / SIGKILL), where no Rust `Drop` runs: on Windows the OS closes
+    //     the job handles and kill-on-close reaps the tree — `process-wrap`'s own job on every spawn, and
+    //     ConvertIA's OWN job ([`crate::platform::attach_confined_job`], §2.12.3 Leg B, P4.17) where it
+    //     attached: assigned in the `post_spawn` hook below, BEFORE `process-wrap`'s own, so it is the OUTER
+    //     job of a Win8+ NESTED pair and its memory / active-process / die-on-unhandled-exception caps cover
+    //     the whole tree. POSIX keeps the posture §1.7 accepts ("POSIX orphans are reaped by re-parenting +
+    //     the startup cleanup"); the §2.6 startup sweep discards the previous run's owned temp either way.
+    //   * Leg B keeps the §2.12.3 arm split — its kill-on-close is cleared ONLY on a clean completed wait —
+    //     and that wait has seen `process-wrap`'s job empty, so neither close finds an engine process left.
     //
     // v1 uses the §1.7 `[REC]` FORCEFUL group-kill (no cooperative drain): the output lives on a §2.14 temp
     // path promoted only by the §2.1 atomic rename, so a hard kill leaves only a discardable temp artifact.
@@ -390,11 +384,11 @@ pub async fn run_confined(
     // §2.12.3 best-effort Windows privilege-drop tier (P4.17): register ConvertIA's own `CommandWrapper`
     // ALONGSIDE the P4.10 group-kill composition (never inside `group_wrapped`, which owns only the §1.7
     // whole-group shape). Its `post_spawn` hook is where BOTH Windows legs apply, and `process-wrap` runs every
-    // `post_spawn` BEFORE any `wrap_child` — while `JobObject::wrap_child` is what resumes the `CREATE_SUSPENDED`
-    // threads — so the child is still suspended there: parent-side, at creation time, before it runs one
-    // instruction (the P4.16 forward note's constraint, satisfied literally). The shared cell hands the created
-    // job back out here. This is the Windows peer of the Linux `install_confinement` call above; macOS attaches
-    // nothing (P4.16). [Build-Session-Entscheidung: P4.17]
+    // `post_spawn` BEFORE any `wrap_child` — while `JobObject::wrap_child` is what assigns its own job and then
+    // resumes the `CREATE_SUSPENDED` child — so the child is still suspended there: parent-side, at creation
+    // time, before it runs one instruction (the P4.16 forward note's constraint, satisfied literally). The
+    // shared cell hands the created job back out here. This is the Windows peer of the Linux
+    // `install_confinement` call above; macOS attaches nothing (P4.16). [Build-Session-Entscheidung: P4.17]
     #[cfg(windows)]
     let win_confinement =
         std::sync::Arc::new(std::sync::Mutex::new(WindowsConfinementOutcome::default()));
@@ -510,15 +504,15 @@ pub async fn run_confined(
             let result = if status.success() {
                 // A CLEAN completed exit: the invocation ended through its own normal arm, so the guard stands
                 // down (see its `Drop` for why a post-exit group-kill of a SUCCESSFUL run would be a correctness
-                // regression — a launcher that legitimately exits before its worker finishes writing valid
-                // output must not be truncated, §1.7 *Cancellation / kill mechanism*).
+                // regression on POSIX — a launcher that legitimately exits before its worker finishes writing
+                // valid output must not be truncated, §1.7 *Cancellation / kill mechanism*; on Windows this wait
+                // has seen the job empty, so the tree has already finished).
                 child.group_settled = true;
                 // §2.12.3 Leg B (P4.17): the CLEAN arm is the ONLY one that stands ConvertIA's own Job Object
                 // down (clear `KILL_ON_JOB_CLOSE`, keep the caps). The crash / reap-fault / cancel arms
-                // deliberately leave it ARMED so a ConvertIA host crash still reaps the tree — the P4.10
-                // crash-time-reap residual closed on exactly the arms where the tree should die. A separate flag
-                // from `group_settled` on purpose: that one is ALSO set on the cancel arm, where the job must
-                // stay armed. [Build-Session-Entscheidung: P4.17]
+                // deliberately leave it ARMED so a ConvertIA host crash still reaps the tree on exactly the
+                // arms where the tree should die. A separate flag from `group_settled` on purpose: that one is
+                // ALSO set on the cancel arm, where the job must stay armed. [Build-Session-Entscheidung: P4.17]
                 #[cfg(windows)]
                 {
                     child.clean_exit = true;
@@ -533,8 +527,9 @@ pub async fn run_confined(
                 // `CleanupResidue`). The §1.7 *Cancellation / kill mechanism* stand-down rationale is success-specific ("publishing a
                 // corrupt output as a clean one"), so it does not apply to a crash. (The Drop's POSIX `killpg`
                 // on this arm accepts the microsecond pgid-recycle window the success arm avoids — negligible
-                // next to the leaked-worker cost; on Windows the held Job-Object handle makes the kill
-                // non-speculative regardless.) The value stays the §2.12.1
+                // next to the leaked-worker cost. On Windows this arm is reached only once the job is empty: a
+                // descendant that outlives the crashed launcher keeps the wait open until it exits or the §1.7
+                // watchdog drops this future, whose guard then kills the job.) The value stays the §2.12.1
                 // reap PRE-CLASSIFICATION FLOOR (`EngineCrash`) — `run_subprocess`'s `classify_exit` (P4.12)
                 // refines it via the §3.5 per-engine `classify_failure` over `stderr_buf`, keyed on the raw
                 // `status` surfaced in `ConfinedRun::exit` below. [Build-Session-Entscheidung: P4.12]
@@ -572,14 +567,16 @@ pub async fn run_confined(
             // load-bearing half of step 2 — on Windows an open descendant handle blocks the `*.part` deletion,
             // so this window is what lets the tier-1 conductor's subsequent single removal (§1.7 step 3)
             // succeed on the NORMAL cancel; the bound is what stops a wedged descendant from hanging the §5.8
-            // cancel round-trip / §7.3.3 quit (SSOT *app stays responsive*). Per the P4.10 forward note the
-            // `wait()` does NOT prove the group empty on either platform — so the return value is DELIBERATELY
-            // ignored: settled-within-`T` and timed-out are treated identically here (the runner returns a bare
-            // `Cancelled` either way). The honest settle/wedge verdict is the conductor's own removal
-            // success/failure (§2.6.4 "single bounded attempt"): a still-held `*.part` fails the removal → a
-            // §2.6.4-case-3 `CleanupResidue` reclaimed by the §2.6.3 sweep; a released one removes clean. On
-            // timeout the dropped `wait()` future may leave `process-wrap`'s blocking group-reaper running
-            // detached — bounded and accepted exactly like the §1.7 InProcessNative wedged-read case (the
+            // cancel round-trip / §7.3.3 quit (SSOT *app stays responsive*). On POSIX the `wait()` does NOT
+            // prove the group empty (it reaps only our own children of the group); on Windows a completed one
+            // has seen the job empty. The return value is DELIBERATELY ignored either way: settled-within-`T`
+            // and timed-out are treated identically here (the runner returns a bare `Cancelled` either way).
+            // The honest settle/wedge verdict is the conductor's own removal success/failure (§2.6.4 "single
+            // bounded attempt"): a still-held `*.part` fails the removal → a §2.6.4-case-3 `CleanupResidue`
+            // reclaimed by the §2.6.3 sweep; a released one removes clean. On timeout the dropped `wait()`
+            // future may leave `process-wrap`'s blocking reaper running detached (on POSIX its blocking
+            // `waitpid` on the group; on Windows one short completion-port poll that holds only the port) —
+            // bounded and accepted exactly like the §1.7 InProcessNative wedged-read case (the
             // `spawn_blocking` pool has headroom above the §0.9 degree). NOTE the confirm-wait lives ONLY on
             // this cancel arm. A CLEAN completed exit (the `Some((Ok(status)…))` arm above, `status.success()`)
             // performs no kill and must NOT get a confirm-wait, or it would truncate a launcher-exits-early
@@ -634,13 +631,13 @@ struct WindowsConfinementOutcome {
 
 /// The §2.12.3 Windows privilege-drop `CommandWrapper` (P4.17) — the parent-side, pre-resume apply point for
 /// BOTH Windows legs. `process-wrap` runs every `post_spawn` BEFORE any `wrap_child`, and its own
-/// `JobObject::wrap_child` is what resumes the `CREATE_SUSPENDED` threads, so this hook is the exact window in
-/// which the child exists but has not run: a restricted-token-equivalent adjustment is legal there and a job
-/// assignment covers the process before it can spawn anything.
+/// `JobObject::wrap_child` is what assigns its job and then resumes the `CREATE_SUSPENDED` child, so this hook
+/// is the exact window in which the child exists but has not run: a restricted-token-equivalent adjustment is
+/// legal there and a job assignment covers the process before it can spawn anything.
 ///
 /// **It MUST NOT return `Err`.** A `post_spawn` error propagates with `?` out of `spawn_inner` BEFORE any
-/// `wrap_child` runs, so the `JobObject` wrapper never resumes the threads: the child would be dropped
-/// suspended and unreaped — a stranded orphan AND a broken conversion. Every failure inside is therefore a
+/// `wrap_child` runs, so the `JobObject` wrapper never resumes the child: it is dropped un-resumed and the
+/// spawn fails — a broken conversion. Every failure inside is therefore a
 /// silent degrade to the P4.13 cheap-tier floor, pinned by the two red-green tests
 /// `a_failing_confinement_step_still_yields_a_resumed_completing_child` (the grant leg never issued) and
 /// `a_refused_token_lowering_still_yields_a_resumed_completing_child` (the risky call itself refused).
@@ -667,7 +664,7 @@ impl process_wrap::tokio::CommandWrapper for WindowsConfinement {
         child: &mut tokio::process::Child,
         _core: &CommandWrap,
     ) -> std::io::Result<()> {
-        // Every arm returns `Ok(())` — see the type doc: an `Err` here strands a suspended child.
+        // Every arm returns `Ok(())` — see the type doc: an `Err` here fails the spawn before the child resumes.
         if let Some(pid) = child.id() {
             let job = crate::platform::attach_confined_job(pid);
             let integrity = self
@@ -688,15 +685,17 @@ impl process_wrap::tokio::CommandWrapper for WindowsConfinement {
 /// [`run_confined`] that ends the invocation WITHOUT a completed engine wait** can leave the engine's process
 /// tree running. That covers the failed-reap arm, any early return, and above all the exit no explicit arm can
 /// reach: the caller **dropping the whole future** (the P4.12 no-progress watchdog, the §7.3.3
-/// quit-while-converting path). `process-wrap`'s `KillOnDrop` shim cannot serve as this backstop — it sets
-/// tokio's kill-on-drop, which kills only the IMMEDIATE child, and the Job Object's kill-on-job-close limit it
-/// is supposed to switch on is unreachable in 9.1.0 (the `core`-is-empty defect documented in `run_confined`).
-/// [Build-Session-Entscheidung: P4.10]
+/// quit-while-converting path). On POSIX `process-wrap`'s `KillOnDrop` shim cannot serve as this backstop — it
+/// sets tokio's kill-on-drop, which kills only the IMMEDIATE child, and the process-group child kills nothing
+/// on drop. On Windows the job's kill-on-job-close, which `KillOnDrop` arms in `process-wrap` 11.1.0 (see
+/// `run_confined`), terminates the tree when this guard drops the child; the guard's `TerminateJobObject`
+/// runs before it. [Build-Session-Entscheidung: P4.10]
 struct GroupKillGuard {
     inner: Box<dyn ChildWrapper>,
     /// `true` once the invocation reached a terminal state that must NOT be backstopped by a group-kill on drop.
     /// `run_confined` sets it in exactly two places: a **CLEAN** completed engine wait (`wait()` returned `Ok`
-    /// AND `status.success()` — P4.12; killing there would truncate a launcher-outlives-worker's valid output),
+    /// AND `status.success()` — P4.12; on POSIX killing there would truncate a launcher-outlives-worker's valid
+    /// output),
     /// and the cancel arm (a group kill was already delivered). Left **FALSE** on a **crash** completed exit
     /// (non-zero — P4.12 wants the doomed tree killed), a failed reap, an early return, and the caller dropping
     /// the whole future — all paths the [`Drop`] backstop group-kills.
@@ -709,7 +708,8 @@ struct GroupKillGuard {
     /// ConvertIA's own `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` job around this spawn (§2.12.3 Leg B, P4.17), or
     /// `None` when the leg degraded. Owned HERE so its teardown decision rides the same clean-vs-crash split
     /// the group-kill backstop already makes: on the clean arm it is stood down (flag cleared, caps kept), on
-    /// every other arm it stays armed and the handle's close reaps the tree — the P4.10 crash-time residual.
+    /// every other arm it stays armed and the handle's close reaps the tree, as the close of `process-wrap`'s
+    /// own kill-on-job-close job does.
     #[cfg(windows)]
     job: Option<crate::platform::ConfinedJob>,
 }
@@ -734,33 +734,36 @@ impl Drop for GroupKillGuard {
         //
         // The guard fires on drop iff `group_settled` is false. `run_confined` sets it (P4.10 / P4.12):
         //   - a CLEAN completed wait (`wait()` returned `Ok` AND `status.success()`) → `group_settled = true`,
-        //     stand down. Neither platform's `wait()` proves the group empty (POSIX `waitpid(-pgid)` → `ECHILD`
-        //     only means WE hold no children — a grandchild was never our child; `JobObjectChild::wait` returns
-        //     on the FIRST completion-port message, not on `JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO`), so a post-exit
-        //     kill here would be speculative AND, worse, a CORRECTNESS regression: for an engine whose launcher
-        //     legitimately exits before its worker has finished writing (the `soffice` → `soffice.bin` shape
-        //     this box family exists for), it would truncate valid in-flight output and publish a corrupt file
-        //     as a clean success. So a SUCCESSFUL run stands down; a descendant outliving it is left to the §1.7
-        //     app-exit group-kill and the §2.6 sweep. On POSIX standing down also keeps a stale `killpg` off a
-        //     pgid the OS may already have recycled.
+        //     stand down. On POSIX the `wait()` does not prove the group empty (`waitpid(-pgid)` → `ECHILD` only
+        //     means WE hold no children — a grandchild was never our child), so a post-exit kill here would be
+        //     speculative AND, worse, a CORRECTNESS regression: for an engine whose launcher legitimately exits
+        //     before its worker has finished writing (the `soffice` → `soffice.bin` shape this box family
+        //     exists for), it would truncate valid in-flight output and publish a corrupt file as a clean
+        //     success. So a SUCCESSFUL run stands down; a descendant outliving it is left to the §1.7 app-exit
+        //     group-kill and the §2.6 sweep, and standing down also keeps a stale `killpg` off a pgid the OS may
+        //     already have recycled. On Windows `process-wrap` 11.1.0's `JobObjectChild::wait` returns only once
+        //     the job is empty (after the leader's exit it re-reads the job's active-process count until it is
+        //     0), so the worker has finished before this arm is reached and the stand-down finds nothing to kill.
         //   - a CRASH completed wait (non-zero exit) → `group_settled` stays FALSE, so the guard DOES fire
         //     (P4.12, the crash-vs-clean decision the P4.10 forward note delegated): the item is `Failed` and
         //     its output discarded, so there is no valid work to truncate — the correctness objection above is
-        //     success-specific — and a descendant outliving the crashed launcher is a pure leak (+ a Windows
-        //     temp-handle holder that would spuriously fail cleanup). Killing the doomed tree is the clean win.
+        //     success-specific — and a descendant outliving the crashed launcher is a pure leak. Killing the doomed
+        //     tree is the clean win. (On Windows the wait has seen the job empty before this arm too, so a
+        //     descendant outliving the crashed launcher holds the wait open until it exits or the §1.7 watchdog
+        //     drops the future, and this backstop then kills the job.)
         //   - a cancel / failed reap / early return / the caller DROPPING the whole future (the P4.12 no-progress
         //     watchdog, the §7.3.3 quit path) → `group_settled` false → the guard is the backstop that tears the
         //     tree down. [Build-Session-Entscheidung: P4.10 / P4.12]
         if !self.group_settled {
             self.inner.start_kill().ok();
         }
-        // §2.12.3 Leg B (P4.17) — ConvertIA's OWN job, torn down on the SAME clean-vs-crash split. On the CLEAN
-        // arm it is stood down (kill-on-job-close cleared, the caps kept) so the close below cannot truncate the
-        // launcher-outlives-worker tree the stand-down above exists to protect. On every other arm the flag is
-        // left ARMED, so dropping the handle here — and, crucially, the OS closing it if ConvertIA itself is
-        // killed — reaps the whole engine tree: the P4.10 crash-time-reap residual `process-wrap` 9.1.0 cannot
-        // deliver. The order matters: the explicit group-kill above runs first, this is the OS-level backstop
-        // behind it. [Build-Session-Entscheidung: P4.17]
+        // §2.12.3 Leg B (P4.17) — ConvertIA's OWN job, torn down on the SAME clean-vs-crash split (the §2.12.3
+        // arm split). On the CLEAN arm it is stood down (kill-on-job-close cleared, the caps kept); that wait has
+        // seen `process-wrap`'s job empty, so no engine process is left for its close. On every other arm the
+        // flag is left ARMED, so dropping the handle here — and the OS closing it if ConvertIA itself is
+        // killed — reaps the whole engine tree, as the close of `process-wrap`'s own kill-on-job-close job does
+        // when `inner` drops after this body. The order matters: the explicit group-kill above runs first, the
+        // two job closes are the OS-level backstops behind it. [Build-Session-Entscheidung: P4.17]
         #[cfg(windows)]
         if let Some(job) = self.job.take() {
             if self.clean_exit {
@@ -1413,9 +1416,11 @@ mod confined_spawn_tests {
     // motivates it is LibreOffice (`soffice` re-execs `soffice.bin`), so the fixture reproduces exactly that
     // shape — a confined child that itself runs a longer-lived DESCENDANT — and both tests below prove the
     // descendant is reaped, not orphaned, on the two paths that reach the kill: an explicit CANCEL, and the
-    // caller DROPPING the whole `run_confined` future (the `GroupKillGuard` backstop, which carries the
-    // teardown that `process-wrap`'s inert kill-on-job-close limit cannot). Pre-P4.10 (direct-child kill only)
-    // the cancel test FAILS: the orphan survives and writes its late marker.
+    // caller DROPPING the whole `run_confined` future (the `GroupKillGuard` backstop — the only group kill on
+    // POSIX, and on Windows the explicit kill ahead of the job's kill-on-job-close). Pre-P4.10 (direct-child
+    // kill only) the cancel test FAILS: the orphan survives and writes its late marker.
+    // [Test-Change: P4.100 — old-obsolete+new-correct, §1.7] the old clause called `process-wrap`'s
+    // kill-on-job-close inert; 11.1.0 arms it (its `JobObject` sees the registered `KillOnDrop`).
     // [Build-Session-Entscheidung: P4.10] the marker-file design is what makes the assertion OS-portable
     // without a process-enumeration dependency (`remoteprocess`/`sysinfo` would be a new dep for a test-only
     // capability): a live orphan announces itself by writing a file, a reaped one cannot.
@@ -1425,8 +1430,9 @@ mod confined_spawn_tests {
     // in BOTH directions, because the consumers assert the marker in both: an ABSENCE assertion (the two
     // teardown tests, and the guard test's `settled == false` branch) is weakened toward a false PASS if a
     // runner stalls a surviving descendant past the whole window, while a PRESENCE assertion (the guard test's
-    // `settled == true` branch) turns into a false FAILURE if a stalled runner has not let the descendant
-    // reach its write by then. So do not trim the margin on the strength of one direction.
+    // `settled == true` branch on POSIX) turns into a false FAILURE if a stalled runner has not let the
+    // descendant reach its write by then. So do not trim the margin on the strength of one direction.
+    // [Test-Change: P4.100 — old-obsolete+new-correct, §1.7] the presence branch is POSIX-only since 11.1.0.
     const DESCENDANT_LATE_MARKER_DELAY: Duration = Duration::from_secs(2);
     const DESCENDANT_LATE_MARKER_MARGIN: Duration = Duration::from_secs(2);
 
@@ -1517,11 +1523,16 @@ mod confined_spawn_tests {
 
     // §1.7 (G15, P4.10): the guard's DECISION, both directions, over a REAL process tree — an UNSETTLED guard
     // group-kills on drop, a SETTLED one deliberately STANDS DOWN. The stand-down half is the load-bearing
-    // one: neither platform's `wait()` proves the group is empty, so a post-exit group-kill would be
+    // one on POSIX: there the `wait()` does not prove the group is empty, so a post-exit group-kill would be
     // speculative, and for an engine whose launcher exits before its worker has finished writing it would
     // truncate `out_tmp` mid-write while the exit still reads as success — publishing a corrupt output as a
     // clean one. Without this test a refactor could silently re-introduce the always-kill and only a real
-    // engine would notice.
+    // engine would notice. On Windows the settled half pins the other side: dropping the child closes
+    // `process-wrap`'s job, whose kill-on-job-close (11.1.0) reaps the tree whatever the guard decided.
+    // [Test-Change: P4.100 — old-obsolete+new-correct, §1.7] OLD (obsolete): a settled guard left the
+    // descendant running on every OS, because the 9.x `process-wrap` pin created its Windows job without
+    // kill-on-job-close. NEW (read from 11.1.0's source, `JobObject::wrap_child` arming the limit when
+    // `KillOnDrop` is registered): a settled guard leaves it running on POSIX only.
     //
     // [Build-Session-Entscheidung: P4.10] this exercises the guard DIRECTLY rather than through
     // `run_confined`, and that is what makes it deterministic on all three OSes: the child's std handles are
@@ -1565,10 +1576,16 @@ mod confined_spawn_tests {
             drop(guard);
 
             tokio::time::sleep(DESCENDANT_LATE_MARKER_DELAY + DESCENDANT_LATE_MARKER_MARGIN).await;
+            // [Test-Change: P4.100 — old-obsolete+new-correct, §1.7] the expected survivor is the settled
+            // guard's descendant on POSIX alone; on Windows the job's kill-on-job-close reaps it (see above).
+            #[cfg(unix)]
+            let survives = settled;
+            #[cfg(windows)]
+            let survives = false;
             assert_eq!(
                 scratch.path().join("alive.txt").exists(),
-                settled,
-                "§1.7: a SETTLED guard must leave a still-working descendant alone (killing it would truncate a worker mid-write and publish a corrupt output as a success); an UNSETTLED one must group-kill it"
+                survives,
+                "§1.7: a SETTLED guard must leave a still-working descendant alone on POSIX (killing it would truncate a worker mid-write and publish a corrupt output as a success), while on Windows the job's kill-on-job-close (process-wrap 11.1.0) reaps it when the guard drops the child; an UNSETTLED one must group-kill it"
             );
         }
     }
@@ -1581,8 +1598,11 @@ mod confined_spawn_tests {
     // test records), waits until the descendant has really started, then EXITS with the chosen code. On a CLEAN
     // exit the guard stands down and the descendant SURVIVES to write its late marker; on a CRASH (non-zero)
     // exit the guard stays armed → the Drop backstop group-kills the tree (no late marker). Unix-only for the
-    // detach-from-pipes reason above; the decision logic itself is platform-independent Rust.
-    // [Build-Session-Entscheidung: P4.12]
+    // detach-from-pipes reason above, and on Windows the completed-wait arm is not reached while a descendant
+    // runs at all (`process-wrap` 11.1.0's job wait returns only once the job is empty); the decision logic
+    // itself is platform-independent Rust. [Build-Session-Entscheidung: P4.12]
+    // [Test-Change: P4.100 — old-obsolete+new-correct, §1.7] the comment adds 11.1.0's Windows wait to the
+    // reasons the test is Unix-only; its code and assertions are unchanged.
     #[cfg(unix)]
     #[tokio::test]
     async fn a_crash_completed_exit_group_kills_the_tree_while_a_clean_one_stands_down() {
@@ -1639,10 +1659,12 @@ mod confined_spawn_tests {
 
     // §1.7 (G15, P4.10): DROPPING the `run_confined` future group-kills too — the `GroupKillGuard` backstop.
     // This is the path no explicit arm can reach (a caller's `tokio::time::timeout` at P4.12, the §7.3.3
-    // quit-while-converting path) and the one `process-wrap`'s `KillOnDrop` shim does NOT cover: it sets only
-    // tokio's DIRECT-child kill-on-drop, and the Job Object's kill-on-job-close limit that the shim is meant to
-    // switch on is unreachable in 9.1.0 (the `core`-is-empty defect recorded in `run_confined`). Without the
-    // guard the descendant survives the drop and writes its late marker.
+    // quit-while-converting path). On POSIX `process-wrap`'s `KillOnDrop` shim does NOT cover it: it sets only
+    // tokio's DIRECT-child kill-on-drop, so without the guard the descendant survives the drop and writes its
+    // late marker. On Windows the guard's kill runs ahead of the job's kill-on-job-close, which `process-wrap`
+    // 11.1.0 arms through the same shim (recorded in `run_confined`); both reap the tree when the guard drops.
+    // [Test-Change: P4.100 — old-obsolete+new-correct, §1.7] the old comment and message called the job's
+    // kill-on-job-close unreachable under the 9.x pin; the assertion is unchanged.
     #[tokio::test]
     async fn dropping_the_confined_run_group_kills_the_engines_descendants() {
         let scratch = tempfile::tempdir().expect("a real scratch dir for the confined cwd");
@@ -1670,9 +1692,11 @@ mod confined_spawn_tests {
             "non-vacuity: the descendant really ran before the drop, so an absent late marker below can only mean it was reaped"
         );
         tokio::time::sleep(DESCENDANT_LATE_MARKER_DELAY + DESCENDANT_LATE_MARKER_MARGIN).await;
+        // [Test-Change: P4.100 — old-obsolete+new-correct, §1.7] the message names the kill-on-job-close
+        // `process-wrap` 11.1.0 arms; the assertion itself is unchanged.
         assert!(
             !scratch.path().join("alive.txt").exists(),
-            "§1.7: dropping the run group-kills the engine AND its descendants — the GroupKillGuard backstop, since kill-on-job-close is inert upstream"
+            "§1.7: dropping the run group-kills the engine AND its descendants — the GroupKillGuard backstop, with the job's kill-on-job-close behind it on Windows"
         );
     }
 
@@ -2238,8 +2262,10 @@ mod windows_confinement_tests {
     // §6.4.2 fault-injection (G16/G31) / §2.12.3 — the NEVER-BREAK red-green the ruling names: a Leg-A grant
     // that CANNOT be issued (a sink that is not ours to label) must leave a resumed, completing child. This is
     // the observable proof that the `post_spawn` hook silently degrades instead of returning `Err`, which would
-    // propagate before any `wrap_child` and strand the `CREATE_SUSPENDED` child un-resumed and un-reaped. It
-    // also pins LEG INDEPENDENCE: Leg B still attaches its job on the very same spawn.
+    // propagate before any `wrap_child`, so the `CREATE_SUSPENDED` child would never be resumed and the spawn
+    // would fail. It also pins LEG INDEPENDENCE: Leg B still attaches its job on the very same spawn.
+    // [Test-Change: P4.100 — old-obsolete+new-correct, §2.12.3] the comment states `process-wrap` 11.1.0's
+    // order (every `post_spawn` before any `wrap_child`); the test is unchanged.
     #[tokio::test]
     async fn a_failing_confinement_step_still_yields_a_resumed_completing_child() {
         let scratch = tempfile::tempdir().expect("a real per-run scratch dir");
