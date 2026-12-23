@@ -16,18 +16,15 @@
 # RUSTSEC-2026-0235 (rust_decimal and its inert optional rkyv left the lock). Retired 2026-10-29 (the Tauri 2.12
 # re-land, Co-Pilot under owner ack): the five unic-* "unmaintained" ids RUSTSEC-2025-0075, -0080, -0081,
 # -0098 and -0100 (tauri-utils 2.10 takes urlpattern 0.6, which no longer pulls the unic-* crates; cargo
-# audit no longer reports them). A vulnerable re-entry is caught by cargo-audit's raw-lock scan (cargo-deny
+# audit no longer reports them). Retired 2026-12-22 (the Tauri 2.13 re-land, Co-Pilot under owner ack):
+# glib's RUSTSEC-2024-0429 (glib 0.22.11, past the >=0.20.0 fix) and proc-macro-error's RUSTSEC-2024-0370
+# (left the graph). A vulnerable re-entry is caught by cargo-audit's raw-lock scan (cargo-deny
 # reports only compiled dependencies), never re-ignored.
 # [Build-Session-Entscheidung: P1.59]
 
 [advisories]
 ignore = [
-  # glib `unsound` (patched >=0.20.0) — unreachable: the gtk-rs 0.18 line Tauri v2 ships pins glib ^0.18
-  # (LINUX-ONLY, transitive via webkit2gtk-4.1). The ten gtk-rs "unmaintained" ids RUSTSEC-2024-0411..0420
-  # were WITHDRAWN upstream on 2026-08-14 (gtk-rs unarchived) and retired here 2026-09-24.
-  "RUSTSEC-2024-0429",  # glib
-  # unmaintained build-time proc-macro transitive crates
-  "RUSTSEC-2024-0370",  # proc-macro-error
+  # unmaintained build-time proc-macro transitive crate
   "RUSTSEC-2024-0436",  # paste
   # zbus 5.x `unmaintained` crates, merged upstream into zbus 6.0.0: LINUX-ONLY, transitive via
   # tauri-plugin-opener and tauri-plugin-single-instance, whose stable releases require zbus ^5.9

@@ -12,9 +12,9 @@
 [graph]
 # Evaluate the policy over EXACTLY the dependency graph ConvertIA ships: the four desktop release
 # triples (spec §03 "Target triples" — Win x64 + macOS universal {x86_64,aarch64} + Linux x64; the
-# Windows-ARM / Linux-musl triples are [DEFER], not v1). WHY pinned, not target-agnostic: tauri 2.12
+# Windows-ARM / Linux-musl triples are [DEFER], not v1). WHY pinned, not target-agnostic: tauri 2.13
 # declares `reqwest` (→ `hyper`) ONLY under `cfg(any(target_os="android", apple-non-macos))`
-# (tauri-2.12.5/Cargo.toml; tauri's own `cargo-udeps.ignore normal = ["reqwest"]`) — mobile-only deps
+# (tauri-2.13.1/Cargo.toml) — mobile-only deps
 # that land in the target-agnostic Cargo.lock but compile into ZERO desktop artifacts (verified:
 # `cargo tree -i reqwest --target <each desktop triple>` = "nothing to print"). WITHOUT `targets`,
 # cargo-deny evaluates the UNION of all targets incl. android/ios and FALSE-flags these phantom mobile
@@ -56,20 +56,14 @@ yanked = "deny"
 # moved 0.39.4 → 0.42.0, past the >=0.41 fix) and the rkyv OOB-read RUSTSEC-2026-0235 (rust_decimal and its
 # inert optional rkyv left the lock). Retired 2026-10-29 (the Tauri 2.12 re-land, Co-Pilot under owner ack): the
 # five unic-* "unmaintained" ids RUSTSEC-2025-0075, -0080, -0081, -0098 and -0100 (tauri-utils 2.10 takes
-# urlpattern 0.6, which no longer pulls the unic-* crates; neither scanner reports them). A vulnerable
+# urlpattern 0.6, which no longer pulls the unic-* crates; neither scanner reports them). Retired 2026-12-22
+# (the Tauri 2.13 re-land, Co-Pilot under owner ack): glib's RUSTSEC-2024-0429 (glib 0.22.11,
+# past the >=0.20.0 fix) and proc-macro-error's RUSTSEC-2024-0370 (left the graph). A vulnerable
 # re-entry is caught by cargo-audit's raw-lock scan (cargo-deny reports only compiled dependencies), never
 # re-ignored. [Build-Session-Entscheidung: P1.59]
 ignore = [
-  # glib `unsound` (patched >=0.20.0) — UNREACHABLE: the gtk-rs 0.18 line Tauri v2 ships pins glib ^0.18
-  # (LINUX-ONLY, transitive via the webkit2gtk-4.1 backend; absent from the Windows/macOS builds), so
-  # 0.20 cannot be selected without Tauri's GTK4 migration. `unsound` (an unsafe-API soundness note),
-  # not a vulnerability; LINUX-ONLY (the gtk-rs stack). NB: cargo-deny may report THIS id as an unmatched
-  # ignore (host/target-scope dependent) while cargo-audit flags glib — it is kept in BOTH sets to hold
-  # the G18 deny==audit reconciliation (an unmatched ignore silences nothing); re-triage on a Tauri/glib bump.
-  "RUSTSEC-2024-0429",  # glib
-  # unmaintained build-time proc-macro transitive crates — not vulnerabilities; the dep graph
-  # selects these versions (no maintained drop-in we can force without a transitive owner's update).
-  "RUSTSEC-2024-0370",  # proc-macro-error
+  # unmaintained build-time proc-macro transitive crate — not a vulnerability; the dep graph
+  # selects this version (no maintained drop-in we can force without a transitive owner's update).
   "RUSTSEC-2024-0436",  # paste
   # zbus 5.x `unmaintained`: upstream merged these crates into zbus 6.0.0. LINUX-ONLY, transitive: zbus
   # 5.x enters only the x86_64-unknown-linux-gnu graph, via tauri-plugin-opener and
