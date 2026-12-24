@@ -51,11 +51,30 @@ removed or unreadable (the file deleted, not valid UTF-8 TOML/JSON by its extens
 missing or not a table) is a WEAKENING and needs `L-neg1-ack: owner` like a caged edit. A parent
 without a readable table constrains nothing (the table is being introduced; a commit that made it
 unreadable was a weakening itself), and a git read that fails at the commit or its parent counts as
-a weakening. The audit refuses an entry whose file a cage pattern matches (a caged file needs the
-ack for every edit) and fails an entry whose file is untracked or whose table is not a table in the
-tracked file (dead), like a dead glob. A malformed `[[monotone]]` table (a key other than the four,
-an empty, padded or non-string value, another direction or comparator, a file that is not .toml or
-.json, an empty table segment, a duplicate file and table) makes the whole cage unreadable.
+a weakening, so a commit without a parent (a merged root commit, a shallow clone's boundary) that
+holds a ratchet's file needs the trailer too. The audit refuses an entry whose file a cage pattern
+matches (a caged file needs the ack for every edit) and fails an entry whose file is untracked or
+whose table is not a table in the tracked file (dead), like a dead glob. A malformed `[[monotone]]`
+table (a key other than the four, an empty, padded or non-string value, another direction or
+comparator, a file that is not .toml or .json, an empty table segment, a duplicate file and table)
+makes the whole cage unreadable.
+
+INPUT MODEL: a path is the name git records - any bytes but NUL, its segments separated by `/`. Both
+path lists (`git ls-files` for the audits, `git diff-tree` for each commit) are read with `-z`, so git
+quotes no name, split at NUL and nowhere else, and decoded as UTF-8 with surrogateescape, so each name
+keeps one exact spelling on every OS, whatever it holds: a quote, a backslash, a tab, a line feed,
+bytes that are no UTF-8. The exact spelling decides whether a glob, an escape or a ratchet's file is
+live and whether a path is an escape. A path is caged when a glob matches its exact spelling (`**`
+spans a line feed too) or its trimmed one, the whitespace at its ends removed and each backslash read
+as a slash, which is how a Windows path call reads a trailing space and a backslash; the trimmed
+spelling only adds to the cage, never to an escape. Names are compared with their case, and a dot at a
+name's end, which a Windows path call drops too, stays part of it: git for Windows indexes and writes
+no path with a segment that ends in a dot or a space (core.protectNTFS, its default; read from its
+source). A commit's list holds the whole tree of a commit without a parent (a root commit, a shallow
+clone's boundary), the paths a merge commit changes against every parent (the commits it merges are
+audited one by one; a merge that keeps one parent's older content of a caged path lists nothing:
+docs/plan/residual-ledger.md) and a submodule entry whatever .gitmodules says; a commit whose paths
+git cannot list fails closed.
 
 stdlib-only (tomllib, Python 3.11+). L(-1) security-critical (matched by `scripts/**`).
 
@@ -63,9 +82,9 @@ Usage: check-l-neg1-ack [--base <ref>] [--head <ref>] [--enforce] [--cage <l-neg
        (--base default: the @{u}->origin/<branch>->origin/main->origin/HEAD chain; in CI pass
         --base "$GITHUB_EVENT_BEFORE" for the exact push range)
 Exit:  0 = clean or fail-soft (P0); 1 = a missing trailer (a caged edit or a monotone weakening), a
-       dead/stale-declared cage glob, a refused/dead/orphan loop-tool escape or a refused/dead
-       monotone entry, under --enforce; 2 = bad invocation / cage missing or malformed / `git
-       ls-files` failed under --enforce.
+       commit whose paths git cannot list, a dead/stale-declared cage glob, a refused/dead/orphan
+       loop-tool escape or a refused/dead monotone entry, under --enforce; 2 = bad invocation / cage
+       missing or malformed / `git ls-files` failed under --enforce.
 """
 from __future__ import annotations
 
@@ -94,6 +113,12 @@ def fail(msg: str) -> None:
     print(f"[G71] FAIL: {msg}", file=sys.stderr)
 
 
+def _shown(path: str) -> str:
+    """A path as a report line prints it: as it is when every character prints and no space stands at an end, else
+    as its escaped Python literal, so no name can break a line."""
+    return path if path.isprintable() and path == path.strip() else ascii(path)
+
+
 def glob_to_regex(glob: str) -> re.Pattern[str]:
     """gitignore-ish: `**` => any chars incl `/`; `*` => any chars except `/`; `?` => one except `/`."""
     parts: list[str] = []
@@ -111,7 +136,7 @@ def glob_to_regex(glob: str) -> re.Pattern[str]:
         else:
             parts.append(re.escape(glob[i]))
             i += 1
-    return re.compile("^" + "".join(parts) + "$")
+    return re.compile("^" + "".join(parts) + "$", re.DOTALL)
 
 
 class Monotone(NamedTuple):
@@ -243,8 +268,7 @@ def honoured_escapes(loop_tools: Mapping[str, str]) -> frozenset[str]:
 
 def dead_escapes(loop_tools: Mapping[str, str], tracked_paths: list[str]) -> list[str]:
     """(pure) Escapes whose path is not tracked: an escape outliving its tool, or a mis-spelled one."""
-    tracked = {t.strip().replace("\\", "/") for t in tracked_paths if t.strip()}
-    return sorted(p for p in loop_tools if p not in tracked)
+    return sorted(p for p in loop_tools if p not in tracked_paths)
 
 
 def orphan_escapes(loop_tools: Mapping[str, str], pattern_strs: list[str]) -> list[str]:
@@ -287,13 +311,12 @@ def dead_globs(pattern_strs: list[str], tracked_paths: list[str]) -> list[str]:
     tracked path or be declared in AUDIT_DECLARED_TARGETLESS, else it silently protects nothing -
     root-anchoring makes a mis-spelled path unmatchable, the class the bare `engines.lock`
     pattern exemplified (P0.2.14 -> P4.56.1)."""
-    tracked = [t.strip().replace("\\", "/") for t in tracked_paths if t.strip()]
     dead: list[str] = []
     for p in pattern_strs:
         if p in AUDIT_DECLARED_TARGETLESS:
             continue
         rx = glob_to_regex(p)
-        if not any(rx.match(t) for t in tracked):
+        if not any(rx.fullmatch(t) for t in tracked_paths):
             dead.append(p)
     return dead
 
@@ -303,14 +326,13 @@ def stale_declarations(pattern_strs: list[str], tracked_paths: list[str]) -> lis
     tracked path is a stale declaration - the target landed, so the entry must be removed in the
     act that lands it. Without this, a declaration outlives its reason silently - the exact shape
     G71's own [[fail_open]] row already cost this repo (a prose-only removal obligation that
-    "silently never happened through all of P1")."""
-    tracked = [t.strip().replace("\\", "/") for t in tracked_paths if t.strip()]
+    "silently never happened through all of P1"). The target landed when the glob cages a tracked path."""
     stale: list[str] = []
     for p in pattern_strs:
         if p not in AUDIT_DECLARED_TARGETLESS:
             continue
-        rx = glob_to_regex(p)
-        if any(rx.match(t) for t in tracked):
+        rx = [glob_to_regex(p)]
+        if any(is_l_neg1(t, rx, ()) for t in tracked_paths):
             stale.append(p)
     return stale
 
@@ -325,9 +347,10 @@ def orphan_declarations(pattern_strs: list[str]) -> list[str]:
 
 
 def is_l_neg1(path: str, regexes: list[re.Pattern[str]], escapes: Collection[str]) -> bool:
-    """Caged iff a cage pattern matches the path and the path is not an honoured escape."""
-    p = path.strip().replace("\\", "/")
-    return bool(p) and any(rx.match(p) for rx in regexes) and p not in escapes
+    """Caged iff the path is not an honoured escape and a cage pattern matches it as git spells it or trimmed: the
+    whitespace at its ends removed and each backslash read as a slash. An escape is the exact spelling only."""
+    spellings = {path, path.strip().replace("\\", "/")} - {""}
+    return path not in escapes and any(rx.fullmatch(p) for rx in regexes for p in spellings)
 
 
 # --- the monotone rule ------------------------------------------------------------------------
@@ -429,10 +452,9 @@ def dead_monotones(entries: list[Monotone], tracked_paths: list[str],
     """(pure) Entries that guard nothing: the file is not tracked, or its tracked content (`blobs`,
     file -> bytes) holds no such table - a mis-spelled file or table would leave every commit's parent
     without a table, and a parent without a table constrains nothing."""
-    tracked = {t.strip().replace("\\", "/") for t in tracked_paths if t.strip()}
     dead: list[tuple[Monotone, str]] = []
     for e in entries:
-        if e.file not in tracked:
+        if e.file not in tracked_paths:
             dead.append((e, "the file is not tracked"))
         elif monotone_table(e.file, e.table, blobs.get(e.file))[0] != "ok":
             dead.append((e, "the tracked file holds no such table (or is unreadable)"))
@@ -478,13 +500,16 @@ def commit_weakenings(entry: Monotone, sha: str) -> list[str]:
     return monotone_weakenings(entry, before, after)
 
 
+def _git_paths(command: str, *args: str) -> list[str] | None:
+    """The paths a git listing prints, each in its exact spelling (the INPUT MODEL above), or None when git fails.
+    Read as bytes: text mode would turn a carriage return in a name into a line feed."""
+    rc, data = _git_bytes(command, "-z", *args)
+    return None if rc != 0 else [name.decode("utf-8", "surrogateescape") for name in data.split(b"\0") if name]
+
+
 def git(*args: str) -> tuple[int, str]:
-    # core.quotePath=false: without it git octal-escapes+quotes any non-ASCII path ("docs/w\303\266..."),
-    # so a caged file with e.g. an umlaut would NOT match its glob - an ack silently not required
-    # (and the liveness audit would false-red its glob). Control chars stay quoted regardless, so
-    # line-splitting is unaffected.
-    p = subprocess.run(["git", "-c", "core.quotePath=false", *args],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    """A git read that prints no path (a revision, a commit message); a path list goes through _git_paths."""
+    p = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return p.returncode, p.stdout
 
 
@@ -562,14 +587,13 @@ def main(argv: list[str] | None = None) -> int:
     orphans: list[str] = []
     dead_esc: list[str] = []
     dead_mono: list[tuple[Monotone, str]] = []
-    rc_ls, ls_out = git("ls-files", "--full-name", "--", ":/")
-    if rc_ls != 0:
+    tracked = _git_paths("ls-files", "--full-name", "--", ":/")
+    if tracked is None:
         (fail if args.enforce else out)("git ls-files failed - cannot audit cage-glob liveness"
                                         + ("" if args.enforce else " (fail-soft)"))
         if args.enforce:
             return 2
     else:
-        tracked = ls_out.splitlines()
         dead = dead_globs(pats, tracked)
         stale = stale_declarations(pats, tracked)
         orphans = orphan_declarations(pats)
@@ -581,7 +605,8 @@ def main(argv: list[str] | None = None) -> int:
                  "target-less glob in AUDIT_DECLARED_TARGETLESS with its reason")
         for p in stale:
             fail(f"declared-targetless cage glob {p!r} NOW matches a tracked path - the target "
-                 "landed; remove its AUDIT_DECLARED_TARGETLESS entry in the act that lands it")
+                 "landed; remove its AUDIT_DECLARED_TARGETLESS entry in the act that lands it, or take the path "
+                 "out when only its trimmed spelling matches (without the entry the glob would be dead)")
         for p in orphans:
             fail(f"AUDIT_DECLARED_TARGETLESS entry {p!r} has NO matching cage glob - the glob left "
                  "the cage; remove the orphan declaration in the act that removes the glob")
@@ -616,7 +641,12 @@ def main(argv: list[str] | None = None) -> int:
         message = git("log", "-1", "--format=%B", sha)[1]
         if ACK_RE.search(message):
             continue   # the owner-ack covers every caged edit and every monotone weakening of the commit
-        files = [f for f in git("diff-tree", "--no-commit-id", "--name-only", "-r", sha)[1].splitlines() if f.strip()]
+        files = _git_paths("diff-tree", "--root", "-c", "--ignore-submodules=none", "--no-commit-id", "--name-only",
+                           "-r", sha)
+        if files is None:
+            msg = f"git cannot list the paths of commit {sha[:12]}, so a caged edit cannot be ruled out"
+            (fail if args.enforce else out)(msg + (" -> fail-closed" if args.enforce else " -> fail-soft (P0)"))
+            return 1 if args.enforce else 0
         touched = [f for f in files if is_l_neg1(f, regexes, escapes)]
         # the monotone rule: a commit naming a ratchet's file may raise or add, never lower or remove
         weakenings = [w for e in cage.monotone if e.file in files for w in commit_weakenings(e, sha)]
@@ -628,7 +658,7 @@ def main(argv: list[str] | None = None) -> int:
     if violations:
         for sha, subject, touched, weakenings in violations:
             if touched:
-                shown = ", ".join(touched[:3]) + (" …" if len(touched) > 3 else "")
+                shown = ", ".join(_shown(f) for f in touched[:3]) + (" …" if len(touched) > 3 else "")
                 fail(f"{sha[:12]} {subject!r} touches L(-1) file(s) [{shown}] without an "
                      "`L-neg1-ack: owner` trailer")
             if weakenings:

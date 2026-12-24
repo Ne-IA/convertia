@@ -18,7 +18,11 @@ real temp repo an escape edit needs no ack while a new scripts/ file does - and 
 rule: the real cage guards exactly the two §0.8 floor tables the supply-chain gates read, a raised or
 added row needs no ack while a lowered or removed row, a removed or unreadable table and a deleted
 file each need it (unit + E2E, per commit, JSON and TOML, from a subdirectory too), a refused, dead or
-malformed entry reds the gate, and the three semver comparator copies agree.
+malformed entry reds the gate, and the three semver comparator copies agree - and (8) the input model:
+a caged path stays caged whatever character its name holds, an escape and an audit's target are exact
+spellings, a merge's own change, a root commit and an ignored submodule entry are listed, a root commit
+that holds a ratchet's file needs the ack, and a commit or a tracked list git cannot give fails closed
+(unit + E2E, no odd name written as a file).
 stdlib-only. Exit 0 = all held; 1 = a self-test failed.
 """
 import contextlib
@@ -132,6 +136,55 @@ for p in ("README.md", "src/main.rs", "src/ui.ts", "Cargo.toml", "Cargo.lock", "
           ".githubfoo/x", "docs/securityfoo/x", "scriptsfoo/x", "tests/scripts/x", ""):   # prefix-confusion / anchoring / empty
     record(f"NOT-caged NEGATIVE: {p!r}", not m.is_l_neg1(p, REGEXES, ESCAPES))
 
+# --- the input model: any character git records in a name (push 8 p8-2) -----------------------
+# [Test-Change: push 8 p8-2 — new-test:G71 reads its path lists NUL-separated and decides a path by its exact
+# spelling, the INPUT MODEL of check-l-neg1-ack, security-concept §2]
+_ODD = {"a quote": '"', "a backslash": "\\", "a tab": "\t", "a line feed": "\n", "a carriage return": "\r",
+        "a delete character": "\x7f", "U+0085": "\x85", "U+2028": "\u2028", "a non-ASCII letter": "\u00fc",
+        "a byte that is no UTF-8": "\udcff"}
+for _what, _ch in _ODD.items():
+    record(f"input model: a name holding {_what} is caged under scripts/ and .github/, not under notes/",
+           m.is_l_neg1(f"scripts/a{_ch}b", REGEXES, ESCAPES)
+           and m.is_l_neg1(f".github/workflows/a{_ch}b.yml", REGEXES, ESCAPES)
+           and not m.is_l_neg1(f"notes/a{_ch}b", REGEXES, ESCAPES))
+for p in ("scripts/stage-engines ", "scripts/stage-engines\n", "scripts/stage-engines\u00a0", " scripts/stage-engines",
+          "scripts\\stage-engines"):
+    record(f"input model: an escape is its exact spelling only, so {ascii(p)} is caged", m.is_l_neg1(p, REGEXES, ESCAPES))
+for p in (" scripts/x", "scripts\\x", "lefthook.yml ", "lefthook.yml\n", "\tdeny.toml", ".github\\workflows\\ci.yml"):
+    record(f"input model: the trimmed spelling is caged too: {ascii(p)}", m.is_l_neg1(p, REGEXES, ESCAPES))
+record("input model: another case, or a dot at the end, makes another name, which no glob matches",
+       not m.is_l_neg1("Lefthook.yml", REGEXES, ESCAPES) and not m.is_l_neg1("lefthook.yml.", REGEXES, ESCAPES))
+record("input model: the exact spelling is matched too (a backslash in a name ends no segment of `*`)",
+       m.is_l_neg1("a/b\\c", [m.glob_to_regex("a/*")], ()) and not m.is_l_neg1("a/b/c", [m.glob_to_regex("a/*")], ()))
+record("input model: a line separator in a name starts no second path",
+       not m.is_l_neg1("docs/x\u2028lefthook.yml", REGEXES, ESCAPES))
+record("input model: `*` and `?` match a line feed but no slash",
+       bool(m.glob_to_regex("a/*?.b").fullmatch("a/x\ny.b")) and not m.glob_to_regex("a/*.b").fullmatch("a/x/y.b"))
+
+
+def _paths(rc: int, data: bytes) -> tuple:
+    """(what _git_paths makes of `data`, the git arguments it asked with), git replaced by a stand-in."""
+    asked: list[tuple] = []
+
+    def _fake(*args: str) -> tuple[int, bytes]:
+        asked.append(args)
+        return rc, data
+
+    real, m._git_bytes = m._git_bytes, _fake
+    try:
+        return m._git_paths("ls-files", "--full-name"), asked
+    finally:
+        m._git_bytes = real
+
+
+record("path list: read with -z, split at NUL only, every byte kept",
+       _paths(0, b'a"b\0c\\d\0e\nf\0g\rh\0i\xc2\x85j\0\xff\0')
+       == (['a"b', "c\\d", "e\nf", "g\rh", "i\x85j", "\udcff"], [("ls-files", "-z", "--full-name")]))
+record("path list: no output -> no path; a git that fails -> None", _paths(0, b"")[0] == [] and _paths(128, b"a\0")[0] is None)
+record("report: a plain name prints as it is, any other as its escaped literal",
+       [m._shown(p) for p in ("scripts/a b", "docs/\u00fc.md", "a\nb", "a ", "a\u2028b", "a\udcff")]
+       == ["scripts/a b", "docs/\u00fc.md", "'a\\nb'", "'a '", "'a\\u2028b'", "'a\\udcff'"])
+
 # --- cage-liveness audit (P4.56.1 - the dead-glob class) --------------------------------------
 # dead_globs is pure (patterns x tracked-paths in, dead patterns out), so the shapes are driven
 # directly; the last leg runs the audit over the REAL committed cage + the REAL tracked tree, so
@@ -158,15 +211,19 @@ record("audit: a declaration whose GLOB left the cage is an orphan",
        m.orphan_declarations(["lefthook.yml", *(p for p in _DECL if p != ".lfsconfig")]) == [".lfsconfig"])
 record("audit: a declaration whose glob is present is NOT an orphan",
        m.orphan_declarations(["lefthook.yml", *_DECL]) == [])
-_ls = subprocess.run(["git", "ls-files"], capture_output=True, text=True, encoding="utf-8",
-                     cwd=SCRIPT.parents[1])
+_ls = subprocess.run(["git", "ls-files", "-z"], capture_output=True, cwd=SCRIPT.parents[1])
+_real_tracked = [n.decode("utf-8", "surrogateescape") for n in _ls.stdout.split(b"\0") if n]
 _real_pats = CAGE.patterns if CAGE is not None else []
 record("audit: the REAL committed cage is fully live over the REAL tracked tree",
-       _ls.returncode == 0 and m.dead_globs(_real_pats, _ls.stdout.splitlines()) == [])
+       _ls.returncode == 0 and m.dead_globs(_real_pats, _real_tracked) == [])
 record("audit: the REAL cage carries no stale and no orphan declarations",
        _ls.returncode == 0
-       and m.stale_declarations(_real_pats, _ls.stdout.splitlines()) == []
+       and m.stale_declarations(_real_pats, _real_tracked) == []
        and m.orphan_declarations(_real_pats) == [])
+record("audit: a glob only a look-alike spelling matches is dead (the target is the exact path)",
+       m.dead_globs(["deny.toml"], ["deny.toml ", " deny.toml", "deny.toml\n"]) == ["deny.toml"])
+record("audit: a tracked path a declared glob cages by its trimmed spelling is a landed target",
+       m.stale_declarations([".lfsconfig"], [".lfsconfig "]) == [".lfsconfig"])
 
 # --- the [[loop_tool]] escape audit (the scripts/** cage) -------------------------------------
 # The real cage first: every declared escape is honoured, tracked and caged by a pattern, and the
@@ -176,11 +233,11 @@ _real_tools = CAGE.loop_tools if CAGE is not None else {}
 record("escape: the REAL cage refuses none of its escapes (all honoured)",
        CAGE is not None and m.escape_refusals(_real_tools) == [] and ESCAPES == frozenset(_real_tools))
 record("escape: the REAL cage has no dead and no orphan escape over the REAL tracked tree",
-       _ls.returncode == 0 and m.dead_escapes(_real_tools, _ls.stdout.splitlines()) == []
+       _ls.returncode == 0 and m.dead_escapes(_real_tools, _real_tracked) == []
        and m.orphan_escapes(_real_tools, _real_pats) == [])
 record("escape: the REAL uncaged scripts/ files are exactly the declared escapes",
        _ls.returncode == 0 and REGEXES is not None
-       and sorted(p for p in _ls.stdout.splitlines()
+       and sorted(p for p in _real_tracked
                   if p.startswith("scripts/") and not m.is_l_neg1(p, REGEXES, ESCAPES)) == sorted(_real_tools))
 record("escape: every escape carries its reason",
        all(isinstance(r, str) and r.strip() for r in _real_tools.values()))
@@ -202,8 +259,12 @@ record("escape: an honoured escape is uncaged, its caged neighbour is not",
 record("escape: an untracked escape is DEAD",
        m.dead_escapes({"scripts/gone": "r", "scripts/tool": "r"}, ["scripts/tool", "lefthook.yml"])
        == ["scripts/gone"])
-record("escape: a tracked escape is not dead (a backslash-spelled listing normalizes)",
-       m.dead_escapes({"scripts/tool": "r"}, ["scripts\\tool"]) == [])
+# [Test-Change: push 8 p8-2 — old-obsolete+new-correct, the INPUT MODEL of check-l-neg1-ack] git separates the
+# segments of a listed path with `/` on every OS, so a backslash or an outer space in one is part of the name, and an
+# audit compares exact spellings.
+record("escape: a tracked escape is not dead", m.dead_escapes({"scripts/tool": "r"}, ["scripts/tool"]) == [])
+record("escape: an escape only a look-alike spelling is tracked for is DEAD",
+       m.dead_escapes({"scripts/tool": "r"}, ["scripts\\tool", "scripts/tool ", "scripts/tool\n"]) == ["scripts/tool"])
 record("escape: an escape no pattern matches is an ORPHAN",
        m.orphan_escapes({"scripts/tool": "r"}, ["lefthook.yml", "docs/security/**"]) == ["scripts/tool"])
 record("escape: an escape a pattern matches is not an orphan",
@@ -256,7 +317,7 @@ for _e in _real_mono:
 record("monotone: the REAL cage has no refused and no dead entry over the REAL tracked tree",
        _ls.returncode == 0 and _real_mono != []
        and m.monotone_refusals(_real_mono, _real_pats, ESCAPES) == []
-       and m.dead_monotones(_real_mono, _ls.stdout.splitlines(), _real_blobs) == [])
+       and m.dead_monotones(_real_mono, _real_tracked, _real_blobs) == [])
 
 _MT = m.Monotone("f.toml", "a.floors", "raise-only", "semver")
 _MJ = m.Monotone("p.json", "c.floors", "raise-only", "semver")
@@ -382,9 +443,12 @@ record("monotone audit: an untracked file is DEAD, named as untracked (even with
        [(e, "not tracked" in why) for e, why in m.dead_monotones([_MT], ["other.toml"], {"f.toml": _t(x="1.0.0")})]
        == [(_MT, True)])
 _M_NESTED = m.Monotone("sub/f.toml", "a.floors", "raise-only", "semver")
-record("monotone audit: a tracked file with the table is live (a backslash-spelled listing normalizes)",
+# [Test-Change: push 8 p8-2 — old-obsolete+new-correct, the INPUT MODEL of check-l-neg1-ack] a backslash is part of the
+# name, so the monotone audit compares exact spellings.
+record("monotone audit: a tracked file with the table is live, and only by its exact spelling",
        m.dead_monotones([_MT], ["f.toml"], {"f.toml": _t(x="1.0.0")}) == []
-       and m.dead_monotones([_M_NESTED], ["sub\\f.toml"], {"sub/f.toml": _t(x="1.0.0")}) == [])
+       and m.dead_monotones([_M_NESTED], ["sub/f.toml"], {"sub/f.toml": _t(x="1.0.0")}) == []
+       and [e for e, _ in m.dead_monotones([_M_NESTED], ["sub\\f.toml"], {"sub/f.toml": _t(x="1.0.0")})] == [_M_NESTED])
 record("monotone audit: a tracked file WITHOUT the table is DEAD (a mis-spelled table guards nothing)",
        [e for e, _ in m.dead_monotones([_MT], ["f.toml"], {"f.toml": b"[a.other]\n"})] == [_MT])
 record("monotone audit: a tracked file git cannot read is DEAD",
@@ -675,7 +739,7 @@ with tempfile.TemporaryDirectory() as td:
            run_gate(repo, "0" * 40, clean_tip, enforce=True, subdir="sub") == 0)
     # the quotePath-bypass catcher: git octal-escapes+quotes a non-ASCII path by default
     # ("docs/security/schl\\303\\274ssel..."), which matches NO glob - the ack would silently not
-    # be required; with core.quotePath=false pinned in git(), the caged path matches and FAILS.
+    # be required; the list is read with -z, which quotes nothing, so the caged path matches and FAILS.
     # (Also BEFORE the .lfsconfig landing, so this exit 1 can ONLY come from the missing trailer.)
     uml = _commit(repo, "docs/security/schlüssel-custody.md", "doc\n", "docs: add custody doc (no ack)")
     record("E2E: a caged NON-ASCII path without the trailer -> exit 1 (the quotePath bypass is closed)",
@@ -740,6 +804,113 @@ with tempfile.TemporaryDirectory() as td:
         _git(repo, "commit", "-q", "-m", f"chore: add {_leg}")
         record(f"E2E .config: {_leg}, NO trailer, --enforce -> exit 1",
                run_gate(repo, c_gone, _git(repo, "rev-parse", "HEAD"), enforce=True) == 1)
+
+# --- the input model end-to-end (push 8 p8-2), in a temp repo of its own -----------------------------
+# The names enter as git objects (`git mktree -z`, `git commit-tree`), never as files: git on Windows takes no quote,
+# backslash, character below U+0020 or trailing space in an index entry, and no file can be made of such a name.
+with tempfile.TemporaryDirectory() as td:
+    repo = Path(td)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "t@t.t")
+    _git(repo, "config", "user.name", "t")
+    (repo / ".nohooks").mkdir()
+    _git(repo, "config", "core.hooksPath", str(repo / ".nohooks"))   # no hooks fire in the throwaway repo
+    _o_pats = 'patterns = ["lefthook.yml", ' + _DECLARED + ', "scripts/**"{more}]\n'
+    (repo / "cage.toml").write_text(_o_pats.format(more="") + _LT.format(p="scripts/buildtool", r="r"), encoding="utf-8")
+    (repo / "lefthook.yml").write_text("x: 0\n", encoding="utf-8")
+    (repo / "scripts").mkdir()
+    (repo / "scripts" / "buildtool").write_text("x\n", encoding="utf-8")
+    o_base = _commit(repo, "README.md", "# base\n", "chore: base")
+
+    def _raw(*args: str, data: bytes = b"") -> bytes:
+        return subprocess.run(["git", "-C", str(repo), *args], input=data, capture_output=True, check=True).stdout
+
+    def _level(tree: str) -> dict[bytes, bytes]:
+        """One tree level as name -> `<mode> <type> <id>`."""
+        rows = (row.partition(b"\t") for row in _raw("ls-tree", "-z", tree).split(b"\0") if row)
+        return {name: meta for meta, _, name in rows}
+
+    def _tree(level: dict[bytes, bytes]) -> str:
+        rows = b"".join(meta + b"\t" + name + b"\0" for name, meta in level.items())
+        return _raw("mktree", "-z", data=rows).strip().decode()
+
+    _o_file = b"100644 blob " + _raw("hash-object", "-w", "--stdin", data=b"x\n").strip()
+
+    def _plant(name: bytes, *parents: str, folder: bytes = b"scripts", meta: bytes = _o_file,
+               message: str = "chore: plant") -> str:
+        """A commit whose tree is the first parent's (an empty one without a parent) with `<folder>/<name>` added."""
+        top = _level(parents[0]) if parents else {}
+        sub = _level(f"{parents[0]}:{folder.decode()}") if folder in top else {}
+        top[folder] = b"040000 tree " + _tree({**sub, name: meta}).encode()
+        return _raw("commit-tree", *(a for p in parents for a in ("-p", p)), "-m", message, _tree(top)).strip().decode()
+
+    def _soft(base: str, head: str) -> tuple[int, str]:
+        _buf = io.StringIO()
+        with contextlib.redirect_stderr(_buf):
+            _code = run_gate(repo, base, head, enforce=False)
+        return _code, _buf.getvalue()
+
+    _names = {_what: f"a{_ch}b".encode("utf-8", "surrogateescape") for _what, _ch in _ODD.items()}
+    _names |= {"an escape's name and a space": b"buildtool ", "an escape's name and a line feed": b"buildtool\n"}
+    _planted, _tip = {}, o_base
+    for _what, _raw_name in _names.items():
+        _planted[_what] = _tip = _plant(_raw_name, _tip)
+    _rc, _said = _soft(o_base, _tip)
+    for _what, _sha in _planted.items():
+        _path = "scripts/" + _names[_what].decode("utf-8", "surrogateescape")
+        record(f"E2E input model: a new scripts/ file, its name {_what}, NO trailer -> named, on one line",
+               _rc == 0 and f"[G71] FAIL: {_sha[:12]} 'chore: plant' touches L(-1) file(s) [{m._shown(_path)}] without an "
+               "`L-neg1-ack: owner` trailer" in _said.split("\n"))
+    record("E2E input model: the same range under --enforce -> exit 1", run_gate(repo, o_base, _tip, enforce=True) == 1)
+    record("E2E input model: such a name WITH the trailer -> exit 0",
+           run_gate(repo, o_base, _plant(b'a"b', o_base, message="chore: plant\n\nL-neg1-ack: owner"), enforce=True) == 0)
+    record("E2E input model: such names outside the cage, NO trailer -> exit 0",
+           run_gate(repo, o_base, _plant("x\u2028lefthook.yml".encode(), _plant(b'a"b\n', o_base, folder=b"notes"),
+                                         folder=b"docs"), enforce=True) == 0)
+    # what `git diff-tree` leaves out unless told: a merge's own change, a root commit, an ignored submodule entry
+    _side = _plant(b"s", o_base, folder=b"notes")
+    _acked = _plant(b"acked", o_base, message="chore: plant\n\nL-neg1-ack: owner")
+    record("E2E input model: a merge that changes a caged file itself, NO trailer -> exit 1",
+           run_gate(repo, o_base, _plant(b"own", o_base, _side), enforce=True) == 1)
+    record("E2E input model: a merge that only takes an acked commit's caged file -> exit 0",
+           run_gate(repo, o_base, _plant(b"acked", o_base, _acked), enforce=True) == 0)
+    _orphan = _plant(b"orphan")
+    record("E2E input model: a root commit with a caged file, merged in, NO trailer -> exit 1",
+           run_gate(repo, o_base, _plant(b"orphan", o_base, _orphan), enforce=True) == 1)
+    (repo / ".gitmodules").write_text('[submodule "s"]\n\tpath = scripts/sub\n\turl = ./s\n\tignore = all\n', encoding="utf-8")
+    record("E2E input model: a submodule entry .gitmodules asks to ignore, NO trailer -> exit 1",
+           run_gate(repo, o_base, _plant(b"sub", o_base, meta=b"160000 commit " + o_base.encode()), enforce=True) == 1)
+    (repo / ".gitmodules").unlink()
+    # a commit whose tree git does not have: its paths cannot be listed
+    _lost = _raw("hash-object", "-t", "commit", "-w", "--stdin", data=(
+        f"tree {'1' * 40}\nparent {o_base}\nauthor t <t@t.t> 0 +0000\ncommitter t <t@t.t> 0 +0000\n\n"
+        "chore: lost\n").encode()).strip().decode()
+    _err = io.StringIO()
+    with contextlib.redirect_stderr(_err):
+        _rc = run_gate(repo, o_base, _lost, enforce=True)
+    record("E2E input model: a commit whose paths git cannot list -> exit 1 under --enforce, naming it, exit 0 without",
+           _rc == 1 and f"git cannot list the paths of commit {_lost[:12]}" in _err.getvalue()
+           and run_gate(repo, o_base, _lost, enforce=False) == 0)
+    # a folder that is no repository (its .git file points nowhere): git cannot give the audits' list
+    with tempfile.TemporaryDirectory() as _none:
+        (Path(_none) / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+        record("E2E input model: a tracked list git cannot give -> exit 2 under --enforce, exit 0 without",
+               [run_gate(Path(_none), o_base, "HEAD", enforce=_e, cage=repo / "cage.toml") for _e in (True, False)] == [2, 0])
+    # a commit without a parent has no older table to compare a ratchet's with, so one that holds its file is a weakening
+    _ratchet = b"100644 blob " + _raw("hash-object", "-w", "--stdin", data=_t(x="1.0.0")).strip()
+    _git(repo, "update-index", "--add", "--cacheinfo", f"100644,{_ratchet.decode().split()[-1]},notes/f.toml")
+    (repo / "cage-ratchet.toml").write_text(
+        _o_pats.format(more="") + _LT.format(p="scripts/buildtool", r="r")
+        + _MONO.format(f="notes/f.toml", t="a.floors", d="raise-only", c="semver"), encoding="utf-8")
+    _merges = [_plant(b"f.toml", o_base, _plant(b"f.toml", folder=b"notes", meta=_ratchet, message=_msg), folder=b"notes",
+                      meta=_ratchet) for _msg in ("chore: plant", "chore: plant\n\nL-neg1-ack: owner")]
+    record("E2E input model: a root commit that holds a ratchet's file, merged in: NO trailer -> exit 1, with it -> exit 0",
+           [run_gate(repo, o_base, _sha, enforce=True, cage=repo / "cage-ratchet.toml") for _sha in _merges] == [1, 0])
+    # the audits' list: of what git quotes whatever core.quotePath says, a Windows index takes U+007F alone
+    _git(repo, "update-index", "--add", "--cacheinfo", f"100644,{_o_file.decode().split()[-1]},only/a\x7fb")
+    (repo / "cage-only.toml").write_text(_o_pats.format(more=', "only/**"'), encoding="utf-8")
+    record("E2E input model: a glob whose one target has a name git would quote is live -> exit 0",
+           run_gate(repo, o_base, _side, enforce=True, cage=repo / "cage-only.toml") == 0)
 
 failed = [n for n, ok in results if not ok]
 print(f"\n[g24-l-neg1-ack] {len(results) - len(failed)}/{len(results)} assertions passed.")
