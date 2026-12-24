@@ -24,34 +24,40 @@ records each command, its bound and its environment, and a fake clock, the legs 
 cargo-deny command with `--color never`, every step under its own bound, an environment without the
 repository-selecting GIT_* variables and with git's network settings of each class unchanged (GIT_CONFIG_GLOBAL,
 GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT with its keys and values, GIT_SSL_*, GIT_HTTP_*), CARGO_TERM_COLOR=never,
-LC_ALL=C and GIT_TERMINAL_PROMPT=0, the ls-remote, probe and ancestry argv, and a coloured log read like a plain
-one; a clone left behind the remote head (its ancestry check exiting 1, or 128), a step past its bound, an
+LC_ALL=C and GIT_TERMINAL_PROMPT=0, the ls-remote, probe, ancestry and index-refresh argv, and a coloured log read
+like a plain one; a clone left behind the remote head (its ancestry check exiting 1, or 128), a step past its bound, an
 ls-remote with no route or answered 503, a cold fetch whose ls-remote probe finds no route, runs past its bound or
-meets an answering remote, and a `cargo fetch` with no route, each retried through the 300 s window; a rejected
-certificate (in git's line, the probe's or cargo's), an ls-remote or a proxy CONNECT answered 403, a gone
-repository (on the warm and on the cold path), a head that is no SHA-1, a fetch log that names no URL, no clone,
-more URLs than clones or a clone G18 does not name, and a stale lock failing closed at once; a failure that names
-its step; and a `check --disable-fetch` verdict that is never retried, the live tier's finding failing main(). The
+meets an answering remote, and an index refresh or a `cargo fetch` with no route, each retried through the 300 s
+window; a rejected certificate (in git's line, the probe's or cargo's), an ls-remote or a proxy CONNECT answered 403, a
+gone repository (on the warm and on the cold path), a head that is no SHA-1, a fetch log that names no URL, no clone,
+more URLs than clones or a clone G18 does not name, an index refresh that passes without asking an index or has no
+crate to name, and a stale lock failing closed at once; a failure that names its step; and a verdict of
+`check --disable-fetch --deny index-failure` that is never retried, the live tier's finding failing main(). The
 clone cargo-deny 0.19.9 names (its XXH64 of the URL, its database root) and its removal - after a fetch past its
 bound or failed and after a clone found behind the remote head, so the next attempt clones it fresh - are pinned
 on scratch trees: a clone removed whole, nothing followed through a link inside it; a link, a clone outside the
 root, a name not cargo-deny's, a file, a mount point and another user's directory refused with nothing deleted; a
 clone another cargo-deny run holds left in place. Two legs run real git in throwaway repositories (the GIT_* scrub
 of the header): a half clone of a killed fetch, and the stale clone a fetch onto it leaves, each removed and
-cloned fresh.
+cloned fresh. Two legs run the real cargo, where it is installed, against a registry of their own on 127.0.0.1: the
+index refresh asks again for the entry of every locked crate, so a yank after the first read reaches cargo's cache,
+and a refresh the registry refuses fails, although cargo names the index it asks before its error.
 stdlib-only. Exit 0 = all held; 1 = a self-test failed.
 """
 import contextlib
 import copy
+import http.server
 import importlib.machinery
 import importlib.util
 import io
+import json
 import os
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from unittest import mock
 for _stream in (sys.stdout, sys.stderr):          # the console's codepage is not this script's concern (G9 invariant i)
@@ -210,21 +216,23 @@ record("the REAL deny.toml + audit.toml advisory-ignore sets AGREE + are non-emp
 # after the 300 s window where git's proxy sits only in GIT_CONFIG_GLOBAL; main() still runs over the real tree, its
 # live tier answered here and pinned by the deny-tier legs below.
 def _main_with_tier_answered() -> tuple:
-    """(main()'s exit, the manifests the live cargo-deny tier was asked for) over the real tree, with that tier answered
+    """(main()'s exit, the locks the live cargo-deny tier was asked for) over the real tree, with that tier answered
     as passed without the network: this canary runs offline and without git's network settings (its header and
     run-gate-selftests' child environment drop every GIT_* variable but GIT_EXEC_PATH), so the live tier here would
     fail closed after the retry window for no defect. The scripted deny-tier legs below pin the tier, and G18's own
     L1/L2/L4 runs exercise it live."""
     asked: list = []
-    with mock.patch.object(m, "_run_cargo_deny", lambda manifest: asked.append(manifest)):
+    with mock.patch.object(m, "_run_cargo_deny", lambda manifest, lock: asked.append(lock)):
         return m.main(), asked
 
 
 _rc, _asked = _main_with_tier_answered()
 _tier_runs = m._workspace_state()[0] == "ready" and m.shutil.which("cargo-deny") is not None
+# [Test-Change: push 8 p8-3 — old-obsolete+new-correct, build-gates §0 *Network fetches*] the live tier now takes the
+# lock as well, so its stand-ins take it and the leg pins the lock the tier was asked with.
 record("main() exits 0 (structural OK + the live cargo-deny tier answered without the network, asked once for the "
-       "real manifest where cargo-deny is present + §0.8 floor; binary-absent legs skip-with-notice)",
-       _rc == 0 and len(_asked) == (1 if _tier_runs else 0), f"exit {_rc}, tier asked {len(_asked)}x")
+       "real manifest and lock where cargo-deny is present + §0.8 floor; binary-absent legs skip-with-notice)",
+       _rc == 0 and _asked == ([m.ROOT / "Cargo.lock"] if _tier_runs else []), f"exit {_rc}, tier asked {len(_asked)}x")
 
 # --- the P1-runway fix: workspace ready but cargo-deny/cargo-vet absent in this plane -> the live tier
 # SKIPS (no binary-absent problems), not a fail (the frozen deny.toml/config.toml policy stays enforced) -
@@ -254,7 +262,7 @@ def _live_checks_with(finding: "str | None") -> list:
         root = Path(td)
         m._workspace_state = lambda *a, **k: ("ready", root / "Cargo.toml", root / "Cargo.lock")
         m.shutil.which = lambda tool: str(root / tool) if tool == "cargo-deny" else None
-        m._run_cargo_deny = lambda manifest: finding
+        m._run_cargo_deny = lambda manifest, lock: finding
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 return m._live_checks()
@@ -537,6 +545,8 @@ _CARGO_TRANSIENT_OUT = (
 )
 _CARGO_FINAL_OUT = (
     _CAUSED + "  [56] Failure when receiving data from the peer (CONNECT tunnel failed, response 403)\n",   # measured
+    _CAUSED + "  [60] SSL peer certificate or SSH remote key was not OK (SSL certificate OpenSSL verify result: "
+              "self-signed certificate (18))\n",                              # measured, cargo 1.96.0 on Linux
     _CAUSED + "  [60] SSL peer certificate or SSH remote key was not OK (SSL certificate problem)\n",
     _CAUSED + "  [35] schannel: next InitializeSecurityContext failed: SEC_E_UNTRUSTED_ROOT (0x80090325) - The "
               "certificate chain was issued by an authority that is not trusted.\n",   # a transient code, a rejected CA
@@ -867,8 +877,9 @@ with tempfile.TemporaryDirectory() as _td:
 # --- the G18 live tier under the gate plane's one network retry policy (scripts/net-retry, build-gates §0) ------
 # _run_cargo_deny is driven with a fake `run_bounded` of the gate's own policy module (patched only inside the
 # context manager) that answers each command the steps issue - `cargo deny fetch db`, `git ls-remote` (after the
-# fetch, or as the probe of a failed one), `git merge-base --is-ancestor`, `cargo fetch --locked`, `cargo deny check
-# --disable-fetch` - and records each command with its bound and its environment, and a fake-clock Retrier, so no
+# fetch, or as the probe of a failed one), `git merge-base --is-ancestor`, `cargo update --dry-run`, `cargo fetch
+# --locked`, `cargo deny check --disable-fetch --deny index-failure` - and records each command with its bound and its
+# environment, and a fake-clock Retrier, so no
 # leg waits: the schedule is the policy's (2 s doubling to a 60 s cap, until 300 s after the first failure), and a
 # clone left behind the remote head (cargo-deny 0.19.9 logs a failed git fetch as fetched while a clone is cached)
 # is a transient failure, so offline G18 fails closed after the window instead of passing on the cache.
@@ -916,16 +927,31 @@ _NO_ROUTE = (128, "", _UNABLE + "Could not resolve host: github.com\n")
 _GONE = (128, "", "fatal: could not read Username for 'https://github.com': No such device or address\n")
 _BAD_CA = (128, "", _UNABLE + "server certificate verification failed. CAfile: /tmp/ca.pem CRLfile: none\n")
 _CRATES_NO_ROUTE = (101, _CAUSED + "  [6] Could not resolve hostname (Could not resolve host: index.crates.io)\n")
+# `cargo update --dry-run` in cargo's own lines (measured): a run that asked the index and moved nothing, its index line
+# after the wait that cargo prints first while another cargo holds the package cache, as in the parallel hooks; and one
+# in cargo's offline mode, which names no index. A failed run names the index it asks before its error, so every scripted
+# failure below does too: its exit makes it a failure, whatever line it printed.
+_ASKED = "    Updating crates.io index\n"
+_DRY_RUN = "warning: not updating lockfile due to dry run\n"
+_REFRESHED = (0, "    Blocking waiting for file lock on package cache\n" + _ASKED + _DRY_RUN)
+_NOT_ASKED = (0, _DRY_RUN)
+_INDEX_NO_ROUTE = (101, _ASKED + _CRATES_NO_ROUTE[1])
+# the lock of the scripted runs: a member of the workspace first, then two crates.io crates
+_LOCK = Path(_CARGO_HOME) / "Cargo.lock"
+_LOCK_TEXT = ('version = 4\n\n[[package]]\nname = "a-member"\nversion = "0.1.0"\n\n[[package]]\nname = "first"\nversion = '
+              f'"1.2.3"\nsource = "{m._CRATES_IO}"\n\n[[package]]\nname = "second"\nversion = "4.5.6"\nsource = "{m._CRATES_IO}"\n')
+_LOCK.write_text(_LOCK_TEXT, encoding="utf-8")
 _STALE_LOCK = (101, "error: cannot update the lock file /w/Cargo.lock because --locked was passed to prevent this\n")
 _BOUND = {"fetch": m._DENY_FETCH_ATTEMPT_S, "ls-remote": m._LS_REMOTE_ATTEMPT_S, "ancestry": m._MERGE_BASE_S,
-          "crates": m._CARGO_FETCH_ATTEMPT_S, "check": m._DENY_CHECK_S}
+          "index": m._INDEX_REFRESH_ATTEMPT_S, "crates": m._CARGO_FETCH_ATTEMPT_S, "check": m._DENY_CHECK_S}
 
 
 _REAL_RUN_BOUNDED = m._NET.run_bounded
 
 
 def _deny_run(fetches: list, heads: list, ancestry: list, crates: list = ((0, ""),),
-              check: tuple = (0, ""), *, cargo_home: "str | None" = _CARGO_HOME, caller: "dict | None" = None,
+              check: tuple = (0, ""), *, index: list = (_REFRESHED,), lock: Path = _LOCK,
+              cargo_home: "str | None" = _CARGO_HOME, caller: "dict | None" = None,
               on_fetch=None, real_ancestry: bool = False,
               logs: "list | None" = None) -> tuple[object, dict, _Clock, list]:
     """_run_cargo_deny over scripted runs, in the caller environment of _REPO_ENV and _NETWORK_ENV (or `caller`) with
@@ -933,14 +959,14 @@ def _deny_run(fetches: list, heads: list, ancestry: list, crates: list = ((0, ""
     command, the last repeating: `fetches` (exit,
     stderr) of `cargo deny fetch db`, `heads` (exit, stdout, stderr) of every `git ls-remote` (after a fetch and as a
     probe alike), `ancestry` the exit of `git merge-base --is-ancestor` (with `real_ancestry`, the real command runs
-    instead), `crates` (exit, stderr) of `cargo fetch --locked`; `check` the (exit, stderr) of `cargo deny check
-    --disable-fetch`. `on_fetch(index, exit)` runs at each fetch (what cargo-deny would do to its clone), and the
-    Retrier's lines go to `logs`. Returns (the finding or None, the runs per command, the fake clock, every recorded
-    (kind, command, bound, environment))."""
+    instead), `index` (exit, stderr) of `cargo update --dry-run` over `lock`, `crates` (exit, stderr) of `cargo fetch
+    --locked`; `check` the (exit, stderr) of `cargo deny check --disable-fetch --deny index-failure`. `on_fetch(nth,
+    exit)` runs at each fetch (what cargo-deny would do to its clone), and the Retrier's lines go to `logs`. Returns
+    (the finding or None, the runs per command, the fake clock, every recorded (kind, command, bound, environment))."""
     fc = _Clock()
     m._RETRY = m._NET.Retrier("G18", clock=fc.clock, sleep=fc.sleep, rng=lambda: 1.0,
                               log=logs.append if logs is not None else lambda _msg: None)
-    runs = {"fetch": 0, "ls-remote": 0, "ancestry": 0, "crates": 0, "check": 0}
+    runs = {"fetch": 0, "ls-remote": 0, "ancestry": 0, "index": 0, "crates": 0, "check": 0}
     calls: list[tuple[str, list, float, dict]] = []
 
     def take(script, kind: str):
@@ -963,16 +989,20 @@ def _deny_run(fetches: list, heads: list, ancestry: list, crates: list = ((0, ""
             return subprocess.CompletedProcess(cmd, take(ancestry, "ancestry"), "", "")
         if cmd[-2:] == ["fetch", "db"]:
             calls.append(("fetch", cmd, seconds, env))
-            index = runs["fetch"]
+            nth = runs["fetch"]
             code, err = take(fetches, "fetch")
             if on_fetch is not None:
-                on_fetch(index, code)
+                on_fetch(nth, code)
+            return subprocess.CompletedProcess(cmd, code, "", err)
+        if cmd[1:2] == ["update"]:
+            calls.append(("index", cmd, seconds, env))
+            code, err = take(index, "index")
             return subprocess.CompletedProcess(cmd, code, "", err)
         if cmd[1:3] == ["fetch", "--locked"]:
             calls.append(("crates", cmd, seconds, env))
             code, err = take(crates, "crates")
             return subprocess.CompletedProcess(cmd, code, "", err)
-        if cmd[-2:] == ["check", "--disable-fetch"]:
+        if "check" in cmd:
             calls.append(("check", cmd, seconds, env))
             runs["check"] += 1
             return subprocess.CompletedProcess(cmd, check[0], "", check[1])
@@ -982,16 +1012,34 @@ def _deny_run(fetches: list, heads: list, ancestry: list, crates: list = ((0, ""
     if cargo_home is None:
         env.update({"HOME": None, "USERPROFILE": None})      # no cargo home at all
     with _caller_env(env), mock.patch.object(m._NET, "run_bounded", fake_run_bounded):
-        result = m._run_cargo_deny(_MANIFEST)
+        result = m._run_cargo_deny(_MANIFEST, lock)
     return result, runs, fc, calls
 
 
 _REAL_RETRY = m._RETRY
 _WINDOW_PAUSES = [2.0, 4.0, 8.0, 16.0, 32.0, 60.0, 60.0, 60.0, 58.0]
-r, runs, fc, calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0])
-record("deny tier: a refreshed database and fetched crates -> one fetch, one ls-remote, one ancestry check, one "
-       "`cargo fetch --locked`, then the check's own result (no pause)",
-       r is None and runs == {"fetch": 1, "ls-remote": 1, "ancestry": 1, "crates": 1, "check": 1} and fc.pauses == [])
+# the caller's environment sets cargo's offline and quiet modes, which the refresh turns off for its own command
+r, runs, fc, calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], caller={
+    **_REPO_ENV, **_NETWORK_ENV, "CARGO_NET_OFFLINE": "true", "CARGO_TERM_QUIET": "true"})
+# [Test-Change: push 8 p8-3 — old-obsolete+new-correct, build-gates §0 *Network fetches*] the live tier has six commands:
+# the index refresh stands between the advisory database and the crate fetch.
+record("deny tier: a refreshed database, a refreshed index and fetched crates -> one fetch, one ls-remote, one ancestry "
+       "check, one `cargo update --dry-run`, one `cargo fetch --locked`, then the check's own result, in this order (no "
+       "pause)",
+       r is None and [kind for kind, _c, _s, _e in calls] == ["fetch", "ls-remote", "ancestry", "index", "crates", "check"]
+       and runs == {kind: 1 for kind in _BOUND} and fc.pauses == [], str(runs))
+record("deny tier: the index refresh names the first crates.io crate of the lock at its locked version, precise and "
+       "dry (`cargo update first@1.2.3 --precise 1.2.3 --dry-run`), with cargo's offline and quiet modes off, although "
+       "the caller's environment sets both",
+       [cmd for kind, cmd, _s, _e in calls if kind == "index"]
+       == [["cargo", "update", "first@1.2.3", "--precise", "1.2.3", "--dry-run", "--color", "never", "--manifest-path",
+            str(_MANIFEST)]]
+       and [(env.get("CARGO_NET_OFFLINE"), env.get("CARGO_TERM_QUIET")) for kind, _c, _s, env in calls if kind == "index"]
+       == [("false", "false")])
+record("deny tier: the check opens no connection and reds a crate whose index entry it cannot read "
+       "(`check --disable-fetch --deny index-failure`)",
+       [cmd[-4:] for kind, cmd, _s, _e in calls if kind == "check"]
+       == [["check", "--disable-fetch", "--deny", "index-failure"]])
 _deny_cmds = [cmd for kind, cmd, _s, _e in calls if kind in ("fetch", "check")]
 record("deny tier: every cargo-deny command asks for `--color never` before its subcommand, and `cargo fetch` runs "
        "`--locked --color never`",
@@ -999,15 +1047,14 @@ record("deny tier: every cargo-deny command asks for `--color never` before its 
        and all(cmd[1:5] == ["fetch", "--locked", "--color", "never"] for kind, cmd, _s, _e in calls if kind == "crates"),
        "; ".join(" ".join(cmd) for _k, cmd, _s, _e in calls))
 record("deny tier: every step runs under its own module bound (fetch db 120 s, ls-remote 60 s, merge-base 60 s, "
-       "cargo fetch 300 s, check 120 s)",
-       len(calls) == 5 and all(seconds == _BOUND[kind] for kind, _c, seconds, _e in calls)
-       and (_BOUND["fetch"], _BOUND["ls-remote"], _BOUND["ancestry"], _BOUND["crates"], _BOUND["check"])
-       == (120, 60, 60, 300, 120),
+       "index refresh 120 s, cargo fetch 300 s, check 120 s)",
+       len(calls) == 6 and all(seconds == _BOUND[kind] for kind, _c, seconds, _e in calls)
+       and list(_BOUND.values()) == [120, 60, 60, 120, 300, 120],
        "; ".join(f"{kind} {seconds}" for kind, _c, seconds, _e in calls))
 record("deny tier: every step's environment lacks the repository-selecting GIT_* variables (a hook's GIT_DIR) and "
        "keeps git's network settings (GIT_CONFIG_GLOBAL, GIT_SSL_CAINFO, the proxy), with CARGO_TERM_COLOR=never, "
        "LC_ALL=C and GIT_TERMINAL_PROMPT=0",
-       len(calls) == 5 and all(_live_env(env) for _k, _c, _s, env in calls))
+       len(calls) == 6 and all(_live_env(env) for _k, _c, _s, env in calls))
 # git's network settings by class, as a contributor's shell or CI hands them to the gate: each one G18 drops would make
 # its git and cargo-deny runs miss the proxy or CA a contributor set only there (the R3 review's scenario: git's proxy
 # only in GIT_CONFIG_GLOBAL).
@@ -1030,11 +1077,12 @@ _dropped = sorted({cls for _k, _c, _s, env in _calls_net for cls, kv in _NETWORK
                    if any((env or {}).get(k) != v for k, v in kv.items())})
 _leaked = sorted({k for _k, _c, _s, env in _calls_net for k in set(_REPO_ENV) & set(env or {})})
 record("_git_env: every command of the live tier (the fetch, the probe and the ls-remote after the fetch, the ancestry "
-       "check, the crate fetch, the check) receives git's network settings of each class unchanged - "
+       "check, the index refresh, the crate fetch, the check) receives git's network settings of each class unchanged - "
        "GIT_CONFIG_GLOBAL, GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT with its GIT_CONFIG_KEY_n/GIT_CONFIG_VALUE_n, "
        "GIT_SSL_*, GIT_HTTP_* - and none of the repository-selecting variables",
        _r_net is None and _runs_net["ls-remote"] == 2
-       and _kinds == ["ancestry", "check", "crates", "fetch", "ls-remote"] and not _dropped and not _leaked, f"classes dropped {_dropped}, repo vars kept {_leaked}, commands {_kinds}")
+       and _kinds == ["ancestry", "check", "crates", "fetch", "index", "ls-remote"] and not _dropped and not _leaked,
+       f"classes dropped {_dropped}, repo vars kept {_leaked}, commands {_kinds}")
 _HEAD_SHA = _REMOTE_HEAD[1].split()[0]
 _ls_cmds = [cmd for kind, cmd, _s, _e in calls if kind == "ls-remote"]
 _mb_cmds = [cmd for kind, cmd, _s, _e in calls if kind == "ancestry"]
@@ -1105,6 +1153,135 @@ record("deny tier: an ls-remote whose first word is no SHA-1 names no head and f
 r, runs, fc, _calls = _deny_run([(0, "2026-10-29 13:46:47 [INFO] advisory database fetched\n")], [_REMOTE_HEAD], [0])
 record("deny tier: a fetch log that names no database clone fails closed at once (its outcome cannot be read)",
        r is not None and "cannot be read" in r and runs["ls-remote"] == 0 and fc.pauses == [])
+# [Test-Change: push 8 p8-3 — new-test:the index refresh, G18's yank state read from the registry in every run,
+# build-gates §0 *Network fetches*]
+r, runs, fc, _calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], index=[_INDEX_NO_ROUTE, _REFRESHED])
+record("deny tier: an index refresh with no route (curl's [6]) is retried, then the crates are fetched and checked",
+       r is None and runs["index"] == 2 and runs["check"] == 1 and fc.pauses == [2.0])
+r, runs, fc, _calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], index=[_INDEX_NO_ROUTE])
+record("deny tier: an index refresh that stays without a route fails closed through the window, naming `cargo update`; "
+       "the crate fetch and the check never run on the cached yank state",
+       r is not None and "index refresh failed through its 300 s retry window" in r and "`cargo update first@1.2.3" in r
+       and "[6] Could not resolve" in r and runs["crates"] == 0 and runs["check"] == 0 and fc.now == 300.0,
+       (r or "")[:200])
+r, runs, fc, _calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], index=[
+    (124, _ASKED + "\ncargo: timed out - no result within the 120 s bound of one attempt"), _REFRESHED])
+record("deny tier: an index refresh past its wall-clock bound is a transient timeout, retried",
+       r is None and runs["index"] == 2 and fc.pauses == [2.0])
+for _label, _asked_index, _words in (
+        ("that passes without naming an index it asked (cargo's offline mode)", _NOT_ASKED, "passed without naming an index"),
+        ("that passes with a line on a package it would move and none on an index",
+         (0, "    Updating first v1.2.3 -> v1.2.4\n" + _DRY_RUN), "passed without naming an index"),
+        ("refused by the proxy (CONNECT 403)", (101, _ASKED + _CARGO_FINAL_OUT[0]), "response 403"),
+        ("under a rejected certificate", (101, _ASKED + _CARGO_FINAL_OUT[1]), "self-signed certificate")):
+    r, runs, fc, _calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], index=[_asked_index])
+    record(f"deny tier: an index refresh {_label} fails closed at once; the check never runs",
+           r is not None and "index refresh failed at once" in r and _words in r and runs["index"] == 1
+           and runs["check"] == 0 and fc.pauses == [], (r or "")[:200])
+r, runs, fc, _calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], index=[(0, "    Updating `mirror` index\n" + _DRY_RUN)])
+record("deny tier: an index refresh over a replaced source, which cargo prints under its own name, counts",
+       r is None and runs["check"] == 1, (r or "")[:200])
+_locks = {"names no crates.io crate": _LOCK_TEXT.replace(m._CRATES_IO, "registry+https://example.invalid/index"),
+          "is not TOML": "version = \n", "is absent": None}
+_wrong = []
+for _label, _text in _locks.items():
+    _other = Path(_CARGO_HOME) / "other.lock"
+    _other.unlink(missing_ok=True)
+    if _text is not None:
+        _other.write_text(_text, encoding="utf-8")
+    r, runs, fc, _calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], lock=_other)
+    if r is None or "index refresh failed at once" not in r or runs["index"] or runs["check"] or fc.pauses:
+        _wrong.append(f"{_label}: {r!r:.120}")
+record("deny tier: a lock that names no crates.io crate, is not TOML or is absent fails the index refresh closed at "
+       "once: a refresh that asks for nothing never passes", not _wrong, "; ".join(_wrong))
+record("the real Cargo.lock names a crates.io crate for the index refresh",
+       m._first_crates_io_crate(m.ROOT / "Cargo.lock") is not None)
+
+
+class _Registry(http.server.BaseHTTPRequestHandler):
+    """A sparse registry on 127.0.0.1: config.json and one index entry per crate of `yanked`, each path asked noted;
+    with `refuse` it answers every path with HTTP 403."""
+    yanked: dict[str, bool] = {}
+    asked: list[str] = []
+    refuse = False
+
+    def do_GET(self) -> None:
+        name = self.path.rsplit("/", 1)[-1]
+        self.asked.append(self.path)
+        if name in self.yanked:
+            entry = {"name": name, "vers": "1.0.0", "deps": [], "cksum": "0" * 64, "features": {}, "yanked": self.yanked[name]}
+        elif name == "config.json":
+            entry = {"dl": f"http://127.0.0.1:{self.server.server_address[1]}/crates"}
+        else:
+            entry = None
+        body = json.dumps(entry).encode() + b"\n" if entry and not self.refuse else b""
+        self.send_response(403 if self.refuse else 200 if entry else 404)
+        self.send_header("ETag", f'"{hash((self.path, body)) & 0xffffffff:x}"')
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args) -> None:
+        pass
+
+
+def _real_refresh(td: Path) -> tuple:
+    """(the first refresh, the second, the crates the second asked for, a third refresh the registry refuses, the yank
+    flag cargo's cache then holds for each crate, whether the lock kept its bytes) of a two-crate lock, by the real cargo
+    in a cargo home of its own; crate `g18-two` is yanked between the first and the second. The local registry stands in
+    for crates.io by `--config`, which outranks every config file cargo finds, and an empty `http.proxy` keeps a proxy
+    of the caller's out."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Registry)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    local = [arg for value in ("source.crates-io.replace-with='local'", "http.proxy=''",
+                               f"source.local.registry='sparse+http://127.0.0.1:{server.server_address[1]}/index/'")
+             for arg in ("--config", value)]
+
+    def run_bounded(cmd, seconds, *, env=None):
+        return _REAL_RUN_BOUNDED([cmd[0], *local, *cmd[1:]], seconds, env=env)
+
+    home, work = td / "home", td / "work"
+    (work / "src").mkdir(parents=True)
+    (work / "src" / "lib.rs").write_text("", encoding="utf-8")
+    (work / "Cargo.toml").write_text('[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\n'
+                                     'g18-one = "1"\ng18-two = "1"\n\n[workspace]\n', encoding="utf-8")
+    lock = work / "Cargo.lock"
+    lock.write_text("version = 4\n" + "".join(
+        f'\n[[package]]\nname = "{name}"\nversion = "1.0.0"\nsource = "{m._CRATES_IO}"\nchecksum = "{"0" * 64}"\n'
+        for name in ("g18-one", "g18-two")) + '\n[[package]]\nname = "probe"\nversion = "0.0.0"\ndependencies = [\n "g18-one",\n '
+        '"g18-two",\n]\n', encoding="utf-8")
+    before = lock.read_bytes()
+    try:
+        with _caller_env({"CARGO_HOME": str(home)}), mock.patch.object(m._NET, "run_bounded", run_bounded):
+            _Registry.yanked = {"g18-one": False, "g18-two": False}
+            first = m._refresh_index(work / "Cargo.toml", lock)
+            _Registry.yanked, _Registry.asked = {"g18-one": False, "g18-two": True}, []
+            second = m._refresh_index(work / "Cargo.toml", lock)
+            asked = sorted({path.rsplit("/", 1)[-1] for path in _Registry.asked} - {"config.json"})
+            _Registry.refuse = True
+            refused = m._refresh_index(work / "Cargo.toml", lock)
+    finally:
+        server.shutdown()
+        server.server_close()
+    flags = {name: [b'"yanked": true' in p.read_bytes() for p in home.rglob(name) if ".cache" in p.parts]
+             for name in ("g18-one", "g18-two")}
+    return first, second, asked, refused, flags, lock.read_bytes() == before
+
+
+if shutil.which("cargo"):
+    with tempfile.TemporaryDirectory(prefix="g24-supply-chain-") as _td:
+        _first, _second, _asked_again, _refused, _flags, _lock_kept = _real_refresh(Path(_td))
+    record("index refresh, real cargo: the entry of every locked crate is asked for again, not only the named one's, so "
+           "a yank after the first read reaches cargo's cache; the lock stays as it is",
+           _first.ok and _second.ok and _asked_again == ["g18-one", "g18-two"]
+           and _flags == {"g18-one": [False], "g18-two": [True]} and _lock_kept,
+           f"asked {_asked_again}, yanked in the cache {_flags}, {(_first.detail or _second.detail)[:300]}")
+    record("index refresh, real cargo: a registry that answers HTTP 403 fails it at once, although cargo named the index it "
+           "asks before its error",
+           not _refused.ok and _refused.transient is None and "Updating `local` index" in _refused.detail
+           and "got 403" in _refused.detail, " / ".join(_refused.detail.split("\n"))[:300])
+else:
+    print("[g24-supply-chain] cargo not installed - skipping the two real-cargo legs of the index refresh")
 r, runs, fc, _calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], crates=[_CRATES_NO_ROUTE, (0, "")])
 record("deny tier: a `cargo fetch` with no route (curl's [6]) is retried, then the check runs",
        r is None and runs["crates"] == 2 and runs["check"] == 1 and fc.pauses == [2.0])
@@ -1313,15 +1490,17 @@ def _no_command(cmd, seconds, *, env=None):
 
 
 with _caller_env({"CARGO_HOME": _CARGO_HOME}), mock.patch.object(m._NET, "run_bounded", _no_command):
-    _again = m._run_cargo_deny(_MANIFEST)
+    _again = m._run_cargo_deny(_MANIFEST, _LOCK)
 record("deny tier: once the advisory fetch spent the window, a later run attempts no step (WindowSpent) and fails "
        "closed", _spent and _again is not None and "not attempted" in _again, (_again or "")[:160])
 r, runs, fc, _calls = _deny_run([_FETCHED], [_REMOTE_HEAD], [0], check=(2, "error[banned]: crate 'reqwest' is "
                                                                          "explicitly banned\ntimed out 503"))
-record("deny check: a policy verdict of `check --disable-fetch` is returned at once and never retried, whatever its "
-       "text holds, and the finding names `cargo deny check`",
-       r is not None and r.startswith("`cargo deny check --disable-fetch` failed (exit 2") and "banned" in r
-       and runs["check"] == 1 and runs["fetch"] == 1 and runs["crates"] == 1 and fc.pauses == [], (r or "")[:160])
+# [Test-Change: push 8 p8-3 — old-obsolete+new-correct, build-gates row G18] the check runs with `--deny
+# index-failure`, and its finding names the command that ran.
+record("deny check: a policy verdict of `check --disable-fetch --deny index-failure` is returned at once and never "
+       "retried, whatever its text holds, and the finding names the command that ran",
+       r is not None and r.startswith("`cargo deny check --disable-fetch --deny index-failure` failed (exit 2")
+       and "banned" in r and runs == {kind: 1 for kind in _BOUND} and fc.pauses == [], (r or "")[:160])
 m._RETRY = _REAL_RETRY
 _CARGO_HOME_TD.cleanup()
 

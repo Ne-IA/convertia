@@ -1237,7 +1237,7 @@ _BOUNDS = {
     (_IGT, "DOWNLOAD_STALL_S"): 60, (_IGT, "DOWNLOAD_OPEN_S"): 60, (_IGT, "DOWNLOAD_FLOOR_BPS"): 131072,
     (_IGT, "DOWNLOAD_CAP_BYTES"): 67108864, (_IGT, "DOWNLOAD_ATTEMPT_S"): 632,
     (_CSC, "_DENY_FETCH_ATTEMPT_S"): 120, (_CSC, "_LS_REMOTE_ATTEMPT_S"): 60, (_CSC, "_MERGE_BASE_S"): 60,
-    (_CSC, "_CARGO_FETCH_ATTEMPT_S"): 300, (_CSC, "_DENY_CHECK_S"): 120,
+    (_CSC, "_INDEX_REFRESH_ATTEMPT_S"): 120, (_CSC, "_CARGO_FETCH_ATTEMPT_S"): 300, (_CSC, "_DENY_CHECK_S"): 120,
     ("scripts/check-branch-protection", "_GH_ATTEMPT_TIMEOUT_S"): 60,
     ("scripts/check-release-tag-trust", "_GH_ATTEMPT_TIMEOUT_S"): 60,
     (_FEA, "FETCH_TIMEOUT_SECONDS"): 120, (_FEA, "FETCH_ATTEMPT_SECONDS"): 600,
@@ -1256,6 +1256,7 @@ _FETCH_SITES = {
     "the gate-tool install": (((_IGT, "DOWNLOAD_ATTEMPT_S"),), True, False),
     "G18's advisory fetch": (((_CSC, "_DENY_FETCH_ATTEMPT_S"), (_CSC, "_LS_REMOTE_ATTEMPT_S"),
                               (_CSC, "_MERGE_BASE_S")), True, True),
+    "G18's index refresh": (((_CSC, "_INDEX_REFRESH_ATTEMPT_S"),), True, True),
     "G18's crate fetch": (((_CSC, "_CARGO_FETCH_ATTEMPT_S"),), True, True),
     "a G56a gh read": ((("scripts/check-branch-protection", "_GH_ATTEMPT_TIMEOUT_S"),), True, True),
     "a G56b gh read": ((("scripts/check-release-tag-trust", "_GH_ATTEMPT_TIMEOUT_S"),), True, True),
@@ -1268,10 +1269,11 @@ _FETCH_SITES = {
 # runner runs the install-gate-tools and supply-chain canaries, whose network legs make the fetches named.
 _SITE_SCRIPTS = (
     (re.compile(r"\bscripts/install-gate-tools\b"), ("the gate-tool install",)),
-    (re.compile(r"\bscripts/check-supply-chain\b"), ("G18's advisory fetch", "G18's crate fetch")),
+    (re.compile(r"\bscripts/check-supply-chain\b"), ("G18's advisory fetch", "G18's index refresh",
+                                                    "G18's crate fetch")),
     (re.compile(r"\bscripts/run-gate-selftests\b"), ("the gate-tool install", "G18's advisory fetch",
-                                                    "G18's crate fetch", "the canary's network probe",
-                                                    "the canary's reference fetch")),
+                                                    "G18's index refresh", "G18's crate fetch",
+                                                    "the canary's network probe", "the canary's reference fetch")),
     (re.compile(r"\bscripts/check-branch-protection\b"), ("a G56a gh read",)),
     (re.compile(r"\bscripts/check-release-tag-trust\b"), ("a G56b gh read",)),
     (re.compile(r"\bscripts/fetch-engine-assets\b(?!.*--check\b)"), ("an engine-asset fetch",)),
@@ -1400,7 +1402,7 @@ _LIVE_VALUES = bound_values(REPO)
 _drift = [f"{rel} {const}: {_LIVE_VALUES[(rel, const)]} (pinned {want})" for (rel, const), want in _BOUNDS.items()
           if _LIVE_VALUES[(rel, const)] != want]
 record("the attempt bounds: every user's per-attempt bound is the value the canary pins (the installer's stall, "
-       "request, floor-rate and size cap and its attempt bound; G18's five steps; the gh reads; the engine-asset, "
+       "request, floor-rate and size cap and its attempt bound; G18's six bounds; the gh reads; the engine-asset, "
        "action-pin and OSV fetches; the canary's own probes; run_bounded's 5 s kill grace)", not _drift,
        "; ".join(_drift) or f"{len(_BOUNDS)} bounds")
 record("_constants: numbers, arithmetic over the constants before them, max() and min() and a tuple assignment are "

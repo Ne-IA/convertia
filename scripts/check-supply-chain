@@ -340,17 +340,32 @@ def _workspace_state(lock_candidates=CARGO_LOCK_CANDIDATES, toml_candidates=CARG
 #   2. per database `git ls-remote` of its URL (0.5 s to 1.9 s; bound 60 s), which names the remote head; the fetch
 #      counts only when that head is in the clone's HEAD history (`git merge-base --is-ancestor`, local, under
 #      0.01 s; bound 60 s);
-#   3. `cargo fetch --locked` for the manifest the check reads (33 s to 121 s; bound 300 s; an attempt past it keeps
+#   3. the index refresh, `cargo update <crate>@<version> --precise <version> --dry-run` for the first crates.io crate
+#      Cargo.lock names, at its locked version (0.7 s to 5.2 s over a current index cache, 3 s to 18 s where entries
+#      are new or changed, 36 MB for all of them; bound 120 s; an attempt past it keeps the entries it read). The check
+#      reads each crate's yank state from cargo's index cache alone, and neither `cargo fetch --locked` nor `cargo deny
+#      fetch index`, which runs that same fetch, asks the registry for an entry the cache holds while every cached entry
+#      names its locked version (read from both sources, and measured: 0 of 451 stale entries refreshed; all 451 once
+#      one entry lacked its locked version), so a crate yanked since its entry was cached passed. A crate named in
+#      `cargo update` makes cargo ask its registry again for every entry the resolution reads; `--precise` at the locked
+#      version keeps that resolution the locked one and `--dry-run` writes no lock: measured with cargo 1.96.0, it asked
+#      index.crates.io for config.json and the 451 names of the 489 locked crates and for nothing else (42 kB received
+#      when no entry had changed). That is cargo's own behaviour, no documented contract, so g24-supply-chain runs it
+#      with the real cargo. cargo names the index it asks (`Updating crates.io index`); a run that passes without that
+#      line refreshed nothing (measured in cargo's offline mode, which this step turns off for its own command) and is a
+#      final failure;
+#   4. `cargo fetch --locked` for the manifest the check reads (33 s to 121 s; bound 300 s; an attempt past it keeps
 #      the crates it downloaded): on a registry with no crate cached the check downloads them itself (measured: with
 #      no route out it fails `failed to fetch crates`);
-#   4. `cargo deny check --disable-fetch`, run once (0.9 s to 1.2 s; bound 120 s): after step 3 it opens no connection
-#      (measured: exit 0 with no route out, and no connection in the proxy's log), so its failure is a policy verdict
-#      or a tool error, never retried.
-# Steps 1 and 2 are one fetch attempt and step 3 a fetch of its own, both under this process's one Retrier: a fetch
-# that fails through its window spends it and no later step runs. Each failure names its step, and a fetch that
+#   5. `cargo deny check --disable-fetch --deny index-failure`, run once (0.9 s to 1.2 s; bound 120 s): after steps 3
+#      and 4 it opens no connection (measured: exit 0 with no route out, and no connection in the proxy's log), so its
+#      failure is a policy verdict or a tool error, never retried; a crate whose cached entry it cannot read, of which
+#      it warns by default with exit 0 (measured), is a red.
+# Steps 1 and 2 are one fetch attempt, steps 3 and 4 a fetch of their own each, all under this process's one Retrier: a
+# fetch that fails through its window spends it and no later step runs. Each failure names its step, and a fetch that
 # failed for good or through its window fails G18 closed, at L1 and L2 as in L4: the named G18 exception of
 # build-gates §0 *Offline tolerance*, decided - a commit or push with no route out fails closed once the window has
-# ended, at the cost of one `git ls-remote` per run.
+# ended, at the cost of one `git ls-remote` and one index refresh per run.
 # A fetch attempt that ran past its bound or failed, and a clone that step 2 finds behind the remote head, leave a
 # clone the next `cargo deny fetch db` refetches into without repairing it (a clone killed mid-transfer keeps its
 # remote and no branch, and the next fetch checks out the first branch it fetches instead of main: measured), so
@@ -396,6 +411,11 @@ _CARGO_CURL_RE = re.compile(r"^\s*\[(\d+)\] (.+)$", re.MULTILINE)
 _CARGO_STATUS_RE = re.compile(r"(?:failed to get successful HTTP response from .*, got|"
                               r"CONNECT tunnel failed, response) (\d{3})\b")
 _CURL_TRANSIENT = frozenset({5, 6, 7, 16, 18, 28, 35, 52, 55, 56, 92})
+# cargo's line for an index it asks: `    Updating crates.io index`, or a replaced source's own name.
+_INDEX_ASKED_RE = re.compile(r"^ *Updating .+ index$", re.MULTILINE)
+# The registry whose entries step 3 refreshes, as Cargo.lock names it: the one deny.toml `[sources]` allows, so a crate
+# of any other reds the check.
+_CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 _SHA1_RE = re.compile(r"[0-9a-f]{40}")
 # cargo-deny 0.19.9's name for an advisory database clone (the comment above _ANSI_RE): the seed of its XXH64; the URL
 # form G18 names exactly (https, a dotted host, plain path segments: the form the `url` crate writes back unchanged);
@@ -411,6 +431,7 @@ _XXH64_PRIMES = (0x9E3779B185EBCA87, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9, 0x8
 _DENY_FETCH_ATTEMPT_S = 120
 _LS_REMOTE_ATTEMPT_S = 60
 _MERGE_BASE_S = 60
+_INDEX_REFRESH_ATTEMPT_S = 120
 _CARGO_FETCH_ATTEMPT_S = 300
 _DENY_CHECK_S = 120
 # The repository-selecting variables of git(1) *ENVIRONMENT*: a hook's environment carries GIT_DIR (in a linked
@@ -476,7 +497,7 @@ def _git_transient(stderr: str) -> str | None:
 
 
 def _cargo_transient(output: str) -> str | None:
-    """(pure) The classifier of a failed `cargo fetch` (the comment above _CARGO_CURL_RE)."""
+    """(pure) The classifier of a failed `cargo update` or `cargo fetch` (the comment above _CARGO_CURL_RE)."""
     text = _plain(output)
     if _GIT_CERT_RE.search(text):
         return None
@@ -872,29 +893,67 @@ def _fetch_advisory_db(manifest: Path) -> _Step:
     return _Step(True, None, "")
 
 
+def _cargo_failure(step: str, bound: int, command: str, r: subprocess.CompletedProcess) -> _Step:
+    """The failed attempt of the cargo network command `command`: a transient timeout past its `bound`, else
+    classified by cargo's own words (_cargo_transient)."""
+    output = _plain((r.stderr or "") + (r.stdout or "")).strip()
+    if r.returncode == 124:
+        reason: str | None = f"{step}: past its {bound} s bound"
+    else:
+        classified = _cargo_transient(output)
+        reason = f"{step}: {classified}" if classified else None
+    return _Step(False, reason, f"`{command}` failed (exit {r.returncode}):\n{output}")
+
+
+def _first_crates_io_crate(lock: Path) -> tuple[str, str] | None:
+    """(name, version) of the first crates.io crate `lock` names, or None for a lock that names none."""
+    for pkg in tomllib.loads(lock.read_text(encoding="utf-8")).get("package") or []:
+        if isinstance(pkg, dict) and pkg.get("source") == _CRATES_IO:
+            return str(pkg.get("name")), str(pkg.get("version"))
+    return None
+
+
+def _refresh_index(manifest: Path, lock: Path) -> _Step:
+    """One attempt at step 3 of the comment above _ANSI_RE: the index entry of every locked crate read from its registry
+    again. A lock that cannot be read or names no crates.io crate, and a cargo that passes without naming an index it
+    asked, are final failures: nothing was refreshed."""
+    try:
+        crate = _first_crates_io_crate(lock)
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as e:
+        return _Step(False, None, f"{lock} is unreadable / not valid UTF-8 TOML, so it names no crate to refresh: {e}")
+    if crate is None:
+        return _Step(False, None, f"{lock} names no crate of {_CRATES_IO} to refresh")
+    name, version = crate
+    command = ["cargo", "update", f"{name}@{version}", "--precise", version, "--dry-run", "--color", "never",
+               "--manifest-path", str(manifest)]
+    r = _NET.run_bounded(command, _INDEX_REFRESH_ATTEMPT_S,
+                         env={**_git_env(), "CARGO_NET_OFFLINE": "false", "CARGO_TERM_QUIET": "false"})
+    if r.returncode != 0:
+        return _cargo_failure("cargo update", _INDEX_REFRESH_ATTEMPT_S, " ".join(command), r)
+    output = _plain((r.stderr or "") + (r.stdout or ""))
+    if not _INDEX_ASKED_RE.search(output):
+        return _Step(False, None, f"`{' '.join(command)}` passed without naming an index it asked (cargo's `Updating "
+                                  f"crates.io index` line), so no entry was refreshed:\n{output.strip()}")
+    return _Step(True, None, "")
+
+
 def _fetch_crates(manifest: Path) -> _Step:
-    """One attempt at step 3 of the comment above _ANSI_RE: `cargo fetch --locked` for the manifest the check reads,
-    its failure classified by cargo's own words (_cargo_transient)."""
+    """One attempt at step 4 of the comment above _ANSI_RE: `cargo fetch --locked` for the manifest the check reads."""
     r = _NET.run_bounded(["cargo", "fetch", "--locked", "--color", "never", "--manifest-path", str(manifest)],
                          _CARGO_FETCH_ATTEMPT_S, env=_git_env())
     if r.returncode == 0:
         return _Step(True, None, "")
-    output = _plain((r.stderr or "") + (r.stdout or "")).strip()
-    if r.returncode == 124:
-        reason: str | None = f"cargo fetch: past its {_CARGO_FETCH_ATTEMPT_S} s bound"
-    else:
-        classified = _cargo_transient(output)
-        reason = f"cargo fetch: {classified}" if classified else None
-    return _Step(False, reason, f"`cargo fetch --locked --manifest-path {manifest}` failed (exit {r.returncode}):\n"
-                                f"{output}")
+    return _cargo_failure("cargo fetch", _CARGO_FETCH_ATTEMPT_S, f"cargo fetch --locked --manifest-path {manifest}", r)
 
 
-def _run_cargo_deny(manifest: Path) -> str | None:
-    """The live G18 tier (the comment above _ANSI_RE): the advisory databases refreshed and the crates fetched under
-    the retry policy, then one `cargo deny check --disable-fetch`. Returns None when the check passed, else the
-    finding, which names the step that failed: a fetch that failed for good, or that was still transient once its
-    retry window had ended (the gate fails closed), and the check's own failure, never retried."""
+def _run_cargo_deny(manifest: Path, lock: Path) -> str | None:
+    """The live G18 tier (the comment above _ANSI_RE): the advisory databases and the locked crates' index entries
+    refreshed and the crates fetched under the retry policy, then one `cargo deny check --disable-fetch --deny
+    index-failure`. Returns None when the check passed, else the finding, which names the step that failed: a fetch that
+    failed for good, or that was still transient once its retry window had ended (the gate fails closed), and the
+    check's own failure, never retried."""
     for what, attempt in (("advisory database fetch", lambda: _fetch_advisory_db(manifest)),
+                          ("index refresh", lambda: _refresh_index(manifest, lock)),
                           ("crate fetch", lambda: _fetch_crates(manifest))):
         try:
             done = _RETRY.run(attempt, what=what, transient_result=lambda step: step.transient)
@@ -905,12 +964,12 @@ def _run_cargo_deny(manifest: Path) -> str | None:
             return (f"the {what} failed {how} - G18 fails closed (build-gates §0 *Offline tolerance*): "
                     f"{done.detail}")
     r = _NET.run_bounded(["cargo", "deny", "--color", "never", "--manifest-path", str(manifest), "check",
-                          "--disable-fetch"], _DENY_CHECK_S, env=_git_env())
+                          "--disable-fetch", "--deny", "index-failure"], _DENY_CHECK_S, env=_git_env())
     if r.returncode == 0:
         return None
     bound = f", past its {_DENY_CHECK_S} s bound" if r.returncode == 124 else ""
-    return (f"`cargo deny check --disable-fetch` failed (exit {r.returncode}{bound}; a policy verdict or a tool "
-            f"error, never retried):\n{_plain(r.stderr or r.stdout).strip()}")
+    return (f"`cargo deny check --disable-fetch --deny index-failure` failed (exit {r.returncode}{bound}; a policy "
+            f"verdict or a tool error, never retried):\n{_plain(r.stderr or r.stdout).strip()}")
 
 
 def _live_checks() -> list[str]:
@@ -925,11 +984,11 @@ def _live_checks() -> list[str]:
         return [f"a Cargo manifest ({state[1]}) exists but no Cargo.lock was found at any candidate "
                 f"location {[str(p) for p in CARGO_LOCK_CANDIDATES]} - the live supply-chain tier cannot "
                 "run; generate/commit the lockfile (do not let G18 silently skip on a layout mismatch)"]
-    _, manifest, _lock = state
+    _, manifest, lock = state
     problems: list[str] = []
     manifest_dir = manifest.parent
     if shutil.which("cargo-deny"):
-        problem = _run_cargo_deny(manifest)
+        problem = _run_cargo_deny(manifest, lock)
         if problem is not None:
             problems.append(problem)
     else:

@@ -121,14 +121,14 @@ check is §6 stop (4):
   (GitHub's run statuses; `pending` is a run held by advisories.yml's concurrency group, as
   GitHub's "Control the concurrency of workflows and jobs" describes it), and this bullet then
   reads its conclusion. Only a completed run carries a conclusion: `success` → go, and any other
-  conclusion is red → §6 stop (3) (a new advisory, a yank, or a database its 300 s retry window
-  could not fetch, against an unchanged tree). A red run older than the newest push to `main` that
-  touched a lockfile or an acceptance file (`package.json`, `audit.toml`, `deny.toml`,
-  `scripts/osv-ignores.toml`) is re-run first: the loop dispatches `gh workflow run advisories`
-  with the same `gh` login this step reads with, and a dispatch that is refused or fails is red →
-  §6 stop (3), never unreachable; only a run created after that dispatch counts, and until one has
-  completed the loop stays at Steps 1–3. No run in the last 48 h while the workflow is older than
-  that → §6 stop (3) (the schedule is off: GitHub disables a public repository's scheduled
+  conclusion is red → §6 stop (3) (a new advisory, a yank, or a database, index or crate fetch that
+  failed through its 300 s retry window, against an unchanged tree). A red run older than the newest
+  push to `main` that touched a lockfile or an acceptance file (`package.json`, `audit.toml`,
+  `deny.toml`, `scripts/osv-ignores.toml`) is re-run first: the loop dispatches `gh workflow run
+  advisories` with the same `gh` login this step reads with, and a dispatch that is refused or fails
+  is red → §6 stop (3), never unreachable; only a run created after that dispatch counts, and until
+  one has completed the loop stays at Steps 1–3. No run in the last 48 h while the workflow is older
+  than that → §6 stop (3) (the schedule is off: GitHub disables a public repository's scheduled
   workflows after 60 days without activity); unreachable → warn and go.
   - **The `gh` login's rights** (GitHub's REST reference): reading the runs needs read access to
     the repository, and for a private repository a fine-grained token's "Actions" permission at
