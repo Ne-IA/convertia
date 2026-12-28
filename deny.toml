@@ -98,8 +98,8 @@ allow = [
   "CC0-1.0",
   "MPL-2.0",
 ]
-# No blanket per-crate license exceptions: a real exception is added here WITH a box-id + Dual-Review
-# note (check-supply-chain growth-guards this list — it cannot quietly absorb a copyleft crate).
+# No blanket per-crate license exceptions: a real exception is added here WITH a box-id + its reason
+# (check-supply-chain growth-guards this list — it cannot quietly absorb a copyleft crate).
 exceptions = []
 
 [bans]

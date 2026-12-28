@@ -209,6 +209,8 @@ state("the same without --enforce: printed, exit 0", [OPEN, NO_PULL_REQUEST], BE
 state("the new settings, signature rule still on", [], github(HISTORY, SIGNATURES, WAY_IN, beside=[TAGS]))
 state("the new settings, signature rule off", [],
       github(HISTORY, WAY_IN, beside=[{**SIGNATURES, "enforcement": "disabled", "bypass_actors": [ADMIN]}, TAGS]))
+state("the new settings, the eight checks spread over two rulesets", [],
+      github(HISTORY, ruleset(3, "r", checks(*CHECKS[:4]), SQUASH), ruleset(5, "s", checks(*CHECKS[4:]))))
 
 # an exception for anybody, in any mode, whatever rule it opens
 for page, rs in enumerate((HISTORY, SIGNATURES, WAY_IN), 1):

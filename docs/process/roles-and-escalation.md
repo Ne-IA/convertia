@@ -259,10 +259,9 @@ the queue cannot grow silently while the loop builds forever:
 - **External fork pull-requests** — the only surviving "PR" concept in the single-branch
   model ([build-loop.md §0](build-loop.md#0-who-runs-this-and-what-it-is-not)); they land
   the way a bump does (below): reviewed, then re-landed by a maintainer as a commit on `main`
-  that keeps the contributor as git author (`git commit --author`, the maintainer as committer)
-  and keeps their `Signed-off-by`, because a contributor's commit cannot carry the review trailer
-  and, on caged files, the owner-ack that every `main` commit must pass (CONTRIBUTING.md says so
-  to contributors).
+  that names the contributor as co-author (`Co-authored-by`) and keeps their `Signed-off-by`,
+  because a contributor's commit cannot carry, on caged files, the owner-ack that every `main`
+  commit must pass (CONTRIBUTING.md says so to contributors).
 
 **Ownership (DECIDED):** **incoming-PR triage / review / re-landing is the Co-Pilot
 (owner) session's job, not the autonomous loop's.** The loop has no authority to
