@@ -6,9 +6,8 @@
 # may be silenced in one scanner but live in the other). L(-1) security-critical
 # (scripts/l-neg1-files.toml, G71): a silently-added ignore would blind both scanners to a real advisory.
 #
-# The ids below MIRROR deny.toml [advisories].ignore EXACTLY — keep the two in lock-step. Unless its own line
-# says otherwise, each is one that `cargo audit` reports as an allowed warning (`unmaintained` or `unsound`),
-# NOT a vulnerability, and PURELY
+# The ids below MIRROR deny.toml [advisories].ignore EXACTLY — keep the two in lock-step. Each is one that
+# `cargo audit` reports as an allowed warning (`unmaintained` or `unsound`), NOT a vulnerability, and PURELY
 # TRANSITIVE with no reachable fix in the current dependency tree. The per-id rationale lives in deny.toml;
 # re-triage the whole set on any deliberate Tauri/dep bump. Retired 2026-09-24 (the dependency refresh,
 # Co-Pilot under owner ack): the ten gtk-rs "unmaintained" ids RUSTSEC-2024-0411..0420 (WITHDRAWN upstream
@@ -32,5 +31,4 @@ ignore = [
   "RUSTSEC-2026-0370",  # zvariant
   "RUSTSEC-2026-0371",  # zbus_names
   "RUSTSEC-2026-0372",  # zvariant_derive
-  "RUSTSEC-2026-0724",  # zbus, unlike the others a VULNERABILITY: repaired in 5.19.1, not named yet (deny.toml)
 ]
