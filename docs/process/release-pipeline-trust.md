@@ -1,7 +1,7 @@
 # ConvertIA — Release-Pipeline Trust (tag protection · signing provenance · the approval-gated key)
 
 > **What makes a `v*` tag actually mint a *trustworthy* signed release in the
-> autonomous direct-to-`main` model.** ConvertIA has no PR and no second reviewer
+> autonomous model.** A change reaches `main` as a pull request without a second reviewer
 > (security-concept §2): the only things that turn "CI is green" into an actual
 > *block*, and a tag into a *trusted* release, are **invisible GitHub repo config**
 > (rulesets, the `release` Environment) and a **cryptographic signing chain** the
@@ -33,17 +33,16 @@
 
 ## 1. The problem — a red run, an unsigned tag, or an un-approved key must not ship
 
-The single-branch, direct-to-`main`, autonomous-commit model removes the human from
-the per-change loop. Three gaps follow, each one this doc closes with a named plane:
+The single-branch, autonomous model removes the human from the per-change loop. Three
+gaps follow, each one this doc closes with a named plane:
 
 - **G56a guards the `main` *branch* ref — it says nothing about *tags*.** The loop (or
   a compromised `GITHUB_TOKEN`, or a stale/forced tag) could create a `v*` tag on
   **any** commit — including one that never passed L4 green — and mint a signed
   artifact. → **Plane 1** (§2).
 - **Authorship of a `main` commit / a release tag is unverified.** A leaked
-  `GITHUB_TOKEN` could push a commit with a forged `Dual-Review:` trailer + a spoofed
-  author, or plant a lightweight tag, that feeds the next legitimate release. →
-  **Plane 2** (§3).
+  `GITHUB_TOKEN` could push a commit with a spoofed author, or plant a lightweight tag,
+  that feeds the next legitimate release. → **Plane 2** (§3).
 - **The one irreversible action — minisigning `SHA256SUMS` — is secret-bearing.**
   Aborting *after* the secret is injected ("abort before read") is not the same as
   the secret **never being injected** without a human's say-so. → **Plane 3** (§4).
@@ -69,7 +68,7 @@ ruleset (this plane) and the in-workflow ancestry/green-history assertion (P0.2)
 distinct controls: the ruleset stops the *creation*, the workflow step stops the
 *release* if a tag slips onto an unverified commit.
 
-## 3. Plane 2 — commits and tags are signed at the hop (G56b leg 3)
+## 3. Plane 2 — tags are signed at the hop, commits by GitHub (G56b leg 3)
 
 **Policy.** The `v*` tags are signed with one **SSH signing key**, the owner's, held in the
 Windows ssh-agent of his PC (the signing hop below); the repo commits a **public SSH
@@ -95,8 +94,9 @@ that PC with that key: the session the owner gave his own Freigabe message to, a
 that message, which releases exactly the commits (their GO trees) or the tag to sign, and the push
 path. The hop signs nothing the message does not release, so no Freigabe means no signature and
 every signature attests one; the Freigabe message stays the owner's own, as his ack does
-([roles-and-escalation.md](roles-and-escalation.md) §4(g)). A commit leaves that container
-unsigned, as a bundle. A fresh bare signer repo on the PC fetches the bundle and re-creates each
+([roles-and-escalation.md](roles-and-escalation.md) §4(g)). What follows here about commits is the
+landing path that pull requests replace. A commit leaves that container unsigned, as a bundle.
+A fresh bare signer repo on the PC fetches the bundle and re-creates each
 commit with `git commit-tree -S` on its own tree and message, on the signed parent, with the
 author and committer name, email and date of its unsigned twin copied (`GIT_AUTHOR_*`,
 `GIT_COMMITTER_*`), so only commit ids change, never a tree. The signer repo stays free of
@@ -114,8 +114,7 @@ repo are the landing path of [build-loop.md](build-loop.md) Step 6.
 **Distinct from the spec §6.7.1 DCO posture — no conflict.** §6.7.1's
 `Signed-off-by` is *requested-not-required text* on **external contributors' commits**
 ("CI does not hard-block"). Leg 3 is the **signing hop's cryptographic signature** on the
-project's **own** release tags + commits — a different artifact, a different actor. They
-coexist.
+project's **own** release tags — a different artifact, a different actor. They coexist.
 
 **L(-1).** The committed `.github/allowed_signers` file is in the L(-1)
 security-critical-file set (security-concept §2 counts it among the CI planes; the cage
