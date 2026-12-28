@@ -46,8 +46,8 @@ all-features = true
 # (audit.toml; G18 two-scanner reconciliation) — check-supply-chain asserts the two sets agree.
 version = 2
 yanked = "deny"
-# Each advisory ACCEPTED below is one that `cargo audit` reports as an allowed warning (`unmaintained` or
-# `unsound`), NOT a vulnerability. All are PURELY
+# Unless its own line below says otherwise, each advisory ACCEPTED here is one that `cargo audit` reports as an
+# allowed warning (`unmaintained` or `unsound`), NOT a vulnerability, and is PURELY
 # TRANSITIVE (ConvertIA depends on none directly) with NO reachable fix in the current dependency tree. A NEW
 # advisory not on this list STILL fails the gate (fail-closed); re-triage this whole set on any deliberate
 # Tauri/dep version bump (itself an L(-1) act). Retired 2026-09-24 (the dependency refresh, Co-Pilot under
@@ -74,7 +74,8 @@ ignore = [
   "RUSTSEC-2026-0371",  # zbus_names
   "RUSTSEC-2026-0372",  # zvariant_derive
   # Unlike the others a VULNERABILITY, and repaired in our tree: zbus 5.19.1 carries the fix, but the advisory
-  # still names 6.9.0 alone (RustSec/advisory-db#3841 adds 5.19.1). The line goes the day it does.
+  # still names 6.9.0 alone (RustSec/advisory-db#3841 adds 5.19.1). The line goes the day it does; until then
+  # the zbus floor in Cargo.toml keeps the tree from stepping back.
   "RUSTSEC-2026-0724",  # zbus
 ]
 

@@ -52,3 +52,4 @@ landlock = "0.4.5"             # §2.12.3 Linux Landlock fs-restrict leg
 seccompiler = "0.5.0"          # §2.12.3 Linux seccomp-bpf exec-deny leg
 libc = "0.2.186"               # §2.12.3 Linux syscall numbers and net-ns syscalls, §1.10 macOS memory read
 toml = "1.1.2"                 # §2.12.4 Cargo.lock closure-walk parser (dev-only)
+zbus = "5.19.1"                # not our own code: no step back below the repair while deny.toml accepts RUSTSEC-2026-0724
