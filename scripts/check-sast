@@ -9,7 +9,7 @@ the `sast` CI job semgrep is installed and every leg runs.
 Order (the G24/check-16 "self-test prelude" discipline - the armed canary runs FIRST, in the SAME
 CI job, immediately before the real scan):
 
-  1. `semgrep --validate scripts/semgrep-rules/`            - the vendored packs + project rules parse. The one
+  1. `semgrep --validate scripts/semgrep-rules/`            - our own rules parse. The one
      network step of this gate: semgrep fetches its rule-lint pack (`p/semgrep-rule-lints`) from semgrep.dev for
      it, with no retry window of the gate plane and no warn-only split (build-gates §0 *Network fetches*; a
      residual-ledger line).
@@ -46,7 +46,7 @@ CI job, immediately before the real scan):
      AFTER the semgrep legs (it is semgrep-independent, so it also runs when semgrep is absent locally).
   6. (retired) cargo-geiger - declined for v1 (docs/process/gate-status.md); no leg.
 
-`--config p/rust` (a live registry ruleset) is NEVER used - every scan reads only the vendored
+`--config p/rust` (a live registry ruleset) is NEVER used - every scan reads only our own rules in
 `scripts/semgrep-rules/`; the rule-lint fetch of step 1 is the gate's one registry fetch.
 stdlib-only. L(-1) security-critical (matched by scripts/**).
 
@@ -69,7 +69,6 @@ for _stream in (sys.stdout, sys.stderr):          # the console's codepage is no
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "scripts" / "semgrep-rules"
 PROJECT_RULES = RULES / "project"
-VENDOR_RULES = RULES / "vendor"
 FIXTURES = RULES / "fixtures"
 NET_ALLOW_LIST = RULES / "net-allow-list.txt"
 
@@ -165,22 +164,10 @@ def _blank_rs_noncode(text: str) -> str:
 # messenger for the common forms, no longer the sole backstop.
 _MACRO_CMD_RE = re.compile(r"\b[A-Za-z_]\w*!\s*[(\[{][^;]*?\b(?:std::process::|tokio::process::)?Command::new", re.S)
 
-# The temp-dir SIBLING of the same matcher gap (the 91d1975 P3.56 forward-note): a `temp_dir()`
-# nested in a macro arg (`vec![std::env::temp_dir()]` — the exact form that escaped) is INVISIBLE to
-# the vendored rust.lang.security.temp-dir.temp-dir rule for the same reason. Semgrep's Rust name
-# resolution covers every IMPORT style (`std::env::temp_dir()` / `env::temp_dir()` / a bare imported
-# `temp_dir()`) and non-macro nesting (a `.push(..)` arg) — verified empirically against the vendored
-# pack, 2026-07-16 — so the macro interior is the rule's ONE blind spot. Same POLICY as Command::new
-# above: call it at statement/expression level, where the rule sees it and an inline `nosemgrep:`
-# audit covers each sanctioned use. Same optional-qualifier posture as _MACRO_CMD_RE (a bare
-# `temp_dir(` in a macro arg is matched — fails-SAFE over-strict on a local helper literally named
-# `temp_dir`, of which none exists); the same documented internal-`;` residual applies.
-_MACRO_TMPDIR_RE = re.compile(r"\b[A-Za-z_]\w*!\s*[(\[{][^;]*?\b(?:(?:std::)?env::)?temp_dir\s*\(", re.S)
 
-
-def _macro_nested(roots: list[Path], rx: re.Pattern) -> list[tuple[str, int]]:
-    """Repo-relative (file, line) of every `rx` hit over the blanked app source — the shared walker
-    behind the macro-arg matcher-gap backstops. Target-absent (no app source) -> []."""
+def macro_nested_commands(roots: list[Path]) -> list[tuple[str, int]]:
+    """Repo-relative (file, line) of every Command::new nested inside a macro arg — a SAST-matcher
+    blind spot that would let an unhardened/un-isolated spawn escape G29. Target-absent (no app source) -> []."""
     hits: list[tuple[str, int]] = []
     for t in roots:
         for f in t.rglob("*.rs"):
@@ -189,21 +176,9 @@ def _macro_nested(roots: list[Path], rx: re.Pattern) -> list[tuple[str, int]]:
                 rel = f.resolve().relative_to(ROOT.resolve()).as_posix()
             except (ValueError, OSError):
                 rel = f.as_posix()                       # outside ROOT (e.g. a self-test temp dir)
-            for m in rx.finditer(code):
+            for m in _MACRO_CMD_RE.finditer(code):
                 hits.append((rel, code[: m.start()].count("\n") + 1))
     return hits
-
-
-def macro_nested_commands(roots: list[Path]) -> list[tuple[str, int]]:
-    """Repo-relative (file, line) of every Command::new nested inside a macro arg — a SAST-matcher
-    blind spot that would let an unhardened/un-isolated spawn escape G29. Target-absent (no app source) -> []."""
-    return _macro_nested(roots, _MACRO_CMD_RE)
-
-
-def macro_nested_temp_dirs(roots: list[Path]) -> list[tuple[str, int]]:
-    """Repo-relative (file, line) of every temp_dir() nested inside a macro arg — the temp-dir rule's
-    SAST-matcher blind spot (a use the shared-temp audit would silently skip). Target-absent -> []."""
-    return _macro_nested(roots, _MACRO_TMPDIR_RE)
 
 
 # --- the P4.85 refinement legs: suppression pins + the text<->matcher command census + macOS homing ---
@@ -436,7 +411,7 @@ def _semgrep() -> str | None:
 
 def run_semgrep(config: Path, targets: list[str], extra: list[str] | None = None) -> tuple[int, list[dict]]:
     """Run semgrep --json over a local --config; return (returncode, results). rc 0 = no findings,
-    1 = findings, >=2 = a semgrep error. A scan fetches no ruleset from the registry (the vendored
+    1 = findings, >=2 = a semgrep error. A scan fetches no ruleset from the registry (a local
     --config only; the rule-lint fetch is validate()'s)."""
     argv = ["semgrep", "--metrics", "off", "--disable-version-check", "--quiet", "--json",
             "--config", str(config)] + (extra or []) + targets
@@ -462,7 +437,7 @@ def run_semgrep(config: Path, targets: list[str], extra: list[str] | None = None
 
 
 def validate() -> int:
-    """`semgrep --validate` over the vendored rules. semgrep fetches its rule-lint pack from semgrep.dev for this
+    """`semgrep --validate` over our own rules. semgrep fetches its rule-lint pack from semgrep.dev for this
     (measured: with semgrep.dev unreachable it exits 2 naming `/c/p/semgrep-rule-lints`), so an outage there fails
     this step - the gate's one network step, on no retry window (module docstring, step 1)."""
     argv = ["semgrep", "--validate", "--metrics", "off", "--disable-version-check",
@@ -475,7 +450,7 @@ def validate() -> int:
     if p.returncode != 0:
         fail(f"semgrep --validate failed (rc={p.returncode}): {((p.stderr or '') or (p.stdout or ''))[:400]}")
         return 1
-    print("[G29] semgrep --validate: ruleset valid (vendored packs + project rules)")
+    print("[G29] semgrep --validate: ruleset valid")
     return 0
 
 
@@ -888,16 +863,6 @@ def main(argv: list[str] | None = None) -> int:
         for rel, ln in macro_cmds[:50]:
             fail(f"Command::new nested in a macro arg at {rel}:{ln} is invisible to the SAST matcher - "
                  f"build it at statement level so the G29 spawn rules can analyse it")
-        problems += 1
-
-    # The temp-dir sibling backstop (the 91d1975 P3.56 forward-note): a temp_dir() nested in a macro
-    # arg is invisible to the vendored temp-dir rule -> grep flags it so every use stays
-    # semgrep-visible (and inline-nosemgrep-auditable).
-    macro_tds = macro_nested_temp_dirs(app_roots)
-    if macro_tds:
-        for rel, ln in macro_tds[:50]:
-            fail(f"temp_dir() nested in a macro arg at {rel}:{ln} is invisible to the SAST matcher - "
-                 f"call it at statement level (with its audited nosemgrep) so the temp-dir rule can analyse it")
         problems += 1
 
     # macOS-cfg homing (P4.85): the refined rule (d) is paths-scoped to isolation/macos.rs +

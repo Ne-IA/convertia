@@ -8,7 +8,7 @@
 > crash-recovery); this file owns the *org chart* — the boundary between "decide it
 > yourself, tagged" and "stop and escalate", and the path an escalation travels.
 > Where a number or a procedure lives in build-loop.md, it is **referenced**, never
-> re-stated — `plan-lint` checks 14/15 keep those numbers single-homed there.
+> re-stated.
 >
 > **Status: living.** Refined *during* implementation; a change to the role
 > boundary is recorded here first, in the same commit as the change.
@@ -259,10 +259,9 @@ the queue cannot grow silently while the loop builds forever:
 - **External fork pull-requests** — the only surviving "PR" concept in the single-branch
   model ([build-loop.md §0](build-loop.md#0-who-runs-this-and-what-it-is-not)); they land
   the way a bump does (below): reviewed, then re-landed by a maintainer as a commit on `main`
-  that keeps the contributor as git author (`git commit --author`, the maintainer as committer)
-  and keeps their `Signed-off-by`, because a contributor's commit cannot carry the review trailer
-  and, on caged files, the owner-ack that every `main` commit must pass (CONTRIBUTING.md says so
-  to contributors).
+  that names the contributor as co-author (`Co-authored-by`) and keeps their `Signed-off-by`,
+  because a contributor's commit cannot carry, on caged files, the owner-ack that every `main`
+  commit must pass (CONTRIBUTING.md says so to contributors).
 
 **Ownership (DECIDED):** **incoming-PR triage / review / re-landing is the Co-Pilot
 (owner) session's job, not the autonomous loop's.** The loop has no authority to
@@ -271,7 +270,7 @@ these PRs; it may *surface* a security-relevant bump as a Co-Pilot item but neve
 acts on it. A green Dependabot bump reaches `main` as a **Co-Pilot-authored commit on
 `main`** — never as a merge of the bot's commit: the single-branch gates bind every commit
 in the push range — G11's subject grammar (Dependabot's `deps(...)` type is outside its
-set), G12's `Dual-Review` trailer, and G71's `L-neg1-ack: owner` trailer wherever the bump
+set) and G71's `L-neg1-ack: owner` trailer wherever the bump
 touches the cage (`.github/**`, `requirements-ci.txt`) — which a Dependabot commit never
 carries, so the Co-Pilot re-lands the bump under owner-ack and the dual review (verifying
 the pinned SHA / hash set against the upstream itself) and Dependabot closes its PR as

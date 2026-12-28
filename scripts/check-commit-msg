@@ -7,7 +7,7 @@ Two modes, fail-CLOSED in BOTH planes (G11 needs no admin token / absent target,
   * L4 CI mirror (fires after push): `check-commit-msg --base <ref> [--head <ref>]` re-validates EVERY
     commit message in the push range on a clean checkout, catching a local `--no-verify` bypass - the
     L3 plane declares `mirror = "L3 + L4"` (scripts/gate-planes.toml), so the immutable CI net re-runs
-    it. Sibling range gates: check-l-neg1-ack (G71), check-dual-review (G12).
+    it. Sibling range gate: check-l-neg1-ack (G71).
 
 The SUBJECT line must be a conventional commit:
 `^(feat|fix|chore|docs|refactor|test|perf|ci|build)(\\(scope\\))?: <description>`. This keeps the
@@ -232,8 +232,6 @@ def _resolves(ref: str) -> bool:
     # peel to ^{commit} so a well-formed-but-ABSENT 40-hex SHA (a rewritten/force-pushed
     # github.event.before) returns rc!=0 and routes to the tip-only fallback, instead of
     # `rev-parse --verify <40-hex>` rc=0 (git treats any full hex as already-resolved).
-    # Matches check-dual-review's P0.3.3 hardening; check-l-neg1-ack tolerates the unpeeled
-    # form only because it is fail-soft (this L4 mirror is fail-closed, so it must degrade).
     return git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")[0] == 0
 
 
@@ -242,7 +240,7 @@ def resolve_base(explicit: str | None) -> str | None:
     chain. None if none resolve (=> degrade to validating only the tip commit). Mirrors check-l-neg1-ack."""
     if explicit:
         # an all-zeros (new-ref push) base strips to "" -> tip-only; an absent SHA fails the
-        # peeled _resolves -> tip-only (check-dual-review's two-guard hardening, both copied).
+        # peeled _resolves -> tip-only.
         return explicit if (explicit.strip("0") and _resolves(explicit)) else None
     cands = ["@{u}"]
     rc, b = git("rev-parse", "--abbrev-ref", "HEAD")

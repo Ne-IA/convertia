@@ -26,7 +26,7 @@ reviewed here:
     the scan source (run-gitleaks refuses to scan beside one; this is the second catcher, at commit time).
 
 Growing any of these means editing the frozen expectation in THIS file — itself L(-1)
-(scripts/l-neg1-files.toml, G71), so the change carries the owner-ack + a Dual-Review note and is a
+(scripts/l-neg1-files.toml, G71), so the change carries the owner-ack and is a
 visible Co-Pilot review item, not a quiet widening. stdlib-only (tomllib, json) + `git ls-files`.
 
 Exit: 0 = the config/baseline match the frozen expectation; 1 = drift; 2 = a file is missing/unparseable or
@@ -143,7 +143,7 @@ def evaluate(cfg: object, baseline: object) -> list[str]:
     elif len(baseline) > EXPECTED_BASELINE_COUNT:
         problems.append(f"baseline holds {len(baseline)} accepted finding(s) > the expected "
                         f"{EXPECTED_BASELINE_COUNT} - a baseline bump must raise EXPECTED_BASELINE_COUNT "
-                        "here with a Dual-Review note")
+                        "here, with its reason")
     return problems
 
 

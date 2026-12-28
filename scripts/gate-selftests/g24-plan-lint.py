@@ -880,271 +880,6 @@ record("23 gate-status: a cargo-mutants row flipped to 'required' (no registry e
        any("cargo-mutants" in f.msg.lower() and "disagrees" in f.msg for f in m.doc23_ratchet_log(
            dctx(_ledger(_SEEDED_NO_MUTANTS + [("`cargo-mutants`", "required", "2026-06-19")])))))
 
-# --- check 19: the G1 reviewer-rubric fenced block in build-loop.md (P0.6.2) -------------------
-_BL = "docs/process/build-loop.md"
-_RUBRIC_OK = ("# Build-Loop\n\n```text\n=== ConvertIA dual-review rubric (canonical) ===\n"
-              "Input: the STAGED diff (git diff --cached, inline).\n"
-              "1. COMPLETENESS  2. CORRECTNESS  3. SPEC-CONFORMANCE  4. SECURITY (does it open a network surface?)  5. TEST-INTEGRITY\n"
-              "is this SUPPRESSING A REAL REGRESSION? State convergence/divergence explicitly.\n"
-              "6. CLASS-CLOSURE - class closed (sweep + permanent catcher) or the one-off recorded.\n"
-              "SPEC-CONTRADICTION is a finding CLASS ABOVE P0.\n```\n")
-record("_extract_fenced_block: returns the marked block's body",
-       (m._extract_fenced_block("a\n```text\nMARK here\nbody line\n```\nb\n", "MARK here") or "").strip().endswith("body line"))
-record("_extract_fenced_block: None when no fenced block carries the marker",
-       m._extract_fenced_block("```\nunrelated\n```\n", "MARK here") is None)
-record("19 reviewer-rubric: a complete fenced rubric block -> no finding",
-       m.doc19_reviewer_rubric(dctx({_BL: _RUBRIC_OK})) == [])
-# [Test-Change: G7 target-absent flip — old-obsolete+new-correct, build-gates §6] build-loop.md landed (P0.1.3),
-# so its absence is a finding, never a skip (the same flip for checks 14/15/18/20 below).
-_BL_MISSING = ["docs/process/build-loop.md is missing or empty — fail-closed"]
-record("19 reviewer-rubric: absent build-loop.md -> caught (a missing target is a finding)",
-       [f.msg for f in m.doc19_reviewer_rubric(dctx({}))] == _BL_MISSING)
-record("19 reviewer-rubric: no fenced rubric block at all -> caught (absent/empty)",
-       any("absent or empty" in f.msg for f in m.doc19_reviewer_rubric(dctx({_BL: "# bl\n\nprose, no rubric\n"}))))
-record("19 reviewer-rubric: a rubric MISSING the SPEC-CONTRADICTION-above-P0 phrase -> caught",
-       any("SPEC-CONTRADICTION is a finding CLASS ABOVE P0" in f.msg for f in m.doc19_reviewer_rubric(
-           dctx({_BL: _RUBRIC_OK.replace("SPEC-CONTRADICTION is a finding CLASS ABOVE P0.", "")}))))
-record("19 reviewer-rubric: a rubric MISSING the test-integrity item -> caught",
-       any("SUPPRESSING A REAL REGRESSION" in f.msg for f in m.doc19_reviewer_rubric(
-           dctx({_BL: _RUBRIC_OK.replace("is this SUPPRESSING A REAL REGRESSION?", "")}))))
-# G1 P0.6.2 P3 hardening: the SECURITY dimension is pinned by its substance ("open a network surface"),
-# not the bare word "SECURITY" (which collides with "security-critical" in-block) — so renaming the
-# dimension away is now CAUGHT, the one phrase-drop the original legs did not exercise.
-record("19 reviewer-rubric: a rubric MISSING the SECURITY dimension (open-a-network-surface) -> caught",
-       any("open a network surface" in f.msg for f in m.doc19_reviewer_rubric(
-           dctx({_BL: _RUBRIC_OK.replace("open a network surface", "")}))))
-record("19 reviewer-rubric: a rubric MISSING the CLASS-CLOSURE dimension -> caught",
-       any("CLASS-CLOSURE" in f.msg for f in m.doc19_reviewer_rubric(
-           dctx({_BL: _RUBRIC_OK.replace("6. CLASS-CLOSURE", "6. ")}))))
-record("19 reviewer-rubric: a rubric MISSING the class-closure SUBSTANCE (permanent catcher) -> caught",
-       any("permanent catcher" in f.msg for f in m.doc19_reviewer_rubric(
-           dctx({_BL: _RUBRIC_OK.replace("permanent catcher", "catcher")}))))
-record("19 reviewer-rubric: the REAL committed build-loop.md rubric passes (no finding)",
-       m.doc19_reviewer_rubric(m.build_ctx(ROOT)) == [])
-# Pin-uniqueness (the 3x-recurred collision class, mechanized 2026-08-26): a substring pin is ARMED
-# only while its phrase occurs EXACTLY ONCE in the block - a second (prose) twin keeps check 19 green
-# while the guarded element is deleted/renamed (P0.6.2 bare-"SECURITY"; the 2026-08-26 G1 R2 caught
-# "staged diff" + "class-closure" twins). This leg turns any future twin into a red canary.
-def _real_rubric_block() -> str:
-    bl_text = (ROOT / "docs" / "process" / "build-loop.md").read_text(encoding="utf-8")
-    return m._extract_fenced_block(bl_text, m._RUBRIC_MARKER) or ""
-record("19 pin-uniqueness: every _RUBRIC_PHRASES entry occurs EXACTLY ONCE in the real rubric block",
-       (lambda blk: bool(blk) and all(blk.lower().count(ph.lower()) == 1 for ph in m._RUBRIC_PHRASES))(
-           _real_rubric_block()))
-record("19 pin-uniqueness: the leg ARMS - a planted prose twin of a pinned phrase is caught",
-       (lambda blk: blk.lower().count("permanent catcher") == 2)(
-           _real_rubric_block() + "a permanent catcher mentioned twice\n"))
-
-# --- check 20: the reviewer-family owner decision + spot-audit cadence (P0.6.3) ----------------
-_FAM_OK = ("# Build-Loop\n\nRecorded reviewer-family decision: the two reviewers share model lineage, so\n"
-           "the correlated-lineage residual is explicitly ACCEPTED for v1 (the deterministic gates carry\n"
-           "the real security weight), WITH a Co-Pilot spot-audit at every phase boundary AND a random\n"
-           "1-in-10-box sample; the flip option remains open.\n")
-record("20 reviewer-family: a build-loop.md with the full decision + cadence -> no finding",
-       m.doc20_reviewer_family(dctx({_BL: _FAM_OK})) == [])
-# [Test-Change: G7 target-absent flip — old-obsolete+new-correct, build-gates §6] see check 19 above.
-record("20 reviewer-family: absent build-loop.md -> caught (a missing target is a finding)",
-       [f.msg for f in m.doc20_reviewer_family(dctx({}))] == _BL_MISSING)
-record("20 reviewer-family: a build-loop.md MISSING the spot-audit cadence -> caught",
-       any("spot-audit" in f.msg for f in m.doc20_reviewer_family(dctx({_BL: _FAM_OK.replace("spot-audit", "review")}))))
-record("20 reviewer-family: a build-loop.md MISSING the explicit acceptance -> caught",
-       any("ACCEPTED for v1" in f.msg for f in m.doc20_reviewer_family(dctx({_BL: _FAM_OK.replace("ACCEPTED for v1", "left open")}))))
-record("20 reviewer-family: a build-loop.md MISSING the flip-option phrase -> caught",
-       any("flip option remains open" in f.msg for f in m.doc20_reviewer_family(
-           dctx({_BL: _FAM_OK.replace("the flip option remains open", "")}))))
-# G1 P0.6.3 P1: the cadence has TWO prongs (phase-boundary spot-audit + 1-in-10-box sample); dropping the
-# phase-boundary prong must be caught — the phrase is pinned to "at every phase boundary" (unique-in-doc),
-# not bare "phase boundary" (which collides with L571/L657 and let this prong be silently halved).
-record("20 reviewer-family: a build-loop.md MISSING the phase-boundary cadence prong -> caught",
-       any("at every phase boundary" in f.msg for f in m.doc20_reviewer_family(
-           dctx({_BL: _FAM_OK.replace("at every phase boundary", "per box")}))))
-record("20 reviewer-family: the REAL committed build-loop.md decision passes (no finding)",
-       m.doc20_reviewer_family(m.build_ctx(ROOT)) == [])
-
-# --- check 14: the 8-point DoD (a)-(h) tri-copy parity (P0.6.5) --------------------------------
-# Three synthetic copies, each carrying the ordered (a)-(h) run in its OWN shape: build-loop.md §5
-# (with the real doc's leading blockquote "item (c)'s" + trailing "Items (g) and (h)" noise — proving
-# the greedy parser ignores non-a-first letter refs), the build-gates G1 `- **Definition-of-Done.**`
-# bullet (preceded by an UNRELATED `- **G29 …**` (a)/(b) list AND followed by a `- **Skipped only**`
-# (a)/(b) bullet — proving the region-slice reads ONLY the DoD bullet), and the P0.6.5 box notes.
-_BL5_OK = ("# Build-Loop\n\n## 5. Definition of Done (canonical)\n\n"
-           "> check 14 holds the copies identical; output-validity lives inside item (c)'s bar.\n\n"
-           "A change is done only when:\n"
-           "- **(a)** spec ref\n- **(b)** spec synced\n- **(c)** tests green\n- **(d)** hard gates green\n"
-           "- **(e)** dual review\n- **(f)** decision tags\n- **(g)** engines.lock + SBOM\n"
-           "- **(h)** threat row. (Items (g) and (h) fire independently.)\n\n## 6. Next\n")
-_BG_OK = ("# Build gates\n\n## 1. L0\n\n"
-          "- **G29 plugin surface:** **(a)** the lockfile set; **(b)** every capability entry.\n"
-          "- **Definition-of-Done.** A box is done only when: (a) spec ref; (b) spec synced; "
-          "(c) tests green; (d) hard gates green; (e) dual review; (f) decision tags; "
-          "(g) engines.lock + SBOM row; (h) threat-class row.\n"
-          "- **Skipped only** for: (a) check-off commits; (b) `[!extern]` boxes.\n")
-_BOX_DOD = ("Conventional commit + the canonical 8-point DoD lives here: (a) spec ref; (b) spec synced; "
-            "(c) tests green; (d) hard gates green; (e) dual review; (f) decision tags; "
-            "(g) engines.lock+SBOM; (h) threat row. The 8-vs-9 derivation is recorded.")
-
-
-def _c14(bl=_BL5_OK, bg=_BG_OK, box_notes=_BOX_DOD, delivered=None, with_bl=True, with_box=True):
-    docs = {"docs/security/build-gates.md": bg}
-    if with_bl:
-        docs[_BL] = bl
-    notes = [box_notes] + ([delivered] if delivered else [])
-    boxes = [box(bid="P0.6.5", notes=notes)] if with_box else []
-    return m.Ctx(root=ROOT, boxes=boxes, by_id={b.box_id: b for b in boxes}, plan_files=[],
-                 docs=docs, gate_ids=set())
-
-
-# greedy-parser unit: noise-tolerant, ORDERED extraction (not a set)
-record("14 greedy: leading '(c)'s' + trailing '(g) and (h)' noise -> exactly a..h",
-       m._greedy_letters("item (c)'s bar; (a)(b)(c)(d)(e)(f)(g)(h); Items (g) and (h)") == list("abcdefgh"))
-record("14 greedy: a reorder (a)(c)(b)... -> NOT a..h (in-order, not the same SET)",
-       m._greedy_letters("(a)(c)(b)(d)(e)(f)(g)(h)") != list("abcdefgh"))
-record("14 greedy: an appended (i) -> 9 items (count drift visible)",
-       m._greedy_letters("(a)(b)(c)(d)(e)(f)(g)(h)(i)") == list("abcdefghi"))
-# region-slice unit: the G1 DoD bullet is read in ISOLATION from the neighbouring (a)/(b) lists
-record("14 region: the G1 DoD bullet reads a..h, NOT the G29 / Skipped-only (a)/(b)",
-       m._greedy_letters(m._gates_g1_dod_region(_BG_OK) or "") == list("abcdefgh"))
-record("14 region: absent DoD bullet -> None",
-       m._gates_g1_dod_region("# gates\n\n- **G1 row** only, no DoD bullet\n") is None)
-# G1 P0.6.5 P3#2: the end-anchor is indentation-symmetric with the lstrip()-based start, so an INDENTED
-# DoD bullet slices to its OWN next sibling — a following indented bullet (here carrying a stray (i)) is
-# excluded, not bled in (which under the old col-0-only end anchor would have yielded a..i).
-record("14 region: an INDENTED DoD bullet ends at its own sibling (a following indented (i)-bullet excluded)",
-       m._greedy_letters(m._gates_g1_dod_region(
-           "  - **Definition-of-Done.** (a) x;(b) x;(c) x;(d) x;(e) x;(f) x;(g) x;(h) x.\n"
-           "  - **Note:** a ninth item (i) does not belong here.\n") or "") == list("abcdefgh"))
-# integration: aligned -> clean; each source drifting -> caught; a missing build-loop.md -> caught; real docs pass
-record("14 dod-parity: three aligned copies -> no finding", m.doc14_dod_parity(_c14()) == [])
-# [Test-Change: G7 target-absent flip — old-obsolete+new-correct, build-gates §6] see check 19 above.
-record("14 dod-parity: absent build-loop.md -> caught (a missing target is a finding)",
-       [f.msg for f in m.doc14_dod_parity(_c14(with_bl=False))] == _BL_MISSING)
-record("14 dod-parity: build-loop.md §5 dropping item (f) -> caught",
-       any("build-loop.md" in f.file and "!= canonical" in f.msg
-           for f in m.doc14_dod_parity(_c14(bl=_BL5_OK.replace("**(f)**", "**(x)**")))))
-record("14 dod-parity: build-gates G1 region reordering (d)/(e) -> caught",
-       any("build-gates" in f.file for f in m.doc14_dod_parity(
-           _c14(bg=_BG_OK.replace("(d) hard gates green", "(e) hard gates green").replace("(e) dual review", "(d) dual review")))))
-record("14 dod-parity: the P0.6.5 box dropping item (f) -> caught",
-       any(f.check == "14:dod-parity" and "P0.6.5" in f.msg
-           for f in m.doc14_dod_parity(_c14(box_notes=_BOX_DOD.replace("(f) decision tags; ", "")))))
-# G1 P0.6.5 P3#1: the box leg reads ONLY the spec description (up to the first "**Delivered" note). A
-# Delivered note carrying a full CONTIGUOUS a..h prose run must NOT re-acquire a letter dropped from the
-# real list (the greedy false-pass) — and its own (a)-(h)/(c) refs must NOT trip a false count-drift.
-record("14 dod-parity: a dropped (f) in the box list is NOT masked by a full a..h run in a Delivered note",
-       any(f.check == "14:dod-parity" and "P0.6.5" in f.msg for f in m.doc14_dod_parity(
-           _c14(box_notes=_BOX_DOD.replace("(f) decision tags; ", ""),
-                delivered="**Delivered (P0.6.5):** the DoD is (a)(b)(c)(d)(e)(f)(g)(h), all present."))))
-record("14 dod-parity: a Delivered note's own (a)-(h)/(c) refs are ignored (description-only) -> clean",
-       m.doc14_dod_parity(_c14(delivered="**Delivered (P0.6.5):** see (a)-(h), item (c), Items (g) and (h).")) == [])
-record("14 dod-parity: the P0.6.5 box absent (renumbered) -> caught",
-       any("re-point check 14" in f.msg for f in m.doc14_dod_parity(_c14(with_box=False))))
-record("14 dod-parity: the G1 `Definition-of-Done.` bullet absent -> caught",
-       any("prose bullet is absent" in f.msg for f in m.doc14_dod_parity(
-           _c14(bg="# gates\n\n## 1. L0\n\n- **G1 row** only\n"))))
-record("14 dod-parity: the REAL committed docs (build-loop.md §5 / G1 bullet / P0.6.5 box) pass",
-       m.doc14_dod_parity(m.build_ctx(ROOT)) == [])
-
-# --- check 15: the operator-anchored cadence strings in build-loop.md (§7 iteration unit, §6 stop) -----
-# Each canonical string is an EXACT integer + EXPLICIT operator; rewording one to a fuzzy prose form ("one
-# box per iteration", a "~5 boxes" batch, "3 consecutive gate-red pushes") drops the verbatim match and is
-# CAUGHT — so the loop cannot silently run on a cadence it could misread.
-# [Test-Change: G7 cadence re-pin — old-obsolete+new-correct, build-loop §6/§7] the session counters
-# (soft-stop >= 8, hard-stop == 12, cluster >= 5) are retired by the owner's unattended-loop decision; the
-# legs pin the two live strings instead, and the absent-target / push-failure / REAL legs are unchanged.
-_HS_OK = ("# Build-Loop\n\n## 6. Hard-stops\n\n"
-          "- a hard-stop class: >= 3 consecutive push failures.\n\n"
-          "## 7. Vocabulary\n\n"
-          "Cadence: == 1 box per iteration.\n")
-record("15 hard-stop: a build-loop.md with both operator-anchored cadence strings -> no finding",
-       m.doc15_hard_stop_parity(dctx({_BL: _HS_OK})) == [])
-# [Test-Change: G7 target-absent flip — old-obsolete+new-correct, build-gates §6] see check 19 above.
-record("15 hard-stop: absent build-loop.md -> caught (a missing target is a finding)",
-       [f.msg for f in m.doc15_hard_stop_parity(dctx({}))] == _BL_MISSING)
-record("15 hard-stop: the == 1 box string reverted to the 'one box per iteration' prose form -> caught",
-       any("== 1 box per iteration" in f.msg for f in m.doc15_hard_stop_parity(
-           dctx({_BL: _HS_OK.replace("== 1 box per iteration", "one box per iteration")}))))
-record("15 hard-stop: the == 1 box string widened to a '~5 boxes' batch -> caught",
-       any("== 1 box per iteration" in f.msg for f in m.doc15_hard_stop_parity(
-           dctx({_BL: _HS_OK.replace("== 1 box per iteration", "a batch of ~5 boxes per iteration")}))))
-record("15 hard-stop: the >= 3 push-failures string reverted to 'gate-red pushes' -> caught",
-       any(">= 3 consecutive push failures" in f.msg for f in m.doc15_hard_stop_parity(
-           dctx({_BL: _HS_OK.replace(">= 3 consecutive push failures", "3 consecutive gate-red pushes")}))))
-record("15 hard-stop: the REAL committed build-loop.md cadence strings pass (no finding)",
-       m.doc15_hard_stop_parity(m.build_ctx(ROOT)) == [])
-# Pin-uniqueness (the check-19 pattern): a substring pin is ARMED only while its string occurs EXACTLY ONCE
-# in build-loop.md - a second copy would keep check 15 green after the canonical line is reworded.
-def _hs_pins_unique(bl: str) -> bool:
-    return bool(bl) and all(bl.lower().count(ph.lower()) == 1 for ph in m._HARDSTOP_PHRASES)
-_REAL_BL = (ROOT / "docs" / "process" / "build-loop.md").read_text(encoding="utf-8")
-record("15 pin-uniqueness: every _HARDSTOP_PHRASES entry occurs EXACTLY ONCE in the real build-loop.md",
-       _hs_pins_unique(_REAL_BL))
-record("15 pin-uniqueness: the leg ARMS - a planted second copy of each pinned string is caught",
-       all(not _hs_pins_unique(_REAL_BL + f"a stray {ph} twin\n") for ph in m._HARDSTOP_PHRASES))
-
-# --- check 18: the two named build-loop procedures present verbatim in build-loop.md (P0.6.8) ----------
-# Each procedure (crash-recovery §9, divergence-resolution §3 Step 5) is pinned by its header + its
-# load-bearing sub-rules; dropping ANY canonical phrase (gutting a procedure to a bare header, or removing
-# its core rule) is CAUGHT — so "currently absent" cannot silently survive into the docs (build-gates §6
-# check 18). The gate quarantine is authored in §6 but lies outside check 18's named set.
-_NP_OK = ("# Build-Loop\n\n## 3. The loop\n\n"
-          "Divergence-resolution rule (canonical): a P0/P1 GO-vs-NOGO is NOGO — the stricter reviewer wins.\n\n"
-          "## 9. Crash-recovery\n\n"
-          "Crash-recovery procedure (a mid-box crash is recoverable):\n"
-          "- Committed-but-CI-red -> a NEW commit fixing it; never amend a pushed commit.\n"
-          "- Push is idempotent on retry — a re-push is a safe no-op.\n")
-record("18 named-proc: a build-loop.md with both procedures + their sub-rules -> no finding",
-       m.doc18_named_procedure(dctx({_BL: _NP_OK})) == [])
-# [Test-Change: G7 target-absent flip — old-obsolete+new-correct, build-gates §6] see check 19 above.
-record("18 named-proc: absent build-loop.md -> caught (a missing target is a finding)",
-       [f.msg for f in m.doc18_named_procedure(dctx({}))] == _BL_MISSING)
-record("18 named-proc: the crash-recovery procedure header dropped -> caught",
-       any("Crash-recovery procedure" in f.msg for f in m.doc18_named_procedure(
-           dctx({_BL: _NP_OK.replace("Crash-recovery procedure", "Recovery steps")}))))
-record("18 named-proc: the crash-recovery case (b) Committed-but-CI-red dropped -> caught",
-       any("Committed-but-CI-red" in f.msg for f in m.doc18_named_procedure(
-           dctx({_BL: _NP_OK.replace("Committed-but-CI-red", "Committed but red")}))))
-record("18 named-proc: the crash-recovery case (d) push-idempotent dropped -> caught",
-       any("Push is idempotent on retry" in f.msg for f in m.doc18_named_procedure(
-           dctx({_BL: _NP_OK.replace("Push is idempotent on retry", "Re-push is safe")}))))
-record("18 named-proc: the divergence-resolution rule header dropped -> caught",
-       any("Divergence-resolution rule" in f.msg for f in m.doc18_named_procedure(
-           dctx({_BL: _NP_OK.replace("Divergence-resolution rule", "Divergence handling")}))))
-record("18 named-proc: the divergence 'stricter reviewer wins' core dropped -> caught",
-       any("the stricter reviewer wins" in f.msg for f in m.doc18_named_procedure(
-           dctx({_BL: _NP_OK.replace("the stricter reviewer wins", "the stricter one wins")}))))
-record("18 named-proc: the REAL committed build-loop.md procedures pass (no finding)",
-       m.doc18_named_procedure(m.build_ctx(ROOT)) == [])
-# Pin-uniqueness for checks 18 and 20 (the check-15/19 pattern): a pin is ARMED only while no second copy
-# of its phrase sits outside the element it guards - the file header naming these canonical homes carried
-# case-insensitive twins of three pins, so deleting the guarded element kept the check green.
-def _np_pins_unique(bl: str) -> bool:
-    return bool(bl) and all(bl.lower().count(ph.lower()) == 1 for ph in m._NAMED_PROCEDURE_PHRASES)
-record("18 pin-uniqueness: every _NAMED_PROCEDURE_PHRASES entry occurs EXACTLY ONCE in the real build-loop.md",
-       _np_pins_unique(_REAL_BL))
-record("18 pin-uniqueness: the leg ARMS - a planted second copy of each pinned phrase is caught",
-       all(not _np_pins_unique(_REAL_BL + f"a stray {ph} twin\n") for ph in m._NAMED_PROCEDURE_PHRASES))
-# Check 20's decision block holds "spot-audit" twice (plan-lint's check-20 comment), so its rule is the
-# out-of-block one: every pinned phrase occurs inside the recorded-decision blockquote and nowhere else.
-def _fam_block(bl: str) -> str:
-    lines = m._lf(bl).split("\n")
-    start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith(">")
-                  and "recorded reviewer-family decision" in ln.lower()), None)
-    if start is None:
-        return ""
-    end = start
-    while end < len(lines) and lines[end].lstrip().startswith(">"):
-        end += 1
-    return "\n".join(lines[start:end])
-def _fam_pins_in_block(bl: str) -> bool:
-    blk = _fam_block(bl).lower()
-    return bool(blk) and all(
-        blk.count(ph.lower()) >= 1 and m._lf(bl).lower().count(ph.lower()) == blk.count(ph.lower())
-        for ph in m._REVIEWER_FAMILY_PHRASES)
-record("20 pin-uniqueness: every _REVIEWER_FAMILY_PHRASES entry occurs only inside the real decision block",
-       _fam_pins_in_block(_REAL_BL))
-record("20 pin-uniqueness: the leg ARMS - a planted out-of-block copy of each pinned phrase is caught",
-       all(not _fam_pins_in_block(_REAL_BL + f"\na stray {ph} twin\n") for ph in m._REVIEWER_FAMILY_PHRASES))
-
 # --- check 25 leg (c2): the per-source content-fingerprint freshness ledger (P0.3.12) ---------
 # Each leg drives the PURE m._freshness_fingerprints(entries, root, docs) so a synthetic source can be
 # supplied via the `docs` dict (no temp files): an entry whose `file` is in `docs` reads that content.
@@ -1328,10 +1063,13 @@ record("31 sweep: clean on the real plan (P2..P11 each bind their sweep)", m.doc
 # [Test-Change: G7 check 34 registry leg — old-obsolete+new-correct, build-gates §6 item 34] the canary-only
 # DOC_CHECKS -> §6 item assertion moved into plan-lint check 34 (g), which runs it at L1 in both directions and
 # with each item's function; its legs are under check 34 below.
-record("registry: the retired checks 1 and 10 keep their numbered §6 items, marked retired, and have no DOC_CHECKS key",
-       not any(k.split(":")[0] in ("1", "10") for k in m.DOC_CHECKS)
+# [Test-Change: G7 checks 14, 15 and 18 to 20 retired — old-obsolete+new-correct, build-gates §6] their legs are gone
+# with them: the checks pinned the wording of build-loop.md, a text with one home.
+_RETIRED = ("1", "10", "14", "15", "18", "19", "20")
+record("registry: every retired check keeps its numbered §6 item, marked retired, and has no DOC_CHECKS key",
+       not any(k.split(":")[0] in _RETIRED for k in m.DOC_CHECKS)
        and all(m.re.search(rf"^{n}\. \*\*[^*\n]* — retired\*\*", _real.docs.get("docs/security/build-gates.md", ""), m.re.M)
-               for n in (1, 10)))
+               for n in _RETIRED))
 # [Test-Change: G7 check 21 rule-file assertion — old-obsolete+new-correct, build-gates §6 item 21] the XOR
 # over a CodeQL marker and the Semgrep ruleset directory retired with the G56a (f) OR-gate (CodeQL is not
 # adopted for v1, gate-status.md): check 21 now asserts the G29 rule-(i) file and its two marker lines, so the
@@ -1748,12 +1486,12 @@ with tempfile.TemporaryDirectory() as _d32:
                "docs/plan/P0-build-and-security.md": "- [x] **P0.4.2** [GATE] Wire SAST · G29\n"
                                                      "  > Semgrep `9.9.9` hash-pinned\n"}))]
            == ["docs/plan/P0-build-and-security.md"])
-    # the vendored rule-pack header incident: a tracked non-doc file restating the pin is read like a doc
-    _V32 = "scripts/semgrep-rules/vendor/p-x.yaml"
-    record("32 sast-pin-sync: a tracked non-doc file (a vendored rule-pack header) naming `semgrep==9.9.8` -> flagged "
+    # a tracked non-doc file restating the pin is read like a doc
+    _V32 = "scripts/semgrep-rules/project/x.yaml"
+    record("32 sast-pin-sync: a tracked non-doc file (a rule file's header) naming `semgrep==9.9.8` -> flagged "
            "(every tracked text file is read, not only the doc set)",
            [(f.file, f.lineno) for f in _run32(_c32(_OK32, files={
-               _V32: b"# VENDORED pack\n# Snapshot: for the pinned semgrep==9.9.8 (requirements-ci.txt).\nrules: []\n"}),
+               _V32: b"# our rules\n# written for the pinned semgrep==9.9.8 (requirements-ci.txt).\nrules: []\n"}),
                [_V32])] == [(_V32, 2)])
     _SPELL32 = {"docs/a.md": "Validated against pinned semgrep 9.9.9 in the container.\n",
                 "docs/b.md": "the Semgrep v9.9.9 release\n",
@@ -1793,7 +1531,7 @@ with tempfile.TemporaryDirectory() as _d32:
     record("32 sast-pin-sync: near misses name no version (the bare `semgrep==` line, `semgrep==<new>`, the rule "
            "directory, the registry URL, a date) and a version set apart by a word or written before the name is a "
            "named residual -> clean",
-           _run32(_c32(_OK32, {"docs/n.md": "the `semgrep==` line; printf 'semgrep==<new>'; scripts/semgrep-rules/vendor/;"
+           _run32(_c32(_OK32, {"docs/n.md": "the `semgrep==` line; printf 'semgrep==<new>'; scripts/semgrep-rules/;"
                                              " https://semgrep.dev/c/p/rust; semgrep 2026-06-18;"
                                              " Semgrep, version 9.9.9\nthe 9.9.9 Semgrep release\n"})) == [])
     record("32 sast-pin-sync: requirements-ci.txt's own lines and the planted versions in g24-plan-lint.py are exempt, "

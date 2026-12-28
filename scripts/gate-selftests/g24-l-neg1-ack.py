@@ -465,8 +465,8 @@ record("ack regex: inline (not line-start) -> no match",
        not m.ACK_RE.search("see L-neg1-ack: owner here"))
 
 # --- base resolution hardening (P1.66): an all-zeros / absent github.event.before must route to the
-# tip-only fallback, NOT fatal-red under --enforce (the ^{commit}-peel + strip('0'), mirroring the
-# sibling check-dual-review). Unit here; proven end-to-end in the temp repo below.
+# tip-only fallback, NOT fatal-red under --enforce (the ^{commit}-peel + strip('0')). Unit here;
+# proven end-to-end in the temp repo below.
 record("base: an all-zeros 40-hex base does NOT resolve (peeled to ^{commit})", m._resolves("0" * 40) is False)
 record("base: HEAD still resolves (the peel does not break a real ref)", m._resolves("HEAD") is True)
 record("base: resolve_base(all-zeros) -> None (strip('0') short-circuits before any rev-list)",

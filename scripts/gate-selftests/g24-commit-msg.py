@@ -215,7 +215,7 @@ record("cap: an undecodable byte counts as one character - `feat(x): ` + 92 unde
 
 # --- L4 range resolution (check_range) in a real temp repo — the all-zeros / absent-base
 #     degrade path is the security-critical leg (a fail-closed mirror must NOT exit-2-redden
-#     main on an initial-push / force-push); mirrors g24-dual-review.py's commit_shas legs. ---
+#     main on an initial-push / force-push). ---
 
 
 def _git(repo: Path, *a: str) -> None:

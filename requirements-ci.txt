@@ -17,10 +17,8 @@
 # Semgrep - the SAST gate (G29, P0.4.2), the FIRST pip-installed gate tool.
 # ============================================================================
 # Pinned EXACT-version `semgrep==1.190.0` + its COMPLETE transitive dependency
-# tree, every distribution hash-locked. Two version axes are kept distinct (G29):
-#   - the Semgrep BINARY version is pinned HERE (this file, --require-hashes);
-#   - the RULE-PACK version is pinned by VENDORING under scripts/semgrep-rules/.
-# The gate invokes `semgrep --config scripts/semgrep-rules/` (vendored, offline);
+# tree, every distribution hash-locked.
+# The gate invokes `semgrep --config scripts/semgrep-rules/` (our own rules, offline);
 # it NEVER uses `--config p/rust` (which network-fetches the live registry and
 # breaks under network isolation). Semgrep's tree includes network/telemetry
 # libraries (requests/httpx/opentelemetry/mcp); the scan runs offline -

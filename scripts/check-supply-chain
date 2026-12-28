@@ -31,7 +31,7 @@ So the policy INTENT is FROZEN here (a stdlib TOML parse — no cargo-deny/cargo
     lowers or removes one. A missing or malformed table, or a missing Cargo.lock, fails closed.
 
 Growing/relaxing any of the frozen expectations means editing THIS file - itself L(-1)
-(scripts/l-neg1-files.toml, G71), so the change carries the owner-ack + a Dual-Review note. The LIVE
+(scripts/l-neg1-files.toml, G71), so the change carries the owner-ack. The LIVE
 `cargo deny check` runs in P1 (P1.59, once the workspace Cargo.lock exists); the LIVE
 `cargo vet check --locked` is the DEFERRED P10 run (P10.59, per P1.59 - cargo-vet is not yet pinned).
 This gate skips each with a notice until its tier lands. stdlib-only (tomllib).
@@ -109,7 +109,7 @@ EXPECTED_LICENSE_ALLOW = frozenset({
 # mobile-only reqwest/hyper back INTO scope (spurious fail) AND a SUBSET (a shipped triple dropped)
 # BLINDS the live cargo-deny to a real on-that-triple network/copyleft dep (fail-OPEN). Frozen here so
 # the security-load-bearing [graph] scope cannot drift silently — an edit is an L(-1) review item with a
-# box-id + Dual-Review note, exactly like FORBIDDEN_CRATES. The egress guarantee does not rest on this
+# box-id + its reason, exactly like FORBIDDEN_CRATES. The egress guarantee does not rest on this
 # scope (G29 rule (g)/(j) ban std/tokio/libc sockets in first-party source); this freeze keeps the
 # cargo-deny EVALUATION graph equal to the SHIPPED graph.
 EXPECTED_GRAPH_TARGETS = frozenset({
@@ -196,14 +196,14 @@ def evaluate_deny(cfg: object, audit_ignores: set[str]) -> list[str]:
         problems.append(f"[licenses].allow contains `{lic}` which is NOT on the frozen permissive set - "
                         "any new license (a copyleft/non-commercial family such as GPL/AGPL/LGPL/EUPL/OSL/"
                         "CDDL/SSPL/CC-BY-NC, or an unvetted permissive one) must be vetted + added to "
-                        "EXPECTED_LICENSE_ALLOW here (L(-1)) with a box-id + Dual-Review note")
+                        "EXPECTED_LICENSE_ALLOW here (L(-1)) with a box-id + its reason")
     ct = licenses.get("confidence-threshold")
     if not isinstance(ct, (int, float)) or ct < MIN_CONFIDENCE:
         problems.append(f"[licenses].confidence-threshold ({ct!r}) is below the {MIN_CONFIDENCE} floor - "
                         "a low-confidence license detection must fail closed, not silently pass")
     if licenses.get("exceptions"):
         problems.append("[licenses].exceptions is non-empty - a per-crate license exception must be added "
-                        "HERE (the frozen expectation) with a box-id + Dual-Review note, never quietly")
+                        "HERE (the frozen expectation) with a box-id + its reason, never quietly")
 
     # [advisories]: v2 + yanked deny + ignore reconciliation with cargo-audit
     if advisories.get("version") != 2:
@@ -247,7 +247,7 @@ def evaluate_deny(cfg: object, audit_ignores: set[str]) -> list[str]:
             f"on-that-triple network/copyleft dep = fail-OPEN), extra {extra} (a NON-shipped triple "
             f"re-masks tauri's mobile-only reqwest/hyper back into scope). The [graph] scope is "
             f"security-load-bearing once `targets` is set; a change is an L(-1) edit with a box-id + "
-            f"Dual-Review note (like FORBIDDEN_CRATES)")
+            f"its reason (like FORBIDDEN_CRATES)")
     if graph.get("all-features") is not True:
         problems.append("[graph].all-features must be `true` - with it off/absent cargo-deny evaluates "
                         "only DEFAULT features, so a banned crate (reqwest/hyper/...) reachable only via "
@@ -274,7 +274,7 @@ def evaluate_vet(cfg: object) -> list[str]:
     if total > EXPECTED_EXEMPTION_COUNT:
         problems.append(f"cargo-vet exemption set holds {total} entr(ies) > the expected "
                         f"{EXPECTED_EXEMPTION_COUNT} - growth must raise EXPECTED_EXEMPTION_COUNT here with a "
-                        "box-id + Dual-Review note (symmetry with the G2 allowlist)")
+                        "box-id + its reason (symmetry with the G2 allowlist)")
     return problems
 
 

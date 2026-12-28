@@ -1497,8 +1497,7 @@ convertia/
 │     │  └─ engines/               # engine-arg SAST fixtures
 │     │     ├─ libreoffice/        # the (b3a) fixture under the LibreOffice module directory
 │     │     └─ pandoc/             # the (b2) fixture under the pandoc module directory
-│     ├─ project/                  # first-party Semgrep rules
-│     └─ vendor/                   # vendored Semgrep rule packs
+│     └─ project/                  # first-party Semgrep rules
 └─ .github/                        # CI (Lane A §6.7.1) + release (Lane B §6.7.2) workflows + dependabot; SHA-pinned actions
    ├─ ISSUE_TEMPLATE/              # issue templates
    └─ workflows/                   # ci.yml / release.yml / scorecard.yml / secrets-history.yml / advisories.yml
