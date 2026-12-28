@@ -71,10 +71,10 @@ distinct controls: the ruleset stops the *creation*, the workflow step stops the
 
 ## 3. Plane 2 — commits and tags are signed at the hop (G56b leg 3)
 
-**Policy.** The commits that land on `main` and the `v*` tags are signed with one **SSH signing
-key**, the owner's, held in the Windows ssh-agent of his PC (the signing hop below); the repo
-commits a **public SSH allowed-signers file** at `.github/allowed_signers`, and `git config
-gpg.ssh.allowedSignersFile` points at it. Two assertions ride on this one key:
+**Policy.** The `v*` tags are signed with one **SSH signing key**, the owner's, held in the
+Windows ssh-agent of his PC (the signing hop below); the repo commits a **public SSH
+allowed-signers file** at `.github/allowed_signers`, and `git config gpg.ssh.allowedSignersFile`
+points at it. A commit on `main` is signed by GitHub. Two assertions follow:
 
 - **Release-tag verification (G56b leg 3).** Every `v*` tag is signed at the signing hop
   (`git tag -s` in the signer repo); the release workflow's first step runs `git verify-tag`
@@ -83,11 +83,9 @@ gpg.ssh.allowedSignersFile` points at it. Two assertions ride on this one key:
   a release. `.github/allowed_signers` is committed (P0.7.17), so leg 3 fail-closes on
   that file's presence once the release pipeline and a real `v*` tag exist
   (`scripts/gate-planes.toml` keeps its L5 `[[fail_open]]` row until P10).
-- **Commit authenticity.** The **same** key signs the commits the
-  landing path brings to `main` (at the signing hop), so `main`'s ruleset
-  **`required_signatures`** knob is *satisfiable* — closing the integrity axis a
-  forged `Dual-Review:` trailer + spoofed author would otherwise open. G56a asks for no
-  signature rule: its leg (g) wants a pull request, squashed, which GitHub signs itself.
+- **Commit authenticity.** A commit on `main` is the squash GitHub makes of a pull request,
+  and GitHub signs it. G56a holds that way (leg (g): a pull request, squashed) and asks for
+  no signature rule of ours.
 
 **The signing hop (owner decision, 2026-10-23; who runs it: owner grant, 2026-10-29).** The key
 never sits beside running repo code: it stays in the Windows ssh-agent of the owner's PC, which
