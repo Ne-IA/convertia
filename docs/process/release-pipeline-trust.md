@@ -69,7 +69,7 @@ ruleset (this plane) and the in-workflow ancestry/green-history assertion (P0.2)
 distinct controls: the ruleset stops the *creation*, the workflow step stops the
 *release* if a tag slips onto an unverified commit.
 
-## 3. Plane 2 — commits and tags are signed at the hop (G56b leg 3 + G56a sub-check (g))
+## 3. Plane 2 — commits and tags are signed at the hop (G56b leg 3)
 
 **Policy.** The commits that land on `main` and the `v*` tags are signed with one **SSH signing
 key**, the owner's, held in the Windows ssh-agent of his PC (the signing hop below); the repo
@@ -83,11 +83,11 @@ gpg.ssh.allowedSignersFile` points at it. Two assertions ride on this one key:
   a release. `.github/allowed_signers` is committed (P0.7.17), so leg 3 fail-closes on
   that file's presence once the release pipeline and a real `v*` tag exist
   (`scripts/gate-planes.toml` keeps its L5 `[[fail_open]]` row until P10).
-- **Commit authenticity (G56a sub-check (g)).** The **same** key signs the commits the
+- **Commit authenticity.** The **same** key signs the commits the
   landing path brings to `main` (at the signing hop), so `main`'s ruleset
   **`required_signatures`** knob is *satisfiable* — closing the integrity axis a
-  forged `Dual-Review:` trailer + spoofed author would otherwise open. **Fail-closed**
-  (G56a (g)).
+  forged `Dual-Review:` trailer + spoofed author would otherwise open. G56a asks for no
+  signature rule: its leg (g) wants a pull request, squashed, which GitHub signs itself.
 
 **The signing hop (owner decision, 2026-10-23; who runs it: owner grant, 2026-10-29).** The key
 never sits beside running repo code: it stays in the Windows ssh-agent of the owner's PC, which
@@ -241,7 +241,7 @@ pre-push gate **G71** audits.
 
 - The trust gates this doc operationalizes — **G56** (runner-host integrity + the
   `release` Environment sub-assertion + the `id-token` scope sub-rule), **G56a** (the
-  `main` branch-protection config incl. sub-check (g) `required_signatures`), **G56b**
+  `main` branch-protection config), **G56b**
   (the `v*` release-tag trust gate, legs 1/2/3):
   [`../security/build-gates.md`](../security/build-gates.md).
 - The lane definitions + the signing-runner host-isolation: spec **§6.7.1** (Lane A /

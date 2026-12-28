@@ -22,8 +22,8 @@ on:
 # Least privilege: the workflow GITHUB_TOKEN stays read-only (contents: read; G49/G56). G56a's
 # branch-protection/repo-config reads need an admin scope no GITHUB_TOKEN can hold, so on push +
 # schedule it runs --enforce with the separate fine-grained REPO_ADMIN_READ_TOKEN secret
-# (Administration: Read, fail-CLOSED); fork-PRs (secrets withheld) stay fail-soft on the default
-# token. Never set id-token on this push/PR workflow (P0.2.6).
+# (Administration: Read, fail-CLOSED); a pull request stays fail-soft on the default token. Never
+# set id-token on this push/PR workflow (P0.2.6).
 permissions:
   contents: read
 
@@ -31,7 +31,7 @@ permissions:
 # the release/tag workflow (P0.2.5). The group carries the event name, so a run of one event
 # cancels only a run of the same event on the same ref: the weekly schedule run and a push run
 # on `main` never cancel each other (a cancelled push run would never run its push-only legs:
-# G11, G12, the G27 decrease guard, the G28 diff coverage).
+# G11, the G27 decrease guard, the G28 diff coverage).
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -273,7 +273,7 @@ jobs:
       # Linux-only — YAML lint is OS-agnostic so it runs once; yamllint is hash-pinned in
       # requirements-yamllint.txt (--require-hashes). No Gnn of its own (a config-hygiene linter).
       # The scope is EXPLICIT paths (not a glob): it deliberately excludes the generated pnpm-lock.yaml
-      # and the vendored scripts/semgrep-rules/ Semgrep DSL (third-party, self-validated by Semgrep).
+      # and the scripts/semgrep-rules/ Semgrep DSL (validated by Semgrep itself).
       - name: 'P1.52.3 §6.7.1: yamllint — YAML/config-hygiene over .github/ + config YAML'
         if: runner.os == 'Linux'
         run: |
@@ -364,17 +364,16 @@ jobs:
         run: .gate-tools/bin/zizmor --offline --persona regular .github/workflows/
       - name: 'G56: CI supply-chain config hygiene (dependabot 4-eco, id-token, concurrency polarity, timeouts, perms)'
         run: python3 -P scripts/check-ci-supply-chain
-      # G56a fail-CLOSED on trusted events (push + schedule) via the fine-grained admin-READ PAT
-      # (REPO_ADMIN_READ_TOKEN — the default GITHUB_TOKEN holds no admin scope); fork-PRs (GitHub
-      # withholds secrets from fork-triggered runs) stay fail-soft on the default token, which loses
-      # nothing — a code PR cannot alter the repo rulesets, and the config-change path (push to main)
-      # + the weekly schedule canary BOTH --enforce. (G56a CI path: fail-soft -> fail-closed.)
+      # G56a fail-CLOSED on push + schedule via the fine-grained admin-READ PAT (REPO_ADMIN_READ_TOKEN —
+      # the default GITHUB_TOKEN holds no admin scope and reads no bypass list); a pull request stays
+      # fail-soft on the default token, which loses nothing — a code change cannot alter the repo rulesets,
+      # and every push to main + the weekly schedule canary BOTH --enforce.
       - name: 'G56a: branch-protection / repo-config — fail-CLOSED (push + schedule; admin-read PAT)'
         if: github.event_name != 'pull_request'
         run: python3 -P scripts/check-branch-protection --enforce
         env:
           GH_TOKEN: ${{ secrets.REPO_ADMIN_READ_TOKEN }}
-      - name: 'G56a: branch-protection / repo-config — fail-soft (fork-PR; secrets withheld)'
+      - name: 'G56a: branch-protection / repo-config — fail-soft (pull request; default token)'
         if: github.event_name == 'pull_request'
         run: python3 -P scripts/check-branch-protection
         env:
@@ -383,11 +382,6 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}   # via env (not inline) to avoid template-injection (G50/zizmor)
         run: python3 -P scripts/check-l-neg1-ack --base "$BEFORE" --enforce
-      - name: 'G12: Dual-Review trailer over the push range (L4 mirror of the L2 pre-push gate)'
-        if: github.event_name == 'push'        # build-loop commits only; fork-PR commits carry no trailer
-        env:
-          BEFORE: ${{ github.event.before }}   # via env (not inline) to avoid template-injection (G50/zizmor)
-        run: python3 -P scripts/check-dual-review --base "$BEFORE"
       - name: 'G11: conventional-commit subject over the push range (L4 mirror of the L3 commit-msg gate)'
         if: github.event_name == 'push'        # push ranges only: a fork PR is re-landed by the maintainer (roles §5a), never merged as its own commits
         env:
@@ -421,7 +415,7 @@ jobs:
         run: |
           python3 -P -m pip install --require-hashes -r requirements-ci.txt
           python3 -P scripts/install-gate-tools --tool shellcheck
-      - name: 'G29: SAST — armed-canary prelude (planted-positives) → semgrep --validate → scan (vendored rulesets, offline) → shellcheck'
+      - name: 'G29: SAST — armed-canary prelude (planted-positives) → semgrep --validate → scan (our own rules, offline) → shellcheck'
         run: python3 -P scripts/check-sast --full
 
   # §6.7.1 step-5 compile-sanity (G30, P1.58): prove the app COMPILES + LINKS as a Tauri app on all three

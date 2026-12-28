@@ -59,7 +59,7 @@ ALLOWED_UNSAFE_MODULES = [
 ]
 
 # directories that are NOT first-party Rust (never scanned): the negative fixtures + build output +
-# the vendored semgrep packs + this repo's own non-Rust trees.
+# the Semgrep rule corpus + this repo's own non-Rust trees.
 _SKIP_DIRS = {"target", ".git", "node_modules", "tests/g53-fixture", "scripts/semgrep-rules"}
 
 # A crate-root deny is the module-inner form `#![deny(unsafe_code)]` / `#![forbid(unsafe_code)]`.
@@ -117,7 +117,7 @@ def freeze_contract() -> int:
 
 
 def _rs_files() -> list[Path]:
-    """All first-party .rs files (excluding the negative fixtures / build output / vendored trees)."""
+    """All first-party .rs files (excluding the negative fixtures / build output / rule corpus)."""
     out = []
     for p in ROOT.rglob("*.rs"):
         rel = p.relative_to(ROOT).as_posix()
@@ -129,7 +129,7 @@ def _rs_files() -> list[Path]:
 
 def _crate_roots() -> list[Path]:
     """First-party crate roots: each Cargo.toml's src/lib.rs + src/main.rs that exists (excluding the
-    negative fixtures / vendored trees)."""
+    negative fixtures / rule corpus)."""
     roots = []
     for manifest in ROOT.rglob("Cargo.toml"):
         rel = manifest.relative_to(ROOT).as_posix()

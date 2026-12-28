@@ -107,8 +107,7 @@ row.
 
 ## 4. Definition of Done
 
-The 8-point DoD (a)–(h) is canonical in [`build-loop.md`](docs/process/build-loop.md) §5;
-`plan-lint` check 14 keeps the G1 and P0.6.5 copies letter-identical.
+The 8-point DoD (a)–(h) is canonical in [`build-loop.md`](docs/process/build-loop.md) §5.
 
 ## 5. Anti-patterns (NEVER)
 

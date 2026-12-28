@@ -85,7 +85,7 @@ mirror = "CI only (assembled in P10)"
 #       once its phase lands. Such a transition is NO LONGER a prose-only promise: it is bound
 #       to the [[posture_flag]] registry below + plan-lint check 27, which fails CLOSED if a due
 #       flip was not actually wired (the G71/P1 lesson — see the [[posture_flag]] note). G56a's
-#       fork-PR row is pattern (a); G56b's signed-tag leg is the live pattern-(c) case (flips at P10);
+#       pull-request row is pattern (a); G56b's signed-tag leg is the live pattern-(c) case (flips at P10);
 #   (d) an OFFLINE gate whose input data only a download step provides (an advisory database) skips
 #       with a notice in a local plane, which never downloads (a gate opens no socket); the L4 job
 #       downloads the data first and runs the gate fail-closed on it. G17's row is pattern (d).
@@ -143,10 +143,10 @@ reason = "a force push or a new ref leaves no range to diff, so the changed-line
 
 [[fail_open]]
 gate = "G56a"
-leg = "branch-protection / repo-config introspection — fork-PR only"
+leg = "branch-protection / repo-config introspection — pull requests only"
 fail_open_at = "L4"
 covered_by = "push + schedule --enforce (admin-read PAT)"
-reason = "on push + schedule G56a runs --enforce fail-CLOSED with the fine-grained REPO_ADMIN_READ_TOKEN secret (Administration: Read; the default CI GITHUB_TOKEN holds no `administration` scope); only on a fork pull_request does it fall back to fail-soft on the default token, because GitHub withholds secrets from fork-triggered runs (pattern a) — and this loses nothing: a code PR cannot alter the repo's rulesets/branch-protection, so the config-change path (every push to main) + the weekly schedule canary are the fail-closed net"
+reason = "on push + schedule G56a runs --enforce fail-CLOSED with the fine-grained REPO_ADMIN_READ_TOKEN secret (Administration: Read; the default CI GITHUB_TOKEN holds no `administration` scope); only on a pull_request does it fall back to fail-soft on the default token, which reads no bypass list (pattern a) — and this loses nothing: a code change cannot alter the repo's rulesets/branch-protection, so every push to main + the weekly schedule canary are the fail-closed net"
 
 [[fail_open]]
 gate = "G56b"

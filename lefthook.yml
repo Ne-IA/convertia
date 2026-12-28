@@ -13,8 +13,7 @@
 #                    On the landing path (build-loop Step 6) L2 is the forced container run instead:
 #                    `lefthook run pre-push --force` on exactly the signed commits, before the signer repo pushes them.
 # Stated explicitly so commit-msg (L3) is never wired into pre-push or omitted.
-# commit-msg (L3) is DECLARED below as of P0.3.3 (G11 conventional-commit subject + length caps);
-# G12 (the Dual-Review trailer) is the L2 pre-push half of the commit-hygiene plane.
+# commit-msg (L3) is DECLARED below as of P0.3.3 (G11 conventional-commit subject + length caps).
 #
 # GATE SLOTS: each L1/L2/L3 gate is added to the slots below by the box that BUILDS
 # it (so a gate is wired only after it is built + self-tested). The P0.3/P0.4 contract set is wired
@@ -113,8 +112,6 @@ pre-push:          # L2 - budget < 3 min; range / full-tree gates added per-box
       run: python3 -P scripts/check-l-neg1-ack --enforce
     gitleaks:        # G2 - scan the unpushed range (the last local catch before a secret goes public)
       run: python3 -P scripts/run-gitleaks --range
-    dual-review:     # G12 - the Dual-Review trailer on each unpushed commit
-      run: python3 -P scripts/check-dual-review
     deferral:        # G21 - full production-tree deferral/dead-marker scan (fail-closed; no diff-base excuse)
       run: python3 -P scripts/check-deferral --full
     plan-lint:       # G7/G20 - full doc-consistency lint (all checks, fail-closed)

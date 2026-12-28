@@ -71,8 +71,7 @@ keeps the two security rules.
   (`coverage-floors.toml`, `max_survived_mutants.toml`) stays caged whole.
 
 **The dual review is a quality amplifier, not a security control.** The Opus+Sonnet
-review (G1) is self-attested via an unverifiable commit trailer (G12 checks its presence
-and a review marker in the body, a heuristic that cannot prove two live models ran); a
+review (G1) is self-attested via an unverifiable commit trailer; a
 gamed `GO/GO` trailer cannot, by itself, ship insecure code, because the **only security controls
 are the deterministic gates (every `Gnn` except G1, the dual review)** — a gate
 either passes on a clean checkout or it does not. The dual review raises quality and
@@ -82,8 +81,7 @@ catches design defects the gates can't encode; its review record in the commit b
 severity bar, round cap, post-GO rule, and two live reviews or no `GO`) is canonical in
 build-loop.md §3 Step 5 and is not restated here. The correlated-reviewer residual (Opus
 and Sonnet share lineage) is accepted for v1; the decision, its spot-audit cadence and the
-open reviewer-family flip live in [build-loop.md](../process/build-loop.md) §3 Step 5
-(plan-lint check 20).
+open reviewer-family flip live in [build-loop.md](../process/build-loop.md) §3 Step 5.
 
 ## 3. Defense in depth — the enforcement planes
 
@@ -213,11 +211,10 @@ drop the inherited `GIT_*` variables except `GIT_EXEC_PATH` (G24).
     Rust toolchain pinned to an exact stable version and the `cargo-fuzz` nightly to a date
     (`nightly-YYYY-MM-DD`), both asserted not floating
     ([build-gates §0](build-gates.md#0-policy)). The repo config that makes a red run block
-    is asserted, not assumed: G56a reads the `main` rulesets — the required checks,
-    bypassable by the repo-admin role only (the trusted direct pusher, while a fork pull
-    request stays gated; classic branch protection would block every direct push), and
-    history protection with no bypass actor — plus secret scanning with push protection and
-    read-only default workflow permissions; the secret-bearing `v*` tag trigger, which those
+    is asserted, not assumed: G56a reads the `main` rulesets — the required checks, the
+    pull-request rule and history protection, with no bypass actor on any of them, the repo
+    admin included — plus secret scanning with push protection and read-only default workflow
+    permissions; the secret-bearing `v*` tag trigger, which those
     rulesets do not cover, has G56b instead: the release aborts before any secret is read
     unless the tagged commit is an ancestor of `main` with its checks green (its tag-ruleset
     read is unbuilt, §5).
@@ -282,7 +279,7 @@ security guarantees with their own gates):
 | §2.14.1 per-run temp ownership + mode | §2.14.1 — per-run-owned scratch: a `0o700` scratch root and `0o600` `.part` publish temps | G15 / G31 the temp-ownership and mode-bits assertion | — |
 | hardened CI supply chain | §6.3.4, principle 10 — least-privilege `permissions`; SHA-pinned actions recorded transitively in the caged inventory; `dependabot.yml` over github-actions, cargo, npm and pip; a `docker://` step image digest-pinned and re-pinned at the phase-end sweep; lockfile-locked builds; no fork-PR release; pinned, digest-verified gate tools; per-workflow concurrency and `timeout-minutes` | G49 `actionlint` · G50 `zizmor` · G18a lockfile integrity · G56 the Dependabot ecosystems, concurrency and timeouts, and the action-pin inventory (check 12) · G17 the offline advisory scans over every committed lockfile and the pinned pnpm, with the lockfile census | the prebuilt gate-tool binaries, the cargo-installed cargo-fuzz, the SHA-pinned actions, pnpm's vendored dependency graph, the toolchains and the runner, apt and container layers carry no deterministic advisory check (residual-ledger lines) |
 | CI runner-host integrity (principle 11) | §6.1.4, §6.3.4, §6.7.2 — every lane on GitHub-hosted runners, a fresh VM per job; signing is its own ephemeral hosted job under `step-security/harden-runner` block mode, with no untrusted-input step | G56 a secret-reading job on a self-hosted label, or without harden-runner block mode, fails · G42 / G42b the egress monitor and the read-half fs-audit on the Linux corpus and fuzz legs | — |
-| GitHub required-status-checks / repo config (via rulesets) | §6.7.1, principle 10 — with no PR and no second reviewer, repo config is the only thing that turns a red run into a block, and it is invisible to the codebase: two rulesets on `main` — the required checks, bypassable by the repo-admin role only (the trusted direct pusher; classic branch protection blocks every direct push, GH006), and `non_fast_forward` + `deletion` with no bypass actor — plus secret scanning with push protection and read-only default workflow permissions | G56a reads the rulesets and settings through the API on every push and on schedule | — |
+| GitHub required-status-checks / repo config (via rulesets) | §6.7.1, principle 10 — repo config is the only thing that turns a red run into a block, and it is invisible to the codebase: rulesets on `main` that nobody bypasses, the repo admin included — the required checks, the pull-request rule, and `non_fast_forward` + `deletion` — plus secret scanning with push protection and read-only default workflow permissions | G56a reads the rulesets and settings through the API on every push and on schedule | — |
 | release-tag (`v*`) trust — the secret-bearing trigger G56a does not cover | §6.7.2, [release-pipeline-trust.md](../process/release-pipeline-trust.md) — the signing job fires on a `v*` tag, outside the branch rulesets, so the tag gets the same guard: a tag-protection ruleset, an ancestry-and-green check of the tagged commit before any secret is read, and a signed annotated tag | G56b (1) the `v*` tag ruleset, whose rulesets-API read is unbuilt (the G56b Status cell names its box): until it runs, the owner-provisioned ruleset is the control and no CI leg verifies it; (2) the tagged commit an ancestor of `origin/main` with `main`'s checks green for that exact SHA, before any secret is read; (3) `git verify-tag` against the committed allowed-signers file. Legs (2) and (3) fail closed; (3) fails open only while that file is absent (its `scripts/gate-planes.toml` `[[fail_open]]` row) | — |
 | JS/WebView supply-chain symmetry with Rust | §6.3.4 — the `.npmrc` registry pin and resolution guard (dependency confusion), a frontend GPL/AGPL licence deny over the pnpm graph and a frozen `onlyBuiltDependencies` allow-list (no install-lifecycle scripts). The JS execution lockdown is the stronger half: Rust `build.rs` scripts and proc-macros run arbitrary native code in the secret-bearing release job, and cargo-vet is a trust signal, not a sandbox, so that job builds with `CARGO_NET_OFFLINE=true` after `cargo fetch --locked`, under harden-runner block mode | G17 `osv-scanner` offline over `pnpm-lock.yaml` and the pinned pnpm (never the online-only `pnpm audit`) · G18c the registry pin and resolution-URL guard · G36b the frontend GPL/AGPL hard-fail · G18d the lifecycle-script lockdown: the `onlyBuiltDependencies` allow-list frozen, and `enable-pre-post-scripts` and `unsafe-perm` each pinned `false` (pnpm reads an absent key as on) · G18b cargo-vet, a trust signal and no sandbox · G56 check 8, `CARGO_NET_OFFLINE` after the locked fetch | cargo cannot sandbox a build script the way pnpm blocks lifecycle scripts: the offline build and harden-runner bound egress, not in-process behaviour, so a `build.rs` or transitive crate that opens a socket outside the fetch step stays (the per-crate capability cap is declined, gate-status.md) |
 | SSOT Principle 11 English-only / string ownership (§6.7.1, §6.10 row 23) | §5.7, §6.10 — v1 is English-only with no i18n runtime: no locale-switch import, every `strings/ui.ts` key a non-empty English value, user-facing literals only in `strings/ui.ts` | G57 the English-only and string-ownership lint | — |

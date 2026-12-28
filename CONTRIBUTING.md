@@ -65,10 +65,6 @@ trip. One line per trap: the trigger, the gate, the fix. An entry here is the cl
 ([CLAUDE.md](CLAUDE.md) §10) accepts for a gate-trap class that guards no security control, has not
 recurred and never turned `main` red; a class that does gets a mechanical catcher instead.
 
-- **An edit to the G1 rubric in `docs/process/build-loop.md` alone** — `run-gate-selftests --changed`
-  (L2 pre-push) does not scope `docs/process/`, so the check-19 pin-uniqueness leg of
-  `g24-plan-lint.py` first runs at L4 — run `python3 -P scripts/run-gate-selftests` locally before
-  pushing.
 - **A new doc linked only inside backticks** (`` `[x](y)` ``) — `plan-lint` check 25 strips inline code
   before reading links, so the doc is an orphan — link it with a plain markdown link.
 - **A commit or push without a route to GitHub or crates.io** — `check-supply-chain` (G18, pre-commit and
@@ -123,10 +119,6 @@ recurred and never turned `main` red; a class that does gets a mechanical catche
 - **A renamed `…_contract` test still cited in a comment under `src-tauri/src/ipc/`** —
   `check-rs-test-refs` (G73, pre-push) fails on a cited name that is no `mod` or `fn` under `ipc/` —
   update the comment with the rename; prefer citing the test module to a `#[test] fn` name.
-- **A `Dual-Review:` line with anything after the verdicts** — `check-dual-review` (G12, pre-push)
-  needs a line reading exactly `Dual-Review: opus=GO sonnet=GO` (each `GO` or `NOGO`), and a GO/GO
-  line needs the review record in the body — put round notes in the body; run
-  `python3 -P scripts/check-dual-review` before pushing.
 - **A `///` comment on a specta-exported item** — it lands in `src/lib/ipc/bindings.ts`, which
   `check-generated-drift` (G19, pre-push) regenerates and diffs — run `cargo run -p xtask -- codegen`
   and commit the regenerated file with the change.
@@ -151,7 +143,7 @@ recurred and never turned `main` red; a class that does gets a mechanical catche
 External contributions come as **GitHub pull requests against `main`**. Keep the change focused,
 make CI green, and a maintainer reviews it and lands it on `main` as a commit that keeps you as the git
 author (`git commit --author`) and keeps your `Signed-off-by`, with the maintainer as committer — every
-commit on `main` must pass the repo's review gates (a dual-review trailer; owner-ack on protected files),
+commit on `main` must pass the repo's review gates (our own review; owner-ack on protected files),
 which a fork commit cannot carry as pushed. Requests for **new file formats** default
 to **Future Ideas (Parked)** per the project's inclusion test — please open an issue to discuss
 before sending a PR that adds a format.

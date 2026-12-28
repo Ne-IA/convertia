@@ -4,9 +4,8 @@
 > session start and after every compaction (§2), then the loop runs (§7). It is the single
 > canonical home of the **8-point Definition-of-Done** (§5), the **stop list and its cadence
 > numbers** (§6, §7), the **reviewer rubric**, the **reviewer-family decision** and the
-> **dual-review divergence rule** (§3 Step 5), and the **crash recovery** (§9) — `plan-lint`
-> checks 14, 15, 18, 19 and 20 assert them here. If a copy of any of them drifts elsewhere,
-> **this file wins**.
+> **dual-review divergence rule** (§3 Step 5), and the **crash recovery** (§9). If a copy of
+> any of them drifts elsewhere, **this file wins**.
 >
 > **Conflict order (unchanged, every layer):**
 > **SSOT > spec > security/process docs > plan > code > conversation.**
@@ -395,19 +394,16 @@ is NEVER a working-tree fix.
 - **Reviewer availability:** on a reviewer error / timeout / rate-limit / 5xx,
   retry with backoff a bounded number of times, then **HARD-STOP + escalate** to
   Co-Pilot. **NEVER** auto-emit a `GO` trailer with fewer than **two live**
-  reviews; never silently degrade to one or zero reviewers. (G12 checks the trailer
-  is well-formed and that a `GO/GO` commit's body carries a review marker — a
-  presence heuristic, not a per-reviewer parse — and cannot prove two live models
-  ran; this rule is the load-bearing defence against a well-formed-but-unbacked `GO`.)
+  reviews; never silently degrade to one or zero reviewers. (No gate can prove that two
+  live models ran; this rule is the load-bearing defence against an unbacked `GO`.)
 - **Staged-diff sanity (the trailer attests *this exact staged diff*):** immediately before
   `git commit`, `git diff <GO tree> $(git write-tree)` MUST be empty or consist only of the
   `Post-GO:` edits both reviewers re-confirmed. Any other difference (a file added or removed,
   a code or test line changed) needs a delta round. There is no silent post-review staging.
 
-> **Recorded reviewer-family decision (do not run without it — plan-lint check 20
-> asserts this is present).** Opus and Sonnet share model lineage, so "both `GO`,
-> 0 findings" is a **correlated** signal, not two independent ones. **The
-> correlated-lineage residual is explicitly ACCEPTED for v1** — the deterministic
+> **Recorded reviewer-family decision (do not run without it).** Opus and Sonnet share
+> model lineage, so "both `GO`, 0 findings" is a **correlated** signal, not two
+> independent ones. **The correlated-lineage residual is explicitly ACCEPTED for v1** — the deterministic
 > gates (every `Gnn` except G1) carry the real security weight and bound blast
 > radius regardless of reviewer correlation; G1 is a quality amplifier. The
 > accepted residual ships **with a concrete spot-audit cadence: a Co-Pilot
@@ -418,7 +414,7 @@ is NEVER a working-tree fix.
 > model family (e.g. a non-Anthropic model) to make "independent" literally true is a
 > future owner decision that can be taken at any time.
 
-There is no review-free commit: every commit carries `Dual-Review:` (G12).
+There is no review-free commit: every commit carries `Dual-Review:`.
 
 ### Step 6 — Commit + push (gates run; never bypass)
 
@@ -457,8 +453,8 @@ Dual-Review: opus=GO sonnet=GO
   `Post-GO:`. The review record is one `Review:` line per round plus one indented line
   per P0/P1 finding (severity, raising reviewer, file:line, summary, scenario,
   resolution) — never the reviewers' prose. The **`Dual-Review:` trailer** is
-  mandatory, sits in the final trailer block, and is machine-checked at pre-push (G12,
-  exact form `Dual-Review: opus=(GO|NOGO) sonnet=(GO|NOGO)`).
+  mandatory and sits in the final trailer block, in the exact form
+  `Dual-Review: opus=(GO|NOGO) sonnet=(GO|NOGO)`.
 - **Body economy (owner rule, 2026-09-09).** The body is evidence, not narrative.
   Write it in the template's fields. A count appears only where a checker
   cross-checks it (`--shortstat`); a mechanism is written as its observable
@@ -546,7 +542,7 @@ not quality, bounds it), **not** reflexively by the cheaper one.
 
 ## 5. Definition of Done (the canonical 8-point list — this file is canonical)
 
-> `plan-lint` check 14 keeps the G1 bullet and P0.6.5 letter-identical; this file wins.
+> Where the G1 bullet or P0.6.5 differs, this file wins.
 
 A change is **done** only when:
 
@@ -709,7 +705,7 @@ its own owner-acked act (test-strategy §11.4), the caged tails at the sweep box
 loop forever.
 
 **Crash-recovery procedure (a session crash mid-box is recoverable without manual
-surgery — `plan-lint` check 18 asserts a canonical phrase for this exists here):**
+surgery):**
 
 - **(a)** A **partial staged state** → `git reset HEAD` + re-read the box (no
   half-staged commit); a box re-entered after a crash restarts its G1 review at R1.

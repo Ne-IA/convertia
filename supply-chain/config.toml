@@ -27,5 +27,5 @@ url = "https://raw.githubusercontent.com/google/supply-chain/main/audits.toml"
 # never silently exempts (G18b).
 
 # [[exemptions.*]] — the cargo-vet exemption set is GROWTH-GUARDED (symmetry with the G2 gitleaks
-# allowlist + the G29 suppression ledger): each exemption carries a box-id + a Dual-Review note, and
+# allowlist + the G29 suppression ledger): each exemption carries a box-id + its reason, and
 # exemption-set growth is a Co-Pilot review item. Empty at P0 (no Cargo.lock to vet yet).

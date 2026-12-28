@@ -797,9 +797,8 @@ being updated in the same change):
   deliberately un-overridable (a module cannot re-permit `unsafe` via
   `#[allow(unsafe_code)]` under `forbid`), so an FFI crate under `forbid` would not
   compile; `forbid` is reserved only for a pure-logic sub-crate with **zero** unsafe.
-  A **Semgrep** layer (`p/rust` + `p/typescript` + the committed project-local rules,
-  pinned/vendored for offline use; the managed `p/security-audit` pack is fetched live and
-  breaks offline) augments it. No `unsafe` census tool (`cargo-geiger`) is part of v1: the
+  A **Semgrep** layer (the committed project-local rules, scanned offline; no registry
+  pack) augments it. No `unsafe` census tool (`cargo-geiger`) is part of v1: the
   deny-at-root check is the policy.
 - **CI workflow hardening** (build-gates **G49/G50/G18a**): every workflow declares
   least-privilege `permissions` (the secret-bearing release job gets `contents: write`

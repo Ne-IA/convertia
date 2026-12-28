@@ -58,7 +58,7 @@ install, `ignored-builds`, `run` and `exec` commands CI and the gates run. Every
 major, re-runs that re-measure, the strace sweep and a config-surface diff of the new pnpm (its
 DEPS_BUILD_CONFIG_KEYS, the package.json `pnpm` keys it reads, the .npmrc types) - security-concept §4
 principle 10, pin and verify. `.npmrc` is L(-1) (scripts/l-neg1-files.toml, G71) - relaxing the pin /
-lockdown is an owner-ack + Dual-Review change.
+lockdown is an owner-ack change.
 
 Exit: 0 = posture OK (+ the live checks pass); 1 = a relaxation / a foreign-or-non-registry
        resolution / a scoped-registry override / a grown-or-unparseable allowlist / a lock-missing
@@ -1131,13 +1131,13 @@ def main() -> int:
         problems.append("a pnpm build-script setting (DEPS_BUILD_CONFIG_KEYS: onlyBuiltDependencies, allowBuilds, "
                         "onlyBuiltDependenciesFile, neverBuiltDependencies, dangerouslyAllowAllBuilds) is present "
                         "in a form this guard cannot count - fail-closed (an onlyBuiltDependencies list and an "
-                        "allowBuilds map are the counted forms; extend the parser here with a Dual-Review note) "
+                        "allowBuilds map are the counted forms; extend the parser here) "
                         "(G18d)")
     elif n > EXPECTED_ONLYBUILT_COUNT:
         problems.append(f"the build-script allowlist holds {n} entr(ies) over package.json and "
                         f"pnpm-workspace.yaml, summed, > the frozen "
                         f"{EXPECTED_ONLYBUILT_COUNT} - a build-script allowlist growth must raise "
-                        "EXPECTED_ONLYBUILT_COUNT here with a box-id + Dual-Review note (G18d)")
+                        "EXPECTED_ONLYBUILT_COUNT here with a box-id + its reason (G18d)")
 
     problems += _pinned_floor_assertion()                # §0.8 JS relied-upon floors (package.json)
 
