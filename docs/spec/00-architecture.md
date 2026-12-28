@@ -1606,10 +1606,8 @@ load-bearing dependency is data: Rust floors in the root `Cargo.toml`
 `convertia.pinned-floors`. G18/G18c fail when a floored dependency is absent from its
 lockfile or resolves below its floor, and fail closed when the table is missing or
 malformed or the lockfile is missing. The commit that adds such a dependency adds its
-floor row, and so does one that accepts an advisory whose repair our tree already holds
-(`deny.toml`): the floor keeps it from stepping back. Raising a floor is ordinary box
-work; lowering or removing one needs `L-neg1-ack: owner` (G71's monotone rule,
-`scripts/l-neg1-files.toml`).
+floor row; raising a floor is ordinary box work; lowering or removing one needs
+`L-neg1-ack: owner` (G71's monotone rule, `scripts/l-neg1-files.toml`).
 
 ---
 

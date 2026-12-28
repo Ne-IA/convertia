@@ -74,8 +74,8 @@ ignore = [
   "RUSTSEC-2026-0371",  # zbus_names
   "RUSTSEC-2026-0372",  # zvariant_derive
   # Unlike the others a VULNERABILITY, and repaired in our tree: zbus 5.19.1 carries the fix, but the advisory
-  # still names 6.9.0 alone (RustSec/advisory-db#3841 adds 5.19.1). The line goes the day it does; until then
-  # the zbus floor in Cargo.toml keeps the tree from stepping back.
+  # still names 6.9.0 alone (RustSec/advisory-db#3841 adds 5.19.1). The line goes the day it does, and with it
+  # the two zbus rows under [bans], which keep every version without the repair out until then.
   "RUSTSEC-2026-0724",  # zbus
 ]
 
@@ -121,6 +121,9 @@ deny = [
   { crate = "isahc" },
   { crate = "curl" },
   { crate = "curl-sys" },
+  # every zbus without the repair of RUSTSEC-2026-0724, as long as [advisories] accepts that id
+  { crate = "zbus:<5.19.1" },
+  { crate = "zbus:>=6.0.0, <6.9.0" },
 ]
 # NOTE — the "deny EVERY tauri-plugin-* except the §0.10-granted allowlist {single-instance, dialog,
 # opener, log}" rule (tauri-plugin-store retired 2026-09-29, §7.4.2) cannot be expressed natively in
