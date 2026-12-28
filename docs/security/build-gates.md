@@ -33,7 +33,8 @@
   (`git config --get core.hooksPath` unset or == the lefthook path) and by G54 (which resolves
   the EFFECTIVE hooks dir, not a hardcoded `.git/hooks/`). The other ways to land a change no local
   hook checked are in the forbidden set too: a push from a repository without the installed hooks
-  or a change made to `main` on GitHub itself, a pushed commit that no hooked `git commit` made
+  or a change made to `main` on GitHub itself that is not the merge of a pull request, a pushed
+  commit that no hooked `git commit` made
   (plumbing such as `git commit-tree`, a clone without the hooks, or a `git cherry-pick`, `rebase`,
   `am` or `merge` — none of them runs the pre-commit hook — save a rewrite of a commit L1 and L3
   passed with a forced L1 run, `lefthook run pre-commit --force`, on it) and a lefthook switch

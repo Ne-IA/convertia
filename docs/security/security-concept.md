@@ -114,7 +114,7 @@ not run its commands: **(a)** `--no-verify`/`-n` on commit or push; **(b)** forc
 `git -c core.hooksPath=<elsewhere>` (or a persisted `git config core.hooksPath`) silently
 disables every local hook without `--no-verify`; **(e)** a push from a repository without the
 installed hooks (a fresh clone, a bare repo, a hook removed or edited), or a change made to
-`main` on GitHub itself (the web editor, the API); **(f)** a pushed commit that no hooked
+`main` on GitHub itself (the web editor, the API) that is not the merge of a pull request; **(f)** a pushed commit that no hooked
 `git commit` made — a plumbing commit (`git commit-tree`, or `git hash-object -w` with
 `git mktree` and `git update-ref`), one made in a repository without the installed hooks, or one
 that `git cherry-pick`, `git rebase`, `git am` or `git merge` wrote (none of them runs the
