@@ -73,6 +73,9 @@ ignore = [
   "RUSTSEC-2026-0370",  # zvariant
   "RUSTSEC-2026-0371",  # zbus_names
   "RUSTSEC-2026-0372",  # zvariant_derive
+  # Unlike the others a VULNERABILITY, and repaired in our tree: zbus 5.19.1 carries the fix, but the advisory
+  # still names 6.9.0 alone (RustSec/advisory-db#3841 adds 5.19.1). The line goes the day it does.
+  "RUSTSEC-2026-0724",  # zbus
 ]
 
 [licenses]

@@ -31,4 +31,5 @@ ignore = [
   "RUSTSEC-2026-0370",  # zvariant
   "RUSTSEC-2026-0371",  # zbus_names
   "RUSTSEC-2026-0372",  # zvariant_derive
+  "RUSTSEC-2026-0724",  # zbus: repaired in 5.19.1, which the advisory does not name yet (deny.toml)
 ]
