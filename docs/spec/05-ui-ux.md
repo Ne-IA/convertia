@@ -159,8 +159,8 @@ per-item outcome); the machine only sequences the user through them.
 > milliseconds, so that click can land on the next screen, and there it presses nothing. The
 > window goes by time and place: a press within 16 px of where the last one was let go, and
 > within half a second after that, belongs to the screen on which that series of presses began,
-> whatever the last one landed on. A later press, one elsewhere and a key work on every screen
-> at once, and so does a click without a press, unless the last press got no click.
+> whatever the last one landed on. A later press, one elsewhere and a key pressed there work on
+> every screen at once, and so does a click without a press, unless the last press got no click.
 
 ### State diagram
 

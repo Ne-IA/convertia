@@ -228,15 +228,15 @@
 - [ ] **P4.114** [RUST,UI] Repair the other defects listed under this box in bundles, each with its path in the window run · §2.6.3 §2.7.1 §2.8.2 §5.2 · G31 G33a
   needs: P4.106, P4.113
   > Done when: none of them is left; what a crash left is gone after the next conversion in that folder, and the running file of a second computer in the same folder stays.
-  > The last one changes §2.6.3, §2.7.2, §2.14.1 and §2.14.3 in the open: a lock that is absent here does not mean dead.
+  > The file of the second computer changes §2.6.3, §2.7.2, §2.14.1 and §2.14.3 in the open: a lock that is absent here does not mean dead.
   > Listed so far, each seen in the built app unless its line says otherwise:
-  > Sentences that do not fit the number of files: "All 0 files converted." after "Skip", "All 1 files converted.", "You already converted these" when that holds for two of four.
+  > Sentences that do not fit the number of files: "All 0 files converted." after "Skip", "All 1 files converted.", "None of the 1 files could be converted.", "You already converted these" when that holds for two of four, and "the rest were not started" when the one file had been started. They change §2.8.2, §5.2 row 6 and §5.6(f) in the open.
   > A start that is refused takes the files with it, so a second "Convert" is refused too.
-  > The window is told of the end of a run before the core has kept its result and let go of the run.
+  > The window is told of the end of a run before the core has kept its result and let go of the run (read in the sources).
   > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
-  > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen.
-  > A double click on the empty drop area opens two file dialogs.
-  > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom the plan is).
+  > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen. On Windows F5 and Ctrl+R may do the same (read in the sources).
+  > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice.
+  > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is). `replanOutput` and `pickAndSetDestination` do not ask either: when the next files already stand on "Convert to", they get the folder of the ones given up, and after "Change destination" they are saved there too (tried in a test of the window).
   > On macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
 - [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
   needs: P4.114
@@ -309,7 +309,7 @@
 - [ ] **P4.56** [BUILD] Build the `engines.lock` schema + the `cargo xtask sbom` two-layer merge scaffold + the engine-source allow-list gate (CycloneDX 1.5, purl+SHA-256 rows) · §3.7.2 §6.3.1 §3.7.1 §3.8 · G35 G35a G35b G37
   needs: P0.7.1
   l-neg1: none
-  > Scope: the §3.7.2/§6.3.1 scaffold, tooling and schema only (per-engine rows land in P5–P7, finalized in P10), as three independently failing sub-boxes: the schema (P4.56.1), the `xtask sbom` tool (P4.56.2) and the allow-list gate (P4.56.3, an owner act whose uncaged `lock.rs` half is P4.94).
+  > Scope: the §3.7.2/§6.3.1 scaffold, tooling and schema only (per-engine rows land from P4.112 on, finalized in P10), as three independently failing sub-boxes: the schema (P4.56.1), the `xtask sbom` tool (P4.56.2) and the allow-list gate (P4.56.3, an owner act whose uncaged `lock.rs` half is P4.94).
   - [x] **P4.56.1** [BUILD] Build the `engines.lock` schema (mandatory `purl`+CPE-where-one-exists + per-artifact SHA-256, one row per staged `.so`/`.dll`/`.dylib`, T3a) · §3.7.2 §6.3.1 · G35
     needs: P0.7.1
     > Delivered: 5c24664
@@ -571,8 +571,8 @@
 - [ ] **P4.57** [BUILD] Build the THIRD-PARTY-LICENSES.txt / NOTICE generation scaffold (full licence text + corresponding-source pointer per component) · §3.7.1 §3.7.2 §6.3.2 · G36 G35
   needs: P4.56.1, P4.56.2
   l-neg1: none
-  > The §3.7.1/§3.7.2/§6.3.2 generation scaffold: `THIRD-PARTY-LICENSES.txt` per the §3.7.1 row (its "corresponding source: <url>@<ref>" literal) and §3.7.2 steps 2–3, the repo `NOTICE` per the §3.7.1 NOTICE row with §6.3.2, and the G35 generated-vs-committed NOTICE and corresponding-source-pointer parity hook. Scaffold; rows land in P5–P7.
-  > The edge names P4.56.1 and P4.56.2 (the schema and the SBOM it reads), never the P4.56.3 origin gate. The committed placeholder pair (651d4bf) exists: this box builds its producer, the §3.7.2 step-2 `cargo xtask sbom` build step (P4.56.2), not a second tool, and regenerates both in its own commit so the zero-row output and the committed pair agree.
+  > The §3.7.1/§3.7.2/§6.3.2 generation scaffold: `THIRD-PARTY-LICENSES.txt` per the §3.7.1 row (its "corresponding source: <url>@<ref>" literal) and §3.7.2 steps 2–3, the repo `NOTICE` per the §3.7.1 NOTICE row with §6.3.2, and the G35 generated-vs-committed NOTICE and corresponding-source-pointer parity hook. Scaffold; the first rows stand there from P4.112 on, the rest land in P5–P7.
+  > The edge names P4.56.1 and P4.56.2 (the schema and the SBOM it reads), never the P4.56.3 origin gate. The committed placeholder pair (651d4bf) exists: this box builds its producer, the §3.7.2 step-2 `cargo xtask sbom` build step (P4.56.2), not a second tool, and regenerates both in its own commit so its output over the committed rows and the committed pair agree.
   > `THIRD-PARTY-LICENSES.txt` is compile-time-embedded (P2.98) and a bundle resource (P4.31); the generator reads only `engines.lock` and the SBOM inputs, so it can run before the release compile (the ordering fix is P10.18's). It overwrites the repo-root pair in place.
   > Licence texts: the §3.7.2 item 2 vendored tree `third-party-licenses/` (its §0.7 row exists, so no owner act). A new dependency for the SPDX cross-check adds its floor row to `Cargo.toml` `[workspace.metadata.convertia.pinned-floors]` in the dep-add commit (§0.8).
   > The tree stays uncaged: the `engines.lock` rows are caged, the §6.1.3 licence-text assertion reads the pinned source's own text (P5.4's COPYRIGHT leg, at the location its acquisition records), and the vendored tree only feeds the generated `THIRD-PARTY-LICENSES.txt`.
@@ -580,7 +580,7 @@
   needs: P4.56.1, P4.56.2, P4.41
   l-neg1: sweep-tail
   > The §3.7.3/§6.3.3 items 1 + 3 release-blocking completeness gate scaffold: the G35 row's Syft + stage-tree file-manifest-diff leg (T3a; an attribution check, never a post-staging byte re-verify) and its SPDX-expression validation leg (the §6.3.3 `LicenseRef` carve-out).
-  > The NOTICE and source-pointer parity legs are P4.57's; the whole-bundle runs are P10.15 / P10.19 / P10.20; it activates per engine as P5–P7 rows land.
+  > The NOTICE and source-pointer parity legs are P4.57's; the whole-bundle runs are P10.15 / P10.19 / P10.20; it activates per engine as its rows land.
   > The edge names the two sub-boxes it reads, never the P4.56.3 origin gate.
   > Wire target: a `cargo xtask` leg (never a `scripts/check-*` name: that glob is L(-1)), exercised in P4 only by its own `xtask` tests under Lane A's `cargo llvm-cov --workspace` step, over scratch stage trees and fixture `engines.lock`/SBOM inputs; no `.github/**` wiring in P4 (`release.yml` is the P0.2.5 fail-closed skeleton; its §6.7.2 stage-3 slot is P10.4's).
   > Tests: a clean mapped tree passes; a planted unmapped `.so`/`.dll`/`.dylib` fails (item 1); a planted `UNKNOWN`/`NOASSERTION` licence fails (item 3); a planted `LicenseRef-AOMPL-1.0` passes with its text in `THIRD-PARTY-LICENSES.txt` and fails without it (the item-3 carve-out).
@@ -659,7 +659,7 @@
     > A Lane-A xtask guard (the §0.6/§04 parser plus a `tests/detect-kat.toml` reader) FAILS if a §04 format has no `detect-kat.toml` entry pinning a real, manifest-tracked fixture to its exact `FormatId` (the per-format ≥ 1 floor the P5.47/P6.15/P6.46/P7.30/P7.31 KAT-entry notes register against).
     > G24 self-test legs (P4.95 lands them): deleting the only entry for one format fails; a complete KAT passes; one fail leg per arm (b), (c) and (d) below.
     > Posture: no wired-signature accessor exists, so the gate carries a declared map `KAT_PENDING` (variant → the §1.2 signature box that wires it): image variants → P5.47, audio → P6.15, video → P6.46, `Docx`/`Xlsx`/`Pptx`/`Odt`/`Ods`/`Odp` → P7.30, `Doc`/`Xls`/`Ppt` → P7.31.1, `Rtf`/`Html`/`Pdf`/`Md`/`Txt` → P7.31.2.
-    > It starts with the 44 variants that have no KAT pin, so `Csv`/`Tsv` are fail-closed from P4.
+    > It starts with the variants that have no KAT pin by then, so `Csv`/`Tsv` are fail-closed from P4.
     > It FAILS if (a) a variant outside `KAT_PENDING` has no `[[case]]` whose `expect` names it on a manifest-tracked `file`; (b) a `KAT_PENDING` variant already has one (the pinning box removes its variants in the same commit); (c) a `KAT_PENDING` variant's owning box is `[x]`; (d) a key is not a variant or its box id does not resolve.
     > Pending variants are reported on every run; once every signature box is `[x]`, arm (c) forces the map empty (the §6.4.1 steady state).
     > The posture and the map are the gate's gate-status.md row, landed by P4.95 with the wiring, beside the P4.60 G22 row. Engine-free; it shares P4.60's parser (its P4.59 edge is the parent's); core access is the P4.60 `gate_api` door.
@@ -720,6 +720,7 @@
 - [ ] **P4.65** [UI] Build the lossy/fidelity-note surfacing in FormatPicker (passive inline `Note` keyed by `LossyKind`, incl. the video worst-case note) · §2.9 §5.7 §5.3 §5.8 · G57 G33a
   needs: P2.20, P1.27, P3.56, P3.69, P3.58, P4.92
   > Scope: the §2.9/§5.7 lossy-note surfacing (§5.7's *Predictable lossy* and *Worst-case lossy* rows, the §2.9.2 layers and render order) on the §5.3 `Note` primitive this box builds, with the P3.69 §2.9.1 catalog as the verbatim string source. It supersedes the P3.56 slice FormatPicker.
+  > The first tile lies under "Continue" today. Once there is a second target format, a press meant for it within half a second would be taken for the double click on "Continue" (§5.2) and be lost, so the tiles stand elsewhere.
   > Carrier: add the §0.6 `OutputPlanPreview.lossy_notes` with the `bindings.ts` regen, computed core-side from the C4 `options`. `Target.lossy` stays the untouched §1.5 single offer marker, and the frontend never mirrors the `crate::outcome` catalog (§2.9).
   > Same commit (DoD 2): the `LossyKind`/`Target` `///` docs that call the set "a SEPARATE render-time computation" are re-pointed to `lossy_notes` (`xtask codegen`).
   > The set rides C4, never the C3 `Target`: C3 is option-blind (the WEBP `lossless` toggle removes `image_lossy_codec`), and `Target` is a tier-3 pure `crate::domain` type that may name no `crate::outcome` type (§0.7) and derives `Deserialize`, which the outbound-only `OutcomeMsg` cannot satisfy.
@@ -735,7 +736,7 @@
   > Same commit: rewrite the slice comments in `src/components/ProgressList.tsx` and `src/components/ConvertingScreen.tsx` that home virtualisation, per-row selectors and the staged bar on P4.70.3; only the per-element ARIA is P4.70.3's.
   > Store extension (over P1.31.2/P3.58, no new seam; today `ItemRow` has no `stage` and the `itemProgress` arm keeps only `fraction`): `ItemRow` gains `stage: JobStage | null`, `null` from `itemStarted` (none is synthesised), set from `ItemProgress.stage`, kept across the `itemFinished` merge.
   > A `null`-fraction row with a stage renders the staged bar; one with a `null` stage is the pre-first-tick running row.
-  > It gathers every event of a run, not only the `itemProgress` ticks, into animation-frame updates (§5.8 *Throttling for large batches*): today each one is a store write that draws the whole list anew, and with 2,000 small files the window is frozen for 11 to 14 s after the end of the run (measured, release build).
+  > It gathers every event of a run but its first and its last, not only the `itemProgress` ticks, into animation-frame updates (§5.8 *Throttling for large batches*). Those two move the screen and go through at once: a window out of sight gets no frames. Today each one is a store write that draws the whole list anew, and with 2,000 small files the window is frozen for 11 to 14 s after the end of the run (measured, release build).
   > Same commit: the sentence in §5.8 *Throttling for large batches*, which names the `itemProgress` ticks alone.
   > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`, and the two there that give the batch bar to the machine (`batchProgress` lies in this store); each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70). The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
 - [ ] **P4.67** [UI] Build the cancel surface + the optimistic→confirmed round-trip + the 7a Cancelling sub-state · §1.11 §5.8 §5.3 §5.2 · G33a
@@ -798,6 +799,7 @@
   - [ ] **P4.70.4** [UI] Build the decision-modal (RerunPrompt) structural a11y (focus-restore-to-trigger on close + §5.6(c) global-accelerator suppression while a modal is open) · §5.6 §5.10 · G33a
     > the §5.6 modal focus-management the P3.57 slice defers: on RerunPrompt (6) close (Cancel/Esc), restore focus to the **Convert button that opened it** (§5.6's "Focus-restore-on-close is scoped to the modals that HAVE a UI trigger" [DECIDED] rule / §5.10's "Close a focus-trapped dialog (restore focus to trigger)" row) — the P3.57 slice returns to Targets landing on the FormatPicker's default-tile focus, not the trigger; and the **§5.6(c)** reducer/keymap suppression of the global accelerators (Ctrl/⌘+N/O/Backspace) while state 6 is open, through the P4.70.3 state-keyed chord gate. EXTENDS the P3.57 slice RerunPrompt (which ships the focus-trap + default-focus-on-Skip + Esc-cancel + the commit-final Cancel guard); QuitConfirm (11, P4.67.1) / AboutDialog join the same modal-a11y contract as they land (the `needs: P3.57` edge sits on the parent P4.70).
     > The Enter that pressed "Convert" can still be down when the question opens, and "Skip" has the focus: its repeat answers the question before anybody can read it (seen in the built app). It must not.
+    > A press beside the question takes the focus out of it, and Escape and Enter are dead then (seen in the built app). They must not be.
 - [x] **P4.71** [TEST] Wire the §6.4.6a `vitest-axe` jsdom a11y assertions over the P4 harness component tree (ARIA/role validity + focus-order) · §6.4.6a §5.6 · G33a
   > RECONCILE: folded into P4.70 — each P4.70 sub-box lands its components' `vitest-axe` jsdom assertions.
 
