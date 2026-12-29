@@ -2007,9 +2007,8 @@ with a trace:
 - **Mid-run core panic that escapes the item boundary** (should be impossible, but
   defended): a panic escaping the run task is caught at the run boundary, logged
   locally only, releases the run's registry token and emits nothing; the frontend
-  reaches state 12 through the §5.8 watchdog (C16) or an opaque C7 rejection and
-  shows the §5.8 run-path line (its reassurance holds by §2.1/§2.12 — no `final` was
-  ever clobbered).
+  reaches state 12 through the §5.8 watchdog (C16) and shows the §5.8 run-path line
+  (its reassurance holds by §2.1/§2.12 — no `final` was ever clobbered).
 - **WebView/backend disconnect** (the UI loses the IPC channel, §5.8): a lost IPC
   channel is the same state-12 path; there is no reconnect. §5.8 owns the UI handling;
   §2.13 owns that it is a no-trace app-level class.

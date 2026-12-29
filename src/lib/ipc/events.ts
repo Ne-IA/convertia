@@ -428,7 +428,7 @@ function isIpcError(value: unknown): boolean {
  * rejection (an opaque core/IPC drop OR a structured §0.4.3 `IpcError`) RE-THROWS to the §7.5.1 global
  * frontend-error bridge and moves nothing: before `RunStarted` the machine stays in Targets or RerunPrompt,
  * after it the run's own events go on. The §5.2 fault routing rides the boxes that build those surfaces: the
- * `appFault` wildcard for an opaque pre-run C6 drop is **P4.50**'s, which supplies `onRunFault`
+ * way to AppFault for an opaque pre-run C6 drop is **P4.50**'s, which supplies `onRunFault`
  * ([Build-Session-Entscheidung: P3.60] — re-cut from "P3.60 AppFault" per the 2026-07-16
  * P3.60 ruling, which leaves this DTO-less leg to P4.50; see {@link ConversionRunHandlers}), and the §5.3
  * `CommandError` slot for a structured reject is P4.69's. The SEAM is already live

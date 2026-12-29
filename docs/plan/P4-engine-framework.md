@@ -210,7 +210,7 @@
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
-  > Done when: thirteen tables as everyday programs write them (semicolon, tab or comma; `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
+  > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
 - [ ] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
   > Done when: both themes have no contrast error, measured with the real colours.
@@ -220,16 +220,16 @@
 - [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
   needs: P4.106
   > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
-  > To settle here, in the open: §04/documents.md#md embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
-  > Same commit: every "no subprocess engine registers until P5–P7" comment in `registry.rs`, `engines/mod.rs` and `isolation/mod.rs` flips, for pandoc is the first (plan-lint check 29).
+  > To settle here, in the open: §04/documents.md#md-markdown embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
+  > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs`, `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
 - [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
   needs: P4.112
   > Done when: the multiset of items is the same before and after, every test is green, and a further program adds one line where the programs meet. Only a test that reads a source file by its name changes: it is pointed to the new one.
 - [ ] **P4.114** [RUST,UI] Repair the other defects listed under this box in bundles, each with its path in the window run · §2.6.3 §2.7.1 §2.8.2 §5.2 · G31 G33a
   needs: P4.106, P4.113
   > Done when: none of them is left; what a crash left is gone after the next conversion in that folder, and the running file of a second computer in the same folder stays.
-  > The last one changes §2.6.3 and §2.14.1 in the open: a lock that is absent here does not mean dead.
-  > Listed so far: on macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
+  > The last one changes §2.6.3, §2.7.2, §2.14.1 and §2.14.3 in the open: a lock that is absent here does not mean dead.
+  > Listed so far: after "Skip" the result says "All 0 files converted."; the window is told of the end of a run before the core has kept its result and let go of the run; on macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
 - [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
   needs: P4.114
   > Done when: a full pass over the finished part of P1 to P4 finds nothing wrong any more.
@@ -240,9 +240,11 @@
 - [ ] **P4.117** [BUILD,RUST] Convert WAV to MP3 in the built app with FFmpeg — the first program built from source · §3.5.1 §3.3.3 §6.1.3 §6.5.1 · G31 G37
   needs: P4.116
   > Done when: ffprobe reads the length back, a cancel in the middle leaves nothing, the build has no network protocol, and its three cells are `reliable`.
-- [ ] **P4.118** [RUST] Convert PNG to JPG in the built app — the first engine that is a program of our own · §3.5.5 §2.12.3 §2.12.4 §6.5.1 · G29 G31
+  > Same commit: the comments that call P4.89 the first compile (`engines.lock`, `engine-configure.toml`, `scripts/compile-engine-asset` with its self-test, `ci.yml`).
+- [ ] **P4.118** [BUILD,RUST] Convert PNG to JPG in the built app — the first engine that is a program of our own · §3.5.5 §2.12.3 §2.12.4 §6.5.1 · G29 G31 G37
   needs: P4.116, P4.89
   > Done when: size, colour profile and white ground under transparency are read back by a foreign reader, a broken PNG ends one item and never the app, the worker reaches neither the network nor another file, and its three cells are `reliable`.
+  > P4.89 brings libvips for PNG only; the library that writes JPG comes with this box.
 
 ## Per-OS sidecar packaging & bundling, continued (§3.3)
 
@@ -293,7 +295,7 @@
   needs: P4.94
   l-neg1: sweep-tail
   > `crate::engines::lock`: `from_source` carries the §3.8 `from_source.anchor` enum (its four variants, preference order and independence rule are §3.8's); `VerificationTool` gains `Minisign`; `validate()` checks each variant's mandatory fields and rejects, as a `LockViolation`, a corroborating record §3.8's independence rule refuses (the P4.94 hostname parse); `deny_unknown_fields` stays.
-  > `scripts/fetch-engine-assets --source`: one verify leg per variant at acquisition, with an explicit keyring or `GNUPGHOME`, never the ambient one; `--selftest` planted-mismatch legs per variant over fixtures (a committed attestation bundle; no network in tests). The real pins land with P4.89.
+  > `scripts/fetch-engine-assets --source`: one verify leg per variant at acquisition, with an explicit keyring or `GNUPGHOME`, never the ambient one; `--selftest` planted-mismatch legs per variant over fixtures (a committed attestation bundle; no network in tests). The real pins land with P4.117 and P4.89; the rows P4.117 has committed are re-cut in the same push.
   > Realizability probe at this box: a verifier absent on an OS (gpg, sq, minisign, `gh attestation`) runs its leg on Linux only, pinned as a sweep tail, without escalation. Fixtures live under `tests/` (a new directory takes its §0.7 row in the same commit), never under the caged `scripts/`.
   > Sweep tail: the verify legs' planted positives from outside the tool in `g24-fetch-engine-assets.py` (the P4.81 list).
 - [ ] **P4.56** [BUILD] Build the `engines.lock` schema + the `cargo xtask sbom` two-layer merge scaffold + the engine-source allow-list gate (CycloneDX 1.5, purl+SHA-256 rows) · §3.7.2 §6.3.1 §3.7.1 §3.8 · G35 G35a G35b G37
@@ -311,7 +313,7 @@
     > G35a's real input is the native worker P4.34 builds over the P4.89 closure (in the P4.89 (d) native job; the worker is staged only at P10.9): the leg skips with a warning while no native build exists and fails closed once one does (an input interface, not a `needs:` edge).
     > Reader: `xtask sbom` reads `engines.lock` through the read-only `gate_api` façade (§0.7 `lib.rs` row), never a second hand-written §3.7.2 reader; first in build order, this box builds the façade, the `gate-api` feature and the xtask path-dependency (the P4.60 core-access door).
     > Realizability probe first: an xtask binary linking the core starts on Windows; on `STATUS_ENTRYPOINT_NOT_FOUND` the P3.87 fix applies without escalation (the `src-tauri/build.rs` link args do not reach xtask, so xtask's own `build.rs` embeds the committed Common-Controls-v6 manifest: `/MANIFEST:EMBED`, `/MANIFESTUAC:NO`, `/MANIFESTINPUT`).
-    > Field map: `EngineRow` gains the mandatory `supplier` of §3.7.2 item 1 (validator, fixtures and the rows already committed); the rest of the component map (`purl`, `cpe`, `sha256`, `licence`, `source_ref` + `upstream_url`, `triples`) is the fill's. Invocation: `cargo run -p xtask -- sbom`.
+    > Field map: `EngineRow` gains the mandatory `supplier` of §3.7.2 item 1 (validator, fixtures and, in the same push, the rows already committed); the rest of the component map (`purl`, `cpe`, `sha256`, `licence`, `source_ref` + `upstream_url`, `triples`) is the fill's. Invocation: `cargo run -p xtask -- sbom`.
     > The "bundled as a resource" leg is the §6.1.3 build-generated-resource placeholder rule's (P4.41; its ordering against P10.9's compile is P10.18's): this scaffold writes an untracked build-output path and never edits `tauri.conf.json`.
     > Pin tail (the P4.81 list): the `cargo-cyclonedx` and `cdxgen` rows in `scripts/gate-tools.toml`, their only pin home (§6.3.1). The tests run over committed fixture layer SBOMs, so the pins red nothing until P10.14 and close with the P4.81 sweep beside P4.58's Syft pin; a P4 lane that must run either tool live makes that pin its own `[!extern]` precondition box.
     > Pin facts (measured): cargo-cyclonedx 0.5.9 ships linux/macOS as `.tar.xz`, which `scripts/install-gate-tools` does not extract, so the pin act adds a `tarxz` `asset_kind` with its `g24-install-gate-tools` extract leg (corroboration: the GitHub attestation) or uses `cargo install --locked` with a re-blessed G35 row naming `cargo-cyclonedx@<ver>`.
@@ -896,7 +898,7 @@
   > Engine half: below C6 through the P3.63 `run_conversion_tests` harness to a §6.4.3 structural-reader pass (`vipsheader` decode with nonzero dims and the G31 (4) `vips stats` has-content check; the reader is P4.89 (e)'s) and a first §6.5.2 ledger cell over the fixture. No harness-scoped C6 door exists.
   > UI half: the P4-built options panel, lossy note, progress/cancel and result actions render that run's events under jsdom, the IPC façade `vi.mock`'ed to offer the harness target; P4.106 drives the real window, and the rest of the real-WebView E2E is P9's.
 - [ ] **P4.80** [TEST] Verify the P4 proof-of-life exit criterion (imgworker boots + isolated round-trip + populated EngineHealth + first reliability report) · §3.5.5 §2.12 §7.2.3 §6.4.3 · G46 G31
-  needs: P4.38, P4.45, P4.60, P4.61, P4.79, P4.95
+  needs: P4.38, P4.45, P4.60, P4.61, P4.79, P4.95, P4.117, P4.118
   > The consolidated P4 exit gate (the header's proof-of-life criterion): `convertia-imgworker` boots, a round-trip succeeds through the §2.12 boundary (P4.38), the §7.2.3 startup verifier reports a populated `EngineHealth` (P4.45), and P4.79 passes in both halves.
   > The §6.4.3 runner, the §6.5.2 ledger and the §6.4.3a bijection guard (the P4.95 bin) execute and produce their first report over the P4-era corpus (the CSV↔TSV pairs, the pairs of P4.112 and P4.116 to P4.118 and the flagged P4.79 fixture), every in-force leg green (P4.59–P4.61).
   > The §6.4.3a required-pair leg runs per §6.4.3a *Phase-in*; its full-§04 green is the P11 release check (§6.10 row 3), not this gate.
@@ -953,7 +955,7 @@
 > mechanically rather than re-learned (the CLAUDE §10 root-cause rule).
 
 - [ ] **P4.86** [RUST] Re-cut the sequential tier-1 conductor to concurrent dispatch over the §0.9 bounded pool · §0.9 §1.9 §1.7 · G29
-  needs: P4.20, P4.21, P4.22, P4.23, P3.48
+  needs: P4.20, P4.21, P4.22, P4.23, P3.48, P4.116
   > Scope: `orchestrator::run_conversion`'s sequential loop becomes N-way dispatch bounded by the live P4.20 pool (`effective = min(global_degree, per_engine_cap, memory_based_cap)`; the P4.21 caps and the P4.22 `serialised_only` permit bind by construction). Its "the §0.9 concurrency degree is P4" doc is reconciled in this commit.
   > Constraints: items start in the frozen `Batch.jobs` order (never re-sorted; completions may interleave, §1.9) with the §1.11/§1.12 event and summary semantics intact. The P4.20 cancel-aware gate composes (a cancel stops new dispatch; in-flight items finish or are killed per §1.7), and the §1.10 watermark gate stays at the `engines::dispatch` entry (`Pool::await_dispatch_headroom`).
   > Acquire outside the timeout on both lanes: move the weighted permit acquisition out of the §1.7 wall-clock window on the in-core lane (`bounded_lane` wraps the whole `run_in_core` future, P3.45) and pin the subprocess lane's acquire-first order with a regression. The clock starts at permit grant, so a queued item never reports `Failed(EngineHang)` unspawned.

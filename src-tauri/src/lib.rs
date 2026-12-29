@@ -2577,7 +2577,7 @@ mod window_model {
     //! (`app.windows[main]`, P1.19), created + shown by Tauri at startup; the core adds no programmatic
     //! window-builder call. This structural L1/L2 test (no display) LOCKS the §7.3.1 model: exactly one
     //! window labeled `main`, a sensible default size, not fullscreen, no secondary window, no tray. The
-    //! rendered frame is P1.23+P1.31; the headed-E2E is P9. [Build-Session-Entscheidung: P1.16]
+    //! rendered frame is P1.23+P1.31; the headed-E2E is P4.106 and P9. [Build-Session-Entscheidung: P1.16]
     use serde_json::Value;
 
     /// The committed `src-tauri/tauri.conf.json` — the single home of the §7.3.1 window model (P1.19),
