@@ -195,12 +195,14 @@
 
 ## The app runs, then each of the four large programs once through every station
 
-> Each box ends with the built app doing it on Windows, macOS and Linux. What it needs of a later box it builds
-> here, no more; the later box then keeps the rest. 346 of the 349 conversions hang on these four programs, so none
-> of them is widened before it has run once.
+> Each box ends with the built app doing it on Windows, macOS and Linux; one that is ticked before P4.106 did it on
+> Linux, and P4.106 takes its run over to all three. What a box needs of a later one it builds here, no more; the
+> later box then keeps the rest. Nearly all conversions hang on these four programs, so none of them is widened
+> before it has run once.
 
 - [ ] **P4.106** [TEST] Drive the built app on all three OS — file in, real buttons, output read back, one picture · §6.4.6 · G45
-  > Done when: CSV to TSV runs through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red: the drop deleted, switched off, commented out or losing its first file, window events never delivered, the window never told of new files, a second start that loses its files, a window never shown, Convert, Cancel or "Open folder" without effect; besides these eleven `RunStarted` ignored and the output left out.
+  > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
+  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
@@ -500,6 +502,7 @@
     > Re-cut the P3.53 `runFault { fault: AppFault }` typing for the DTO-less run fault (a nullable or class-split carrier is this fill's decision), never by synthesizing a wire `AppFault` in the frontend.
     > Render the §5.8 run-path line (§5.2 row 12); P4.69's supersede carries the verbatim-`message` model forward.
     > Watchdog per §5.2 row 12 (a) and the §5.8 silence bullet: on silence past a named interval it calls C16 (P4.50.2); `Running` keeps waiting, `Finished` re-fetches C8, and `Unknown`, a rejected call or a call that does not settle within its own named bound fires `onRunFault`. Every threshold is a named constant tagged `[Build-Session-Entscheidung: P4.50.3]`.
+    > The watch starts with the C6 call (§5.8), and its `RunId` until `RunStarted` is C6's answer. A `Finished` before any `RunStarted` finds the machine in Targets or RerunPrompt: dispatch `runStarted`, then `runFinished`.
     > Tests: a quiet-but-alive run never reaches state 12; a panicking run task, a rejected C16 call and a C16 call that never settles (after its bound) each do; a `Finished` answer re-fetches C8.
 
 ## Generic bundle-time build assertions (§6.1.3)
@@ -711,6 +714,7 @@
   > Same commit: rewrite the slice comments in `src/components/ProgressList.tsx` and `src/components/ConvertingScreen.tsx` that home virtualisation, per-row selectors and the staged bar on P4.70.3; only the per-element ARIA is P4.70.3's.
   > Store extension (over P1.31.2/P3.58, no new seam; today `ItemRow` has no `stage` and the `itemProgress` arm keeps only `fraction`): `ItemRow` gains `stage: JobStage | null`, `null` from `itemStarted` (none is synthesised), set from `ItemProgress.stage`, kept across the `itemFinished` merge.
   > A `null`-fraction row with a stage renders the staged bar; one with a `null` stage is the pre-first-tick running row.
+  > It gathers the `itemProgress` ticks into animation-frame updates (§5.8 *Throttling for large batches*): today every tick is a store write of its own, and one long CSV sends thousands.
   > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`; each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70). The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
 - [ ] **P4.67** [UI] Build the cancel surface + the optimistic→confirmed round-trip + the 7a Cancelling sub-state · §1.11 §5.8 §5.3 §5.2 · G33a
   needs: P4.66, P4.10, P4.78
