@@ -72,7 +72,7 @@
 - [ ] **P8.1** [UI] Build the persistent slim AppHeader chrome frame · §5.3 §5.5
   needs: P7.78
   > scope (i). The single persistent `AppHeader` present in every §5.2 state — slim, calm, never a second navigation model — laying out the three otherwise-homeless surfaces: BrandLogo (left), ThemeToggle + About/`?` trigger (right), with the BusyNotice Banner slot just under it (top of workspace). Renders identically across all 12 states.
-  > `<main>` lies `absolute` over the whole window and keeps the series of presses (§5.2, `src/App.tsx`): its height and its handlers move to the frame around header and screen, or it covers the header and misses the presses there.
+  > `<main>` in `src/App.tsx` lies `absolute` over the whole window and carries the handlers of `usePressSeries` (§5.2): its height and those handlers move to the frame around header and screen, or it covers the header and misses the presses there.
   - [ ] **P8.1.1** [UI] Build the BusyNotice passive Banner (a nudge in a §5.4 non-intake state) + its dismiss rule · §5.3 §5.4 §5.8 §7.1.1 · G57 G33a
     needs: P8.1, P2.39, P1.37
     > scope (i). The `BusyNotice.tsx` passive non-modal Banner in the AppHeader slot: shown when a nudge arrives in a §5.4 non-intake state, whose background drain P4.78 discards; its text is the §5.3 BusyNotice line in `strings/ui.ts` (English-only, G57); it dismisses on the next state transition or on close (§5.3). Not the primary refuse-busy path, which the §7.1.1 funnel handles core-side with no emit (P2.55; P2.72 asserts the delegation). A status Banner, never `alertdialog`, the per-push `vitest-axe` ARIA target (G33a). (`needs: P2.39` for the `app://intake` binding, `P1.37` for the `strings/ui.ts` scaffold.)
