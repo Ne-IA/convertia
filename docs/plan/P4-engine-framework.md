@@ -203,6 +203,7 @@
 - [ ] **P4.106** [TEST] Drive the built app on all three OS — file in, real buttons, output read back, one picture · §6.4.6 · G45
   > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
   > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
+  > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
@@ -218,7 +219,7 @@
   > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc is named calmly, and its three cells in the pair-status ledger are `reliable`.
 - [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
   needs: P4.112
-  > Done when: the multiset of items is the same before and after, every test is green unchanged, and the four programs meet in one line each.
+  > Done when: the multiset of items is the same before and after, every test is green, and the four programs meet in one line each. Only a test that reads a source file by its name changes: it is pointed to the new one.
 - [ ] **P4.114** [RUST,UI] Repair the other known defects in bundles, each with its path in the window run · §2.6.3 §2.7.1 §2.8.2 §5.2 · G31 G33a
   needs: P4.106, P4.113
   > Done when: no known defect a user can meet is left; a crash leaves no `.part`, and the running file of a second computer in the same folder stays.
@@ -502,7 +503,8 @@
     > Re-cut the P3.53 `runFault { fault: AppFault }` typing for the DTO-less run fault (a nullable or class-split carrier is this fill's decision), never by synthesizing a wire `AppFault` in the frontend.
     > Render the §5.8 run-path line (§5.2 row 12); P4.69's supersede carries the verbatim-`message` model forward.
     > Watchdog per §5.2 row 12 (a) and the §5.8 silence bullet: on silence past a named interval it calls C16 (P4.50.2); `Running` keeps waiting, `Finished` re-fetches C8, and `Unknown`, a rejected call or a call that does not settle within its own named bound fires `onRunFault`. Every threshold is a named constant tagged `[Build-Session-Entscheidung: P4.50.3]`.
-    > The watch starts with the C6 call (§5.8), and its `RunId` until `RunStarted` is C6's answer. A `Finished` before any `RunStarted` finds the machine in Targets or RerunPrompt: dispatch `runStarted`, then `runFinished`.
+    > The watch starts with the C6 call (§5.8), and its `RunId` until `RunStarted` is C6's answer; with neither there is none to ask with, and `onRunFault` fires. For a C6 that rejects, `onRunFault` counts only until `RunStarted`.
+    > A `Finished` before any `RunStarted` finds the machine in Targets or RerunPrompt: dispatch `runStarted`, then `runFinished`.
     > Tests: a quiet-but-alive run never reaches state 12; a panicking run task, a rejected C16 call and a C16 call that never settles (after its bound) each do; a `Finished` answer re-fetches C8.
 
 ## Generic bundle-time build assertions (§6.1.3)
@@ -714,7 +716,7 @@
   > Same commit: rewrite the slice comments in `src/components/ProgressList.tsx` and `src/components/ConvertingScreen.tsx` that home virtualisation, per-row selectors and the staged bar on P4.70.3; only the per-element ARIA is P4.70.3's.
   > Store extension (over P1.31.2/P3.58, no new seam; today `ItemRow` has no `stage` and the `itemProgress` arm keeps only `fraction`): `ItemRow` gains `stage: JobStage | null`, `null` from `itemStarted` (none is synthesised), set from `ItemProgress.stage`, kept across the `itemFinished` merge.
   > A `null`-fraction row with a stage renders the staged bar; one with a `null` stage is the pre-first-tick running row.
-  > It gathers the `itemProgress` ticks into animation-frame updates (§5.8 *Throttling for large batches*): today every tick is a store write of its own, and one long CSV sends thousands.
+  > It gathers every event of a run, not only the `itemProgress` ticks, into animation-frame updates (§5.8 *Throttling for large batches*): today each one is a store write that draws the whole list anew, and with 2,000 small files the window is frozen for 11 to 14 s after the end of the run (measured, release build).
   > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`; each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70). The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
 - [ ] **P4.67** [UI] Build the cancel surface + the optimistic→confirmed round-trip + the 7a Cancelling sub-state · §1.11 §5.8 §5.3 §5.2 · G33a
   needs: P4.66, P4.10, P4.78
@@ -735,6 +737,7 @@
   > Scope: the §7.7/§5.3 OpenActions per its §5.3 row (C9 `open_path { target: OpenTarget }` resolved against `State<RunResultStore>`, the split-divert two buttons and connector line), Summary-only (state 8): the §7.7.3 `RunResult` membership is final only at terminal. It supersedes the P3.59 slice Summary OpenActions.
   > The delivered screen-prefixed `strings/ui.ts` keys stand (`summary_open_folder`, `summary_open_source_folder`, `summary_open_saved_to_folder`, `summary_saved_to_connector`); this box adds `summary_open_file` for the single-output "Open file" button.
   > The Ctrl/⌘+Shift+F and Ctrl/⌘+Shift+Enter Summary chords are P4.70.3's state-keyed gate, which fires this box's C9 handlers.
+  > In: a file skipped as already converted (§2.5) whose copy had gone to the divert folder. Today nothing says where that copy lies, and "Open folder" means the folder of the source.
 - [ ] **P4.69** [UI,RUST] Build the error / edge-state copy framework (ResultSummary + CommandError + AppFaultNotice rendering §2.8/§2.13.3 strings verbatim, residue path) · §2.8 §2.13.3 §5.7 §5.3 §5.2 §5.8 §1.12 §0.6 · G57 G33a
   needs: P4.50, P2.12, P2.19, P3.56, P3.59, P3.60, P3.68, P4.72, P4.65
   > Delta over the P3.59 ResultSummary and the P3.60 fault screens: the §5.3 CommandError slot in every state its rule names (About's is P8.9's), the DestinationBar up-front-fail `Note`, `ItemResult.lossy` and its render, and the results-list windowing. Everything else carries forward, never re-authored.
@@ -765,6 +768,7 @@
     > ProgressList per its §5.6.1(1) row and the §5.6 terminal-transition rule (each item and the aggregate bar; the indeterminate row's `aria-busy` cleared on terminal). P4.66's staged bar is visual only and exposes no implicit value (never a native `<progress value>`); the 7a last-value freeze is P4.67's.
     > DestinationBar Convert/Change labelled and keyboard-operable, focus moved to Convert only the first time it appears for the batch, never on a debounced C4 re-call (§5.6); OpenActions' split-divert two buttons keyboard-operable.
     > The §5.6 Summary focus order on entering state 8 (§5.6.1(3) row 8) over P4.69's windowed list: a row target is scrolled into the window and rendered before focus is set.
+    > The Enter that pressed "Skip" or "Convert" can still be down then, as a run can be over in milliseconds: its repeat must not press the button that has just got the focus.
     > §5.10 workflow chords (the leg `TargetsScreen`, `SummaryScreen`, `OpenActions` and `strings/ui.ts` assign here): bind the P1.40 `a11y/keymap.ts` entries via `matchesAccelerator`, each firing its button's handler, never a second path.
     > Bindings: `startOver` → `cancel` in 4/5 and `convertMore` in 8; `backToConfirm` → `back` in 4/5; `changeDestination` → the C2b→C5 path in 4/5; `convert` → the Convert handler in 4/5 once the destination shows, never while disabled; `openOutputFolder` → the common-root C9 in 8; `openOutputFile` → P4.68's "Open file" C9 in 8 when exactly one output exists.
     > Every binding keys on the active §5.2 state per the §5.10 *Available in* column, never on mount (Targets/Destination stay mounted-but-inert under RerunPrompt (6), §5.3). P4.70.4's §5.6(c) suppression and P4.74's Toggle-Advanced chord use this one gate, never a per-component guard.
@@ -865,6 +869,7 @@
   > (i) State 11 `AppCloseRequested`: an overlay variant carrying the underlying Converting state with its cancelling bit. Cells: 7/7a + close-requested → 11; Stay → the underlying 7 or 7a (§5.6(a)); Quit → stays 11 (the backend exit ends the process, §7.3.3).
   > The cells §5.2 leaves undefined (11 × run-finished, run-fault, a repeated close-requested) derive from §7.3.3 ("batch continues") under a decision tag, or escalate. The same box adds the `App.tsx` `screenFor` arm for 11 rendering the underlying Converting screen (P4.67.1 overlays QuitConfirm); the Msg names are a `[Build-Session-Entscheidung: P4.78]`.
   > (ii) The §5.4/§5.8 fresh-intake arms: Confirm (3), Targets/Destination (4/5), Summary (8), Unsupported (10) and AppFault (12) → Collecting on an intake nudge, discarding the left state, via `intakeEntryMsg` in `src/lib/ipc/events.ts` extended to the full §5.4 set; a non-intake state drains with C1's `discard` flag (§5.4; the BusyNotice is P8.1.1's).
+  > A nudge between the C6 call and `RunStarted` is taken the non-intake way: in Collecting and Confirm that run would go on unseen, in the next Targets it would join the wrong batch. A test holds `RunStarted` back.
   > (iii) Same commit: the slice comments in `machine.ts`, `store.ts`, `App.tsx`, `App.test.tsx` and `events.ts` that home these cells here, with the `events.test.ts` state-10-not-drainable leg replaced under `[Test-Change: P4.78 — old-obsolete+new-correct, §5.4]`.
   > (iv) The §5.4 *Launch-time intake* entry and the §0.6 `NothingPending` arm: the Rust variant and C1's `discard` flag with the empty-buffer return (their docs, tests and `xtask codegen` move with them), the machine arm, and the mount drain's first-`onScan`-tick entry into Collecting under the nudge path's stale-walk guard; `launchCollectingState` retires.
   > While the mount drain is in flight, `Idle` takes a nudge the non-intake way (a `discard` drain, §5.4 *Launch-time intake*).

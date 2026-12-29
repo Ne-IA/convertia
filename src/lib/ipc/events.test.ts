@@ -606,20 +606,21 @@ describe("runConversion in every order of C6's answer and the run's events (§5.
     plan: plannedFixture,
     rerun: { equivalentCount: 1 },
   };
-  const result: RunResult = {
+  // One file: converted, or already converted and skipped, and then nothing was queued (§1.12).
+  const resultOf = (totalItems: number): RunResult => ({
     collectedSetId: "cs1",
     runId: "run-7",
     items: [],
-    totals: { succeeded: 1, failed: 0, cancelled: 0, skipped: 0 },
+    totals: { succeeded: totalItems, failed: 0, cancelled: 0, skipped: 1 - totalItems },
     cleanupIncomplete: [],
     commonRootDisplay: "/drop",
     divertRootDisplay: null,
     summaryLineDisplay: "",
-  };
+  });
   const machine = () => useAppStore.getState().machine;
 
   // Fires C6 from `screen`; its answer, the start and the end of the run come when the test gives them.
-  const startRun = (screen: State, decision: RerunDecision) => {
+  const startRun = (screen: State, decision: RerunDecision, totalItems = 1) => {
     let answerC6: (runId: string) => void = () => undefined;
     invoke.mockReset();
     invoke.mockImplementation((cmd) =>
@@ -639,8 +640,8 @@ describe("runConversion in every order of C6's answer and the run's events (§5.
         return answered;
       },
       start: () =>
-        send({ type: "runStarted", data: { runId: "run-7", totalItems: 1, willReencode: false } }),
-      end: () => send({ type: "runFinished", data: result }),
+        send({ type: "runStarted", data: { runId: "run-7", totalItems, willReencode: false } }),
+      end: () => send({ type: "runFinished", data: resultOf(totalItems) }),
     };
   };
 
@@ -649,21 +650,22 @@ describe("runConversion in every order of C6's answer and the run's events (§5.
   });
 
   describe.each([
-    ["Targets", targets, "skip"],
-    ["RerunPrompt, Skip", rerunPrompt, "skip"],
-    ["RerunPrompt, fresh copy", rerunPrompt, "freshCopy"],
-  ] as const)("from %s", (_name, screen, decision) => {
+    ["Targets", targets, "skip", 1],
+    ["RerunPrompt, Skip", rerunPrompt, "skip", 0],
+    ["RerunPrompt, fresh copy", rerunPrompt, "freshCopy", 1],
+  ] as const)("from %s", (_name, screen, decision, totalItems) => {
     it.each([
       ["answer, start, end", screen.tag, "converting", "summary"],
       ["start, answer, end", "converting", "converting", "summary"],
       ["start, end, answer", "converting", "summary", "summary"],
     ])("%s: the machine goes %s, %s, %s", async (order, ...tags) => {
-      const run = startRun(screen, decision);
+      const run = startRun(screen, decision, totalItems);
       const seen: string[] = [];
       for (const sign of order.split(", ") as (keyof typeof run)[]) {
         await run[sign]();
         seen.push(machine().tag);
       }
+      const result = resultOf(totalItems);
       expect(seen).toEqual(tags);
       expect(machine()).toEqual({ tag: "summary", result, set: singleSet });
     });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 
 // §6.4.6 unit (G15) — §7.2.1 step 8 (P2.106.8): App is the terminal "hand to UI empty/idle state (§5.2)" step
 // of the ordered startup sequence (the src-tauri `main()` spine, P2.106). After the Rust core reveals the
@@ -23,6 +23,7 @@ import { render, cleanup } from "@testing-library/react";
 // only assertable if the spy sees what App passed.
 const consumeMountDrain = vi.fn<() => Promise<void>>();
 const subscribeAppEvents = vi.fn<(handlers?: AppEventHandlers) => Promise<() => void>>();
+const cancelOrOpen = vi.fn<() => Promise<void>>();
 vi.mock("./lib/ipc/events", () => ({
   consumeMountDrain: () => consumeMountDrain(),
   subscribeAppEvents: (handlers?: AppEventHandlers) => subscribeAppEvents(handlers),
@@ -37,13 +38,13 @@ vi.mock("./lib/ipc/events", () => ({
   advanceToTargets: () => Promise.resolve(),
   cancelIntakeCollect: () => Promise.resolve(),
   // The P3.56 Targets (4/5) router arm (TargetsScreen) is statically imported by App; stub its façade calls
-  // (fired only on a user action, so unused in these render-only router legs).
+  // (fired only on a user action, so unused in the render-only router legs).
   replanOutput: () => Promise.resolve(),
   pickAndSetDestination: () => Promise.resolve(),
   runConversion: () => Promise.resolve(),
-  // The P3.58 Converting (7/7a) router arm (ConvertingScreen) is statically imported by App; stub its C7 façade
-  // (fired only on Cancel, unused in these render-only router legs).
-  cancelConversionRun: () => Promise.resolve(),
+  // The C7 façade behind Cancel (Converting) and the C9 one behind "Open folder" (Summary).
+  cancelConversionRun: () => cancelOrOpen(),
+  openResultTarget: () => cancelOrOpen(),
 }));
 // The Confirm (3) router arm renders the ConfirmScreen → BatchSummary, which announces on mount; stub the
 // announcer so the router render stays hermetic (its own announce contract is BatchSummary.test.tsx's).
@@ -51,7 +52,8 @@ vi.mock("./a11y/announcer", () => ({ announce: () => undefined }));
 
 import { App } from "./App";
 import { useAppStore } from "./state/store";
-import type { Planned, SingleSet } from "./state/machine";
+import type { Planned, SingleSet, State } from "./state/machine";
+import type { RunResult } from "./lib/ipc/commands";
 // Type-only: erased at runtime, so it reads the REAL module's types while `vi.mock` replaces its runtime.
 import type { AppEventHandlers } from "./lib/ipc/events";
 
@@ -313,6 +315,90 @@ describe("App — §5.2 screen router (P3.55)", () => {
     expect(getByRole("heading", { name: "Something went wrong" })).not.toBeNull();
     expect(getByText(message)).not.toBeNull();
     expect(getByRole("button", { name: "Start over" })).not.toBeNull();
+  });
+
+  // A run can be over between the two clicks of a double click, so the second one can land on the next screen (§5.2).
+  describe("a series of clicks", () => {
+    const preflight = { estTotalOutputBytes: 0, estTotalScratchBytes: 0, upFrontFail: null };
+    const plan: Planned = {
+      set: singleSet,
+      offer: { set: "cs1", targets: [], defaultTarget: { format: "tsv" } },
+      selected: { format: "tsv" },
+      options: {},
+      destination: "besideSource",
+      preview: { set: "cs1", finalDirDisplay: "/drop", diverted: null, rerun: null, preflight },
+      persistedFallback: false,
+    };
+    const result: RunResult = {
+      collectedSetId: "cs1",
+      runId: "run-1",
+      items: [],
+      totals: { succeeded: 0, failed: 0, cancelled: 0, skipped: 2 },
+      cleanupIncomplete: [],
+      commonRootDisplay: "/drop",
+      divertRootDisplay: null,
+      summaryLineDisplay: "",
+    };
+    const screens = {
+      confirm: { tag: "confirm", set: singleSet },
+      targets: { tag: "targets", plan },
+      rerunPrompt: { tag: "rerunPrompt", plan, rerun: { equivalentCount: 2 } },
+      converting: { tag: "converting", runId: "run-1", cancelling: false, set: singleSet },
+      summary: { tag: "summary", result, set: singleSet },
+    } satisfies Record<string, State>;
+
+    const show = (name: keyof typeof screens): void => {
+      act(() => useAppStore.setState({ machine: screens[name] }));
+    };
+    // `detail` is the number the system gives the click in its series, `at` its time in ms.
+    const click = (name: string, detail: number, at: number): void => {
+      const button = screen.getByRole("button", { name });
+      const event = createEvent.click(button, { detail });
+      Object.defineProperty(event, "timeStamp", { value: at });
+      fireEvent(button, event);
+    };
+    const done = () => [useAppStore.getState().machine.tag, cancelOrOpen.mock.calls.length];
+
+    beforeEach(() => {
+      render(<App />);
+    });
+
+    it.each([
+      ["rerunPrompt", "Skip", "summary", "Convert more", 1],
+      ["rerunPrompt", "Skip", "summary", "Open folder", 0],
+      ["targets", "Convert", "converting", "Cancel", 1],
+    ] as const)("begun on %s with %s, on %s does not press %s", (from, first, to, next, fresh) => {
+      show(from);
+      click(first, 1, 5000);
+      show(to);
+      const before = done();
+      for (const detail of [2, 3, 4]) {
+        click(next, detail, 4100 + detail * 900);
+        expect(done()).toEqual(before);
+      }
+      // A first click (1) and a key (0) press at once.
+      click(next, fresh, 7701);
+      expect(done()).not.toEqual(before);
+    });
+
+    it("goes on pressing on the screen it began on: the list of files opens and closes", () => {
+      show("confirm");
+      click("Show 0 files", 1, 5000);
+      click("Hide 0 files", 2, 5150);
+      click("Show 0 files", 3, 5300);
+      expect(screen.getByRole("button", { name: "Hide 0 files" })).not.toBeNull();
+    });
+
+    it("begins with its second click when the window never got the first (macOS, to the front)", () => {
+      show("confirm");
+      click("Cancel", 2, 10);
+      expect(done()[0]).toBe("idle");
+      show("targets");
+      click("Convert", 1, 5000);
+      show("summary");
+      click("Convert more", 2, 6001);
+      expect(done()[0]).toBe("idle");
+    });
   });
 });
 

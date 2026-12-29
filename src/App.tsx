@@ -35,7 +35,7 @@
 // (the `<main>` landmark; the §5.7 reassurance copy + the 12-state screens land P3–P8) AND completes the
 // readiness handshake — `useLaunchDrain` calls C1 `drain_intake` (P3.78 — every call drains), which flips the
 // core `FrontendReady` flag via `mark_ready` (P2.60) so buffered launch paths replay. [Build-Session-Entscheidung: P2.106.8]
-import type { ReactElement } from "react";
+import { useRef, type MouseEvent, type ReactElement } from "react";
 
 import { AppFaultNotice } from "./components/AppFaultNotice";
 import { CollectingScreen } from "./components/CollectingScreen";
@@ -58,6 +58,10 @@ import { useAppStore, type Msg, type State } from "./state/store";
 // §7.8.1 registration race the drain gate exists to close. `onFault` routes `app://fault` → the §5.2 `appFault`
 // wildcard → state 12 (P3.60); `onCloseRequested` (state 11 / QuitConfirm) is P4.67.1's and stays unset.
 const APP_EVENT_HANDLERS: AppEventHandlers = { onFault: consumeAppFault };
+
+// Above every double-click setting of Windows (at most 900 ms) and the defaults of macOS and GTK. After a longer gap
+// any click begins a new series: macOS counts the one that brings the window to the front, but never hands it over.
+const SERIES_GAP_MS = 1000;
 
 // §5.2 screen router: map the current machine state to its screen. P3.54 landed the Idle (1) arm; P3.55 added
 // the Collecting (2) + Confirm (3) arms; P3.56 added the Targets+Destination (4/5) arm; P3.57 added the
@@ -117,5 +121,18 @@ export function App() {
   // callback (AppFaultNotice's `onStartOver`, §5.3) — its two sibling state screens declare none and
   // dispatch internally, per their own §5.3 rows.
   const dispatch = useAppStore((state) => state.dispatch);
-  return <main>{screenFor(machine, dispatch)}</main>;
+
+  // §5.2: a run can be over between the two clicks of a double click, and the second one then lands on the next
+  // screen. There it presses nothing: a series keeps the screen it began on, and the time of its last click.
+  const series = useRef({ screen: machine.tag, last: -Infinity });
+  const onClickCapture = (event: MouseEvent): void => {
+    const { screen, last } = series.current;
+    const goesOn = event.detail > 1 && event.timeStamp - last <= SERIES_GAP_MS;
+    series.current = { screen: goesOn ? screen : machine.tag, last: event.timeStamp };
+    if (series.current.screen !== machine.tag) {
+      event.stopPropagation();
+    }
+  };
+
+  return <main onClickCapture={onClickCapture}>{screenFor(machine, dispatch)}</main>;
 }
