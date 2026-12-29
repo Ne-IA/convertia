@@ -125,25 +125,31 @@ export function App() {
 
   // §5.2: a run can be over between the two clicks of a double click, and the second one then lands on the next
   // screen. There it presses nothing: a press that goes on with a series keeps the screen on which that series began.
-  const series = useRef({ screen: machine.tag, at: -Infinity, x: 0, y: 0 });
-  const note = ({ timeStamp: at, clientX: x, clientY: y }: PointerEvent): void => {
+  const series = useRef({ screen: machine.tag, at: -Infinity, x: 0, y: 0, pressed: false });
+  const onPointerDownCapture = ({ timeStamp: at, clientX: x, clientY: y }: PointerEvent): void => {
     const last = series.current;
     const goesOn = at - last.at <= SERIES_MS && Math.hypot(x - last.x, y - last.y) <= SERIES_PX;
-    series.current = { screen: goesOn ? last.screen : machine.tag, at, x, y };
+    series.current = { screen: goesOn ? last.screen : machine.tag, at, x, y, pressed: true };
   };
-  const check = (event: MouseEvent): void => {
-    // 0 is a key, which has no press.
-    if (event.detail > 0 && series.current.screen !== machine.tag) {
+  // The next screen comes when the button is let go, so time and place count from there. A release whose press began
+  // outside the window changes nothing.
+  const onPointerUpCapture = ({ timeStamp: at, clientX: x, clientY: y }: PointerEvent): void => {
+    Object.assign(series.current, series.current.pressed && { at, x, y });
+  };
+  // A click uses its press up, and one without a press passes. So does 0, a key, even after a press on a disabled
+  // button, which gets no click.
+  const onClickCapture = (event: MouseEvent): void => {
+    const { screen, pressed } = series.current;
+    series.current.pressed = false;
+    if (event.detail > 0 && pressed && screen !== machine.tag) {
       event.preventDefault();
       event.stopPropagation();
     }
   };
 
   // As high as the window, for the presses below the content; `absolute`, because 100vh would count scroll bars in.
-  // It goes by `pointerdown`, because a disabled button gets no `click`.
-  return (
-    <main className="absolute min-h-full w-full" onPointerDownCapture={note} onClickCapture={check}>
-      {screenFor(machine, dispatch)}
-    </main>
-  );
+  const className = "absolute min-h-full w-full";
+  const on = { className, onPointerDownCapture, onPointerUpCapture, onClickCapture };
+
+  return <main {...on}>{screenFor(machine, dispatch)}</main>;
 }

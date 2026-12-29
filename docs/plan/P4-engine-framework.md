@@ -204,7 +204,7 @@
   > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
   > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
   > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
-  > A driver that moves a real mouse: two presses within half a second and 16 px count as one series, and the second one does nothing on a new screen (§5.2).
+  > A driver that moves a real mouse: a press within 16 px of the last one, and within half a second after that one was let go, counts as its double click and does nothing on a new screen (§5.2).
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31

@@ -157,9 +157,10 @@ per-item outcome); the machine only sequences the user through them.
 
 > **The second click of a double click stays with its screen.** A run can be over within
 > milliseconds, so that click can land on the next screen, and there it presses nothing. The
-> window goes by time and place: a press within half a second and 16 px of the last one,
-> whatever that one landed on, belongs to the screen on which that series of presses began.
-> A later press, one elsewhere and a key work on every screen at once.
+> window goes by time and place: a press within 16 px of the last one, and within half a second
+> after that one was let go, belongs to the screen on which that series of presses began,
+> whatever the last one landed on. A later press, one elsewhere, a key and a click that came
+> without a press work on every screen at once.
 
 ### State diagram
 

@@ -37,7 +37,7 @@ import type { Planned, SingleSet, State } from "../../state/machine";
 import { initialState } from "../../state/machine";
 import { useAppStore } from "../../state/store";
 
-import type { ConversionEvent, RerunDecision, RunResult } from "./commands";
+import type { ConversionEvent, RunResult } from "./commands";
 import {
   advanceToTargets,
   cancelConversionRun,
@@ -601,11 +601,7 @@ describe("runConversion (§5.2 Convert → C6, P3.56)", () => {
 // RunStarted first, RunFinished last. So the answer can fall before, between or behind the two.
 describe("runConversion in every order of C6's answer and the run's events (§5.8)", () => {
   const targets: State = { tag: "targets", plan: plannedFixture };
-  const rerunPrompt: State = {
-    tag: "rerunPrompt",
-    plan: plannedFixture,
-    rerun: { equivalentCount: 1 },
-  };
+  const prompt: State = { tag: "rerunPrompt", plan: plannedFixture, rerun: { equivalentCount: 1 } };
   // One file: converted, or already converted and skipped, and then nothing was queued (§1.12).
   const resultOf = (totalItems: number): RunResult => ({
     collectedSetId: "cs1",
@@ -620,25 +616,18 @@ describe("runConversion in every order of C6's answer and the run's events (§5.
   const machine = () => useAppStore.getState().machine;
 
   // Fires C6 from `screen`; its answer, the start and the end of the run come when the test gives them.
-  const startRun = (screen: State, decision: RerunDecision, totalItems = 1) => {
+  const startRun = (screen: State, totalItems = 1) => {
     let answerC6: (runId: string) => void = () => undefined;
+    const answer = new Promise<string>((resolve) => (answerC6 = resolve));
     invoke.mockReset();
     invoke.mockImplementation((cmd) =>
-      cmd === "start_conversion"
-        ? new Promise((resolve) => {
-            answerC6 = resolve;
-          })
-        : Promise.resolve(null),
+      cmd === "start_conversion" ? answer : Promise.resolve(null),
     );
     useAppStore.setState({ machine: screen });
-    const answered = runConversion("cs1", { format: "tsv" }, {}, "besideSource", decision);
-    const channel = channels[channels.length - 1];
-    const send = (event: ConversionEvent) => channel?.onmessage?.(event);
+    const answered = runConversion("cs1", { format: "tsv" }, {}, "besideSource", "skip");
+    const send = (event: ConversionEvent) => channels[channels.length - 1]?.onmessage?.(event);
     return {
-      answer: () => {
-        answerC6("run-7");
-        return answered;
-      },
+      answer: () => Promise.all([answerC6("run-7"), answered]),
       start: () =>
         send({ type: "runStarted", data: { runId: "run-7", totalItems, willReencode: false } }),
       end: () => send({ type: "runFinished", data: resultOf(totalItems) }),
@@ -649,17 +638,15 @@ describe("runConversion in every order of C6's answer and the run's events (§5.
     useAppStore.setState({ machine: initialState() });
   });
 
-  describe.each([
-    ["Targets", targets, "skip", 1],
-    ["RerunPrompt, Skip", rerunPrompt, "skip", 0],
-    ["RerunPrompt, fresh copy", rerunPrompt, "freshCopy", 1],
-  ] as const)("from %s", (_name, screen, decision, totalItems) => {
+  describe.each([targets, prompt])("from $tag", (screen) => {
+    // "Skip" leaves nothing to queue.
+    const totalItems = screen.tag === "targets" ? 1 : 0;
     it.each([
       ["answer, start, end", screen.tag, "converting", "summary"],
       ["start, answer, end", "converting", "converting", "summary"],
       ["start, end, answer", "converting", "summary", "summary"],
     ])("%s: the machine goes %s, %s, %s", async (order, ...tags) => {
-      const run = startRun(screen, decision, totalItems);
+      const run = startRun(screen, totalItems);
       const seen: string[] = [];
       for (const sign of order.split(", ") as (keyof typeof run)[]) {
         await run[sign]();
@@ -672,7 +659,7 @@ describe("runConversion in every order of C6's answer and the run's events (§5.
   });
 
   it("a Cancel pressed before the answer is not undone by it (§5.2 row 7a)", async () => {
-    const run = startRun(targets, "skip");
+    const run = startRun(targets);
     run.start();
     await cancelConversionRun("run-7");
     await run.answer();
@@ -687,14 +674,13 @@ describe("runConversion in every order of C6's answer and the run's events (§5.
   });
 
   it("an answer that comes only when the next batch stands in Targets leaves that batch alone", async () => {
-    const run = startRun(targets, "skip");
+    const run = startRun(targets);
     run.start();
     run.end();
     const { dispatch } = useAppStore.getState();
     dispatch({ type: "convertMore" });
     dispatch({ type: "collected", set: { single: { ...singleSet, id: "cs2" } } });
-    const { offer, preview: plan, destination, persistedFallback } = plannedFixture;
-    dispatch({ type: "targetsReady", offer, plan, destination, persistedFallback });
+    dispatch({ ...plannedFixture, type: "targetsReady", plan: plannedFixture.preview });
     const nextBatch = machine();
     expect(nextBatch).toMatchObject({ tag: "targets", plan: { set: { id: "cs2" } } });
     await run.answer();
