@@ -204,6 +204,7 @@
   > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
   > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
   > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
+  > A driver that moves a real mouse: two presses on one spot within a second can count as one series, and then the second does nothing on a new screen (§5.2).
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
@@ -223,6 +224,7 @@
 - [ ] **P4.114** [RUST,UI] Repair the other known defects in bundles, each with its path in the window run · §2.6.3 §2.7.1 §2.8.2 §5.2 · G31 G33a
   needs: P4.106, P4.113
   > Done when: no known defect a user can meet is left; a crash leaves no `.part`, and the running file of a second computer in the same folder stays.
+  > Among them: on macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
 - [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
   needs: P4.114
   > Done when: a full pass over the finished part of P1 to P4 finds nothing wrong any more.
@@ -723,6 +725,7 @@
   > Scope: the §1.11/§5.8 cancel surface over the delivered chain, never rebuilt: the C7 wiring (`cancelConversionRun` in `src/lib/ipc/events.ts`: optimistic `cancelRun`, then C7 → `RunRegistry::cancel` → `GroupKillGuard`), the confirmed `RunFinished`→Summary transition and the 7a arm in `src/state/machine.ts` `fromConverting`, which P4.78 extends in place.
   > `ConvertingScreen`'s disabled "Cancelling…" label, `cancellingRef` double-C7 guard and document-level Esc carry forward too; only the Cancel button renderer follows the P4.66 supersede, and this box adds no reducer cell.
   > Builds: (1) §5.6 focus-on-entry to the Cancel button on entering Converting (7); (2) the §5.6(d) 7a rule: the winding-down item's `role="progressbar"` keeps its last `aria-valuenow` until its terminal row, held across the P4.66 staged-bar rebuild.
+  > For (1): the Enter that pressed "Convert" can still be down then, and its repeat must not press "Cancel".
   > (3) A machine test pinning the delivered 7a arm on the P4.78-completed reducer (no new arm; the 7a↔11 cells are P4.78's (i)). G33a jsdom legs for (1) and (2).
   > Same commit (DoD 2): the ownership comments in `src/components/ConvertingScreen.tsx` (focus-on-entry is P4.67's, not P4.70.3's) and `src/components/ProgressList.tsx` (the §5.6(d) valuenow retention is P4.67's).
   - [ ] **P4.67.1** [UI,RUST] Build the QuitConfirm component (state 11, `app://close-requested`) — a focus-trapped `role="alertdialog"` over Converting, dispatching onto the P4.78 cells · §5.2 §5.3 §7.3.3 §7.3.2 §5.10 §5.6 §5.6.1 §0.4.1 · G29 G33a G57

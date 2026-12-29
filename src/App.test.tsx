@@ -350,12 +350,13 @@ describe("App — §5.2 screen router (P3.55)", () => {
     const show = (name: keyof typeof screens): void => {
       act(() => useAppStore.setState({ machine: screens[name] }));
     };
-    // `detail` is the number the system gives the click in its series, `at` its time in ms.
-    const click = (name: string, detail: number, at: number): void => {
+    // `detail` is the number the system gives the click in its series, `at` its time in ms. Returns whether the
+    // browser may still do with it what it does by itself (tick a box, follow a link).
+    const click = (name: string, detail: number, at: number): boolean => {
       const button = screen.getByRole("button", { name });
       const event = createEvent.click(button, { detail });
       Object.defineProperty(event, "timeStamp", { value: at });
-      fireEvent(button, event);
+      return fireEvent(button, event);
     };
     const done = () => [useAppStore.getState().machine.tag, cancelOrOpen.mock.calls.length];
 
@@ -373,11 +374,11 @@ describe("App — §5.2 screen router (P3.55)", () => {
       show(to);
       const before = done();
       for (const detail of [2, 3, 4]) {
-        click(next, detail, 4100 + detail * 900);
+        expect(click(next, detail, 4100 + detail * 900)).toBe(false);
         expect(done()).toEqual(before);
       }
       // A first click (1) and a key (0) press at once.
-      click(next, fresh, 7701);
+      expect(click(next, fresh, 7701)).toBe(true);
       expect(done()).not.toEqual(before);
     });
 

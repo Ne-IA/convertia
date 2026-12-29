@@ -130,6 +130,7 @@ export function App() {
     const goesOn = event.detail > 1 && event.timeStamp - last <= SERIES_GAP_MS;
     series.current = { screen: goesOn ? screen : machine.tag, last: event.timeStamp };
     if (series.current.screen !== machine.tag) {
+      event.preventDefault();
       event.stopPropagation();
     }
   };
