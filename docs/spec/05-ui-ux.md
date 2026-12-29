@@ -156,11 +156,10 @@ per-item outcome); the machine only sequences the user through them.
 > different mechanisms — the UI must not conflate them.
 
 > **The second click of a double click stays with its screen.** A run can be over within
-> milliseconds, so that click can land on the next screen. There a click that goes on with
-> a series (`event.detail` above 1) presses nothing; on the screen the series began on it
-> works, and a first click or a key works on every screen at once. A click goes on with a
-> series only within one second of the last one the window got: macOS counts the click that
-> brings the window to the front but never hands it over, so the next one arrives as number 2.
+> milliseconds, so that click can land on the next screen, and there it presses nothing. The
+> window goes by time and place: a press within half a second and 16 px of the last one,
+> whatever that one landed on, belongs to the screen on which that series of presses began.
+> A later press, one elsewhere and a key work on every screen at once.
 
 ### State diagram
 

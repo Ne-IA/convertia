@@ -35,7 +35,7 @@
 // (the `<main>` landmark; the §5.7 reassurance copy + the 12-state screens land P3–P8) AND completes the
 // readiness handshake — `useLaunchDrain` calls C1 `drain_intake` (P3.78 — every call drains), which flips the
 // core `FrontendReady` flag via `mark_ready` (P2.60) so buffered launch paths replay. [Build-Session-Entscheidung: P2.106.8]
-import { useRef, type MouseEvent, type ReactElement } from "react";
+import { useRef, type MouseEvent, type PointerEvent, type ReactElement } from "react";
 
 import { AppFaultNotice } from "./components/AppFaultNotice";
 import { CollectingScreen } from "./components/CollectingScreen";
@@ -59,9 +59,10 @@ import { useAppStore, type Msg, type State } from "./state/store";
 // wildcard → state 12 (P3.60); `onCloseRequested` (state 11 / QuitConfirm) is P4.67.1's and stays unset.
 const APP_EVENT_HANDLERS: AppEventHandlers = { onFault: consumeAppFault };
 
-// Above every double-click setting of Windows (at most 900 ms) and the defaults of macOS and GTK. After a longer gap
-// any click begins a new series: macOS counts the one that brings the window to the front, but never hands it over.
-const SERIES_GAP_MS = 1000;
+// The usual double click of Windows and macOS takes no longer, and by then the next screen has been seen.
+const SERIES_MS = 500;
+// More than a hand trembles, less than the way from one button to the next.
+const SERIES_PX = 16;
 
 // §5.2 screen router: map the current machine state to its screen. P3.54 landed the Idle (1) arm; P3.55 added
 // the Collecting (2) + Confirm (3) arms; P3.56 added the Targets+Destination (4/5) arm; P3.57 added the
@@ -123,17 +124,26 @@ export function App() {
   const dispatch = useAppStore((state) => state.dispatch);
 
   // §5.2: a run can be over between the two clicks of a double click, and the second one then lands on the next
-  // screen. There it presses nothing: a series keeps the screen it began on, and the time of its last click.
-  const series = useRef({ screen: machine.tag, last: -Infinity });
-  const onClickCapture = (event: MouseEvent): void => {
-    const { screen, last } = series.current;
-    const goesOn = event.detail > 1 && event.timeStamp - last <= SERIES_GAP_MS;
-    series.current = { screen: goesOn ? screen : machine.tag, last: event.timeStamp };
-    if (series.current.screen !== machine.tag) {
+  // screen. There it presses nothing: a press that goes on with a series keeps the screen on which that series began.
+  const series = useRef({ screen: machine.tag, at: -Infinity, x: 0, y: 0 });
+  const note = ({ timeStamp: at, clientX: x, clientY: y }: PointerEvent): void => {
+    const last = series.current;
+    const goesOn = at - last.at <= SERIES_MS && Math.hypot(x - last.x, y - last.y) <= SERIES_PX;
+    series.current = { screen: goesOn ? last.screen : machine.tag, at, x, y };
+  };
+  const check = (event: MouseEvent): void => {
+    // 0 is a key, which has no press.
+    if (event.detail > 0 && series.current.screen !== machine.tag) {
       event.preventDefault();
       event.stopPropagation();
     }
   };
 
-  return <main onClickCapture={onClickCapture}>{screenFor(machine, dispatch)}</main>;
+  // As high as the window, for the presses below the content; `absolute`, because 100vh would count scroll bars in.
+  // It goes by `pointerdown`, because a disabled button gets no `click`.
+  return (
+    <main className="absolute min-h-full w-full" onPointerDownCapture={note} onClickCapture={check}>
+      {screenFor(machine, dispatch)}
+    </main>
+  );
 }

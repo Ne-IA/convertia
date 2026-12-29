@@ -204,7 +204,7 @@
   > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
   > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
   > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
-  > A driver that moves a real mouse: two presses on one spot within a second can count as one series, and then the second does nothing on a new screen (§5.2).
+  > A driver that moves a real mouse: two presses within half a second and 16 px count as one series, and the second one does nothing on a new screen (§5.2).
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
@@ -507,6 +507,7 @@
     > Watchdog per §5.2 row 12 (a) and the §5.8 silence bullet: on silence past a named interval it calls C16 (P4.50.2); `Running` keeps waiting, `Finished` re-fetches C8, and `Unknown`, a rejected call or a call that does not settle within its own named bound fires `onRunFault`. Every threshold is a named constant tagged `[Build-Session-Entscheidung: P4.50.3]`.
     > The watch starts with the C6 call (§5.8), and its `RunId` until `RunStarted` is C6's answer; with neither there is none to ask with, and `onRunFault` fires. For a C6 that rejects, `onRunFault` counts only until `RunStarted`.
     > A `Finished` before any `RunStarted` finds the machine in Targets or RerunPrompt: dispatch `runStarted`, then `runFinished`.
+    > A C6 that was only slow can still send its `RunStarted` when the fault screen already stands. That run must not go on unseen; this box decides what the event does there.
     > Tests: a quiet-but-alive run never reaches state 12; a panicking run task, a rejected C16 call and a C16 call that never settles (after its bound) each do; a `Finished` answer re-fetches C8.
 
 ## Generic bundle-time build assertions (§6.1.3)
@@ -719,6 +720,7 @@
   > Store extension (over P1.31.2/P3.58, no new seam; today `ItemRow` has no `stage` and the `itemProgress` arm keeps only `fraction`): `ItemRow` gains `stage: JobStage | null`, `null` from `itemStarted` (none is synthesised), set from `ItemProgress.stage`, kept across the `itemFinished` merge.
   > A `null`-fraction row with a stage renders the staged bar; one with a `null` stage is the pre-first-tick running row.
   > It gathers every event of a run, not only the `itemProgress` ticks, into animation-frame updates (§5.8 *Throttling for large batches*): today each one is a store write that draws the whole list anew, and with 2,000 small files the window is frozen for 11 to 14 s after the end of the run (measured, release build).
+  > Same commit: the sentence in §5.8 *Throttling for large batches*, which names the `itemProgress` ticks alone.
   > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`; each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70). The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
 - [ ] **P4.67** [UI] Build the cancel surface + the optimistic→confirmed round-trip + the 7a Cancelling sub-state · §1.11 §5.8 §5.3 §5.2 · G33a
   needs: P4.66, P4.10, P4.78
@@ -872,7 +874,7 @@
   > (i) State 11 `AppCloseRequested`: an overlay variant carrying the underlying Converting state with its cancelling bit. Cells: 7/7a + close-requested → 11; Stay → the underlying 7 or 7a (§5.6(a)); Quit → stays 11 (the backend exit ends the process, §7.3.3).
   > The cells §5.2 leaves undefined (11 × run-finished, run-fault, a repeated close-requested) derive from §7.3.3 ("batch continues") under a decision tag, or escalate. The same box adds the `App.tsx` `screenFor` arm for 11 rendering the underlying Converting screen (P4.67.1 overlays QuitConfirm); the Msg names are a `[Build-Session-Entscheidung: P4.78]`.
   > (ii) The §5.4/§5.8 fresh-intake arms: Confirm (3), Targets/Destination (4/5), Summary (8), Unsupported (10) and AppFault (12) → Collecting on an intake nudge, discarding the left state, via `intakeEntryMsg` in `src/lib/ipc/events.ts` extended to the full §5.4 set; a non-intake state drains with C1's `discard` flag (§5.4; the BusyNotice is P8.1.1's).
-  > A nudge between the C6 call and `RunStarted` is taken the non-intake way: in Collecting and Confirm that run would go on unseen, in the next Targets it would join the wrong batch. A test holds `RunStarted` back.
+  > A nudge between the C6 call and `RunStarted` is taken the non-intake way: in Collecting and Confirm that run would go on unseen, in the next Targets it would join the wrong batch. A test holds `RunStarted` back. §5.4 counts Targets among the fresh-intake states (`[DECIDED]`), so this box changes §5.4 there as well.
   > (iii) Same commit: the slice comments in `machine.ts`, `store.ts`, `App.tsx`, `App.test.tsx` and `events.ts` that home these cells here, with the `events.test.ts` state-10-not-drainable leg replaced under `[Test-Change: P4.78 — old-obsolete+new-correct, §5.4]`.
   > (iv) The §5.4 *Launch-time intake* entry and the §0.6 `NothingPending` arm: the Rust variant and C1's `discard` flag with the empty-buffer return (their docs, tests and `xtask codegen` move with them), the machine arm, and the mount drain's first-`onScan`-tick entry into Collecting under the nudge path's stale-walk guard; `launchCollectingState` retires.
   > While the mount drain is in flight, `Idle` takes a nudge the non-intake way (a `discard` drain, §5.4 *Launch-time intake*).

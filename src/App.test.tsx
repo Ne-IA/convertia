@@ -86,6 +86,8 @@ describe("App — §7.2.1 step 8 (hand to the §5.2 Idle UI)", () => {
     // §5.2 Idle empty-state: the `<main>` landmark boots (the step-8 handoff surface; the §5.7 reassurance copy
     // + the per-state screens land P3–P8, so the landmark is the P2 contract).
     expect(container.querySelector("main")).not.toBeNull();
+    // As high as the window, so that no press passes it by (§5.2).
+    expect(container.querySelector("main")?.className).toBe("absolute min-h-full w-full");
     // §5.8: App subscribes the three `app://` listeners (P2.120) directly on mount, and — once the subscription
     // settles — fires the §7.8.1 readiness drain (P2.60/P2.61), each exactly once.
     expect(subscribeAppEvents).toHaveBeenCalledTimes(1);
@@ -318,7 +320,7 @@ describe("App — §5.2 screen router (P3.55)", () => {
   });
 
   // A run can be over between the two clicks of a double click, so the second one can land on the next screen (§5.2).
-  describe("a series of clicks", () => {
+  describe("a series of presses", () => {
     const preflight = { estTotalOutputBytes: 0, estTotalScratchBytes: 0, upFrontFail: null };
     const plan: Planned = {
       set: singleSet,
@@ -344,62 +346,58 @@ describe("App — §5.2 screen router (P3.55)", () => {
       targets: { tag: "targets", plan },
       rerunPrompt: { tag: "rerunPrompt", plan, rerun: { equivalentCount: 2 } },
       converting: { tag: "converting", runId: "run-1", cancelling: false, set: singleSet },
+      cancelling: { tag: "converting", runId: "run-1", cancelling: true, set: singleSet },
       summary: { tag: "summary", result, set: singleSet },
     } satisfies Record<string, State>;
 
-    const show = (name: keyof typeof screens): void => {
+    const show = (name: keyof typeof screens) =>
       act(() => useAppStore.setState({ machine: screens[name] }));
-    };
-    // `detail` is the number the system gives the click in its series, `at` its time in ms. Returns whether the
-    // browser may still do with it what it does by itself (tick a box, follow a link).
-    const click = (name: string, detail: number, at: number): boolean => {
-      const button = screen.getByRole("button", { name });
-      const event = createEvent.click(button, { detail });
-      Object.defineProperty(event, "timeStamp", { value: at });
-      return fireEvent(button, event);
+    // A press on a button at this time (ms) and place, as the browser tells it: `pointerdown`, then `click`, which a
+    // disabled button does not get. `detail` 0 is a key: it has no press. Returns whether the click may act.
+    // The button keeps the press for itself, the window sees it all the same.
+    const press = (name: string, at: number, x = 100, y = 100, detail = 1): boolean => {
+      const button = screen.getByRole<HTMLButtonElement>("button", { name });
+      const down = createEvent.pointerDown(button, { clientX: x, clientY: y });
+      Object.defineProperty(down, "timeStamp", { value: at });
+      button.addEventListener("pointerdown", (event) => event.stopPropagation());
+      const pressed = detail === 0 || fireEvent(button, down);
+      return pressed && !button.disabled && fireEvent.click(button, { detail });
     };
     const done = () => [useAppStore.getState().machine.tag, cancelOrOpen.mock.calls.length];
 
-    beforeEach(() => {
-      render(<App />);
-    });
-
+    // Each row ends with the press that works at once: a later one, one that lies elsewhere, a key.
+    // [Test-Change: P4.107 — old-obsolete+new-correct, §5.2] Time and place decide, not the number of the click.
     it.each([
-      ["rerunPrompt", "Skip", "summary", "Convert more", 1],
-      ["rerunPrompt", "Skip", "summary", "Open folder", 0],
-      ["targets", "Convert", "converting", "Cancel", 1],
-    ] as const)("begun on %s with %s, on %s does not press %s", (from, first, to, next, fresh) => {
-      show(from);
-      click(first, 1, 5000);
-      show(to);
-      const before = done();
-      for (const detail of [2, 3, 4]) {
-        expect(click(next, detail, 4100 + detail * 900)).toBe(false);
-        expect(done()).toEqual(before);
-      }
-      // A first click (1) and a key (0) press at once.
-      expect(click(next, fresh, 7701)).toBe(true);
-      expect(done()).not.toEqual(before);
-    });
+      ["rerunPrompt", "Skip", "summary", "Convert more", 7001, 127, 139, 1],
+      ["rerunPrompt", "Skip", "summary", "Open folder", 6501, 143, 140, 1],
+      ["targets", "Convert", "converting", "Cancel", 6501, 127, 139, 0],
+      ["cancelling", "Cancelling…", "summary", "Open folder", 7001, 127, 139, 1],
+    ] as const)(
+      "begun on %s by %s, on %s does not press %s",
+      (from, first, to, next, at, x, y, detail) => {
+        render(<App />);
+        show(from);
+        [4000, 4500, 5000].forEach((time) => press(first, time));
+        show(to);
+        const before = done();
+        for (const n of [1, 2, 3]) {
+          expect(press(next, 5000 + n * 500, 100 + n * 9, 100 + n * 13)).toBe(false);
+          expect(done()).toEqual(before);
+        }
+        expect(press(next, at, x, y, detail)).toBe(true);
+        expect(done()).not.toEqual(before);
+      },
+    );
 
     it("goes on pressing on the screen it began on: the list of files opens and closes", () => {
+      render(<App />);
       show("confirm");
-      click("Show 0 files", 1, 5000);
-      click("Hide 0 files", 2, 5150);
-      click("Show 0 files", 3, 5300);
+      press("Show 0 files", 10, 0, 0);
+      press("Hide 0 files", 150, 0, 0);
+      press("Show 0 files", 300, 0, 0);
       expect(screen.getByRole("button", { name: "Hide 0 files" })).not.toBeNull();
     });
-
-    it("begins with its second click when the window never got the first (macOS, to the front)", () => {
-      show("confirm");
-      click("Cancel", 2, 10);
-      expect(done()[0]).toBe("idle");
-      show("targets");
-      click("Convert", 1, 5000);
-      show("summary");
-      click("Convert more", 2, 6001);
-      expect(done()[0]).toBe("idle");
-    });
+    // [Test-Change: P4.107 — old-obsolete+new-correct, §5.2] A first click with the number 2 is nothing special any more.
   });
 });
 
