@@ -366,7 +366,6 @@ describe("App — §5.2 screen router (P3.55)", () => {
     const done = () => [useAppStore.getState().machine.tag, cancelOrOpen.mock.calls.length];
 
     // Each row ends with the press that works at once: a later one, one that lies elsewhere, a key.
-    // [Test-Change: P4.107 — old-obsolete+new-correct, §5.2] Time and place decide, not the number of the click.
     it.each([
       ["rerunPrompt", "Skip", "summary", "Convert more", 7001, 127, 139, 1],
       ["rerunPrompt", "Skip", "summary", "Open folder", 6501, 143, 140, 1],
@@ -397,7 +396,6 @@ describe("App — §5.2 screen router (P3.55)", () => {
       press("Show 0 files", 300, 0, 0);
       expect(screen.getByRole("button", { name: "Hide 0 files" })).not.toBeNull();
     });
-    // [Test-Change: P4.107 — old-obsolete+new-correct, §5.2] A first click with the number 2 is nothing special any more.
   });
 });
 
