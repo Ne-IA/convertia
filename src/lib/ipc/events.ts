@@ -348,7 +348,7 @@ export interface ConversionRunHandlers {
  * **unexpectedly**"). A structured §0.4.3 `IpcError` (Throw-mode surfaces a business `Err(IpcError)` as a
  * rejection — a documented, EXPECTED error, e.g. a stale `CollectedSetId`) is **not** app-level: it re-throws
  * unsignalled for the caller to route (the §5.3 `CommandError`, P3.53). An OPAQUE (non-`IpcError`) rejection is
- * the "core panic / IPC drop" case → `onRunFault` (→ AppFault, state 12, but only until `RunStarted`: P4.50.3).
+ * the "core panic / IPC drop" case → `onRunFault` (→ AppFault, state 12, but only until `RunStarted`, §5.8).
  * Either way the rejection is **re-thrown** — the seam NOTIFIES, it never swallows the failure. The CALLER (the
  * §5.2 Convert transition) is live from P3.56/P3.57 ({@link runConversion}), which invokes this once the
  * batch/target/destination are chosen;
@@ -392,7 +392,7 @@ export async function startConversionRun(
     // surfaces a business `Err(IpcError)` as a rejection) is the DOCUMENTED error contract, NOT a disconnect,
     // so it re-throws unsignalled for the caller to route (the §5.3 `CommandError`, P3.53). An OPAQUE
     // (non-`IpcError`) rejection is the "core panic / IPC drop" case → `onRunFault` (AppFault, state 12, but only until
-    // `RunStarted`: P4.50.3).
+    // `RunStarted`, §5.8).
     if (!isIpcError(fault)) {
       handlers.onRunFault?.();
     }

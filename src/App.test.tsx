@@ -86,8 +86,6 @@ describe("App — §7.2.1 step 8 (hand to the §5.2 Idle UI)", () => {
     // §5.2 Idle empty-state: the `<main>` landmark boots (the step-8 handoff surface; the §5.7 reassurance copy
     // + the per-state screens land P3–P8, so the landmark is the P2 contract).
     expect(container.querySelector("main")).not.toBeNull();
-    // As high as the window, so that no press passes it by (§5.2).
-    expect(container.querySelector("main")?.className).toBe("absolute min-h-full w-full");
     // §5.8: App subscribes the three `app://` listeners (P2.120) directly on mount, and — once the subscription
     // settles — fires the §7.8.1 readiness drain (P2.60/P2.61), each exactly once.
     expect(subscribeAppEvents).toHaveBeenCalledTimes(1);
@@ -328,6 +326,8 @@ describe("App — §5.2 screen router (P3.55)", () => {
       }
       return !button.disabled && fireEvent.click(button, { detail });
     };
+    // What lies under the pointer beside and below the content.
+    const ground = document.documentElement;
     const done = () => [useAppStore.getState().machine.tag, cancelOrOpen.mock.calls.length];
 
     // The first button is held for 0.6 s while the hand slides, so that only the release is near enough. Each row ends
@@ -340,7 +340,7 @@ describe("App — §5.2 screen router (P3.55)", () => {
     ] as const)(
       "begun on %s by %s, on %s does not press %s",
       (from, first, to, next, at, x, y, detail) => {
-        const main = render(<App />).getByRole("main");
+        render(<App />);
         show(from);
         // Nothing was pressed yet, and this click has no press of its own.
         expect(fireEvent.click(screen.getByText(first), { detail: 1 })).toBe(true);
@@ -349,17 +349,19 @@ describe("App — §5.2 screen router (P3.55)", () => {
         const before = done();
         for (const n of [1, 2, 3]) {
           expect(press(next, 5000 + n * 500, 100 + n * 9, 100 + n * 13)).toBe(false);
+          // For the browser a hand that moves makes single clicks, and one that rests goes on counting.
+          expect(press(next, 5000 + n * 500, 100 + n * 9, 100 + n * 13, n + 1)).toBe(false);
           expect(done()).toEqual(before);
         }
         // Let go over the window, but pressed outside.
-        tell(main, createEvent.pointerUp(main, { clientX: 127, clientY: 139 }), 6501);
+        tell(ground, createEvent.pointerUp(ground, { clientX: 127, clientY: 139 }), 6501);
         expect(press(next, at, x, y, detail)).toBe(true);
         expect(done()).not.toEqual(before);
       },
     );
 
     it("works on the screen it began on, a key and a click without a press on the next one too", () => {
-      const main = render(<App />).getByRole("main");
+      render(<App />);
       show("confirm");
       press("Show 0 files", 10, 0, 0);
       press("Hide 0 files", 150, 0, 0);
@@ -367,8 +369,8 @@ describe("App — §5.2 screen router (P3.55)", () => {
       expect(screen.getByRole("button", { name: "Hide 0 files" })).not.toBeNull();
       show("cancelling");
       press("Cancelling…", 5000);
-      // Pressed here, but let go outside the window. No click has used up either of the two.
-      tell(main, createEvent.pointerDown(main, { clientX: 109, clientY: 113 }), 5400);
+      // The right button, whose menu takes the release. No click has used up either of the two.
+      tell(ground, createEvent.pointerDown(ground, { clientX: 109, clientY: 113 }), 5400);
       show("summary");
       expect(press("Open folder", 5401, 100, 100, 0)).toBe(true);
       expect(fireEvent.click(screen.getByText("Open folder"), { detail: 1 })).toBe(true);

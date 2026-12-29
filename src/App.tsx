@@ -120,12 +120,6 @@ export function App() {
   const dispatch = useAppStore((state) => state.dispatch);
 
   // The second click of a double click stays with the screen it began on (§5.2).
-  const presses = usePressSeries(machine.tag);
-
-  // As high as the window, for the presses below the content; `absolute`, because 100vh would count scroll bars in.
-  return (
-    <main className="absolute min-h-full w-full" {...presses}>
-      {screenFor(machine, dispatch)}
-    </main>
-  );
+  usePressSeries(machine.tag);
+  return <main>{screenFor(machine, dispatch)}</main>;
 }

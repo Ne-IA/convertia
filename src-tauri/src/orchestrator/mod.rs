@@ -1648,7 +1648,7 @@ pub enum ConversionEvent {
 pub struct RunStarted {
     /// The run this telemetry belongs to (§0.4.4).
     pub run_id: RunId,
-    /// QUEUED (eligible) items only — the P2.37.1 denominator (see the struct doc).
+    /// QUEUED items only — the P2.37.1 denominator (see the struct doc).
     pub total_items: u32,
     /// The conservative worst-case re-encode flag — always a definite `bool` (P2.37.2).
     pub will_reencode: bool,
@@ -1722,7 +1722,7 @@ pub struct BatchProgress {
     pub run_id: RunId,
     /// Completed queued items (the numerator) — pre-flight skips excluded.
     pub done: u32,
-    /// QUEUED (eligible) items only — equals `RunStarted.total_items` (P2.37.3).
+    /// QUEUED items only — equals `RunStarted.total_items` (P2.37.3).
     pub total: u32,
 }
 
@@ -2493,7 +2493,7 @@ pub(crate) async fn run_conversion(
         }
     }
 
-    // §0.4.2 `RunStarted` — `total_items` = QUEUED (eligible) count only (excludes pre-flight skips); the
+    // §0.4.2 `RunStarted` — `total_items` = QUEUED count only (excludes pre-flight skips); the
     // `BatchProgress.total` denominator. CSV/TSV is never re-encode → `will_reencode: false` (§2.9.2).
     let total = u32::try_from(queue_order(&batch).count()).unwrap_or(u32::MAX);
     on_progress

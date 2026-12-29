@@ -571,7 +571,7 @@ export type BatchProgress = {
 	runId: RunId,
 	/**  Completed queued items (the numerator) — pre-flight skips excluded. */
 	done: number,
-	/**  QUEUED (eligible) items only — equals `RunStarted.total_items` (P2.37.3). */
+	/**  QUEUED items only — equals `RunStarted.total_items` (P2.37.3). */
 	total: number,
 };
 
@@ -2002,7 +2002,7 @@ export type RunResult = {
 export type RunStarted = {
 	/**  The run this telemetry belongs to (§0.4.4). */
 	runId: RunId,
-	/**  QUEUED (eligible) items only — the P2.37.1 denominator (see the struct doc). */
+	/**  QUEUED items only — the P2.37.1 denominator (see the struct doc). */
 	totalItems: number,
 	/**  The conservative worst-case re-encode flag — always a definite `bool` (P2.37.2). */
 	willReencode: boolean,

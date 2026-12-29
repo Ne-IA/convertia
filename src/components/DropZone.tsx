@@ -94,7 +94,7 @@ export function DropZone({
   // `preventDefault` on enter/over/drop stops the WebView navigating to a dropped file; the DOM drop merely
   // clears the affordance and NEVER ingests (the Rust WindowEvent::DragDrop handler already funnelled the paths
   // core-side, P3.77 — a WebView ingest would double it). Whether these DOM events fire on the real platform
-  // WebView with `dragDropEnabled: true` is the §5.4 premise; the run that drops a file in the real window is P4.106's.
+  // WebView with `dragDropEnabled: true` is the §5.4 premise; only a run that drops a file in the real window shows it.
   const onDragEnter = (event: DragEvent<HTMLButtonElement>): void => {
     event.preventDefault();
     if (!disabled) {
