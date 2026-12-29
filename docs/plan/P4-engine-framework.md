@@ -236,6 +236,7 @@
   > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
   > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen.
   > A double click on the empty drop area opens two file dialogs.
+  > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom the plan is).
   > On macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
 - [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
   needs: P4.114
@@ -789,7 +790,7 @@
     > ProgressList per its §5.6.1(1) row and the §5.6 terminal-transition rule (each item and the aggregate bar; the indeterminate row's `aria-busy` cleared on terminal). P4.66's staged bar is visual only and exposes no implicit value (never a native `<progress value>`); the 7a last-value freeze is P4.67's.
     > DestinationBar Convert/Change labelled and keyboard-operable, focus moved to Convert only the first time it appears for the batch, never on a debounced C4 re-call (§5.6); OpenActions' split-divert two buttons keyboard-operable.
     > The §5.6 Summary focus order on entering state 8 (§5.6.1(3) row 8) over P4.69's windowed list: a row target is scrolled into the window and rendered before focus is set.
-    > The Enter that pressed "Skip" or "Convert" can still be down then, as a run can be over in milliseconds: its repeat must not press the button that has just got the focus.
+    > The Enter that pressed "Skip" or "Convert" can still be down then, as a run can be over in milliseconds: its repeat must not press the button that has just got the focus. The same holds for the Enter that pressed "Continue" when the focus goes to Convert.
     > §5.10 workflow chords (the leg `TargetsScreen`, `SummaryScreen`, `OpenActions` and `strings/ui.ts` assign here): bind the P1.40 `a11y/keymap.ts` entries via `matchesAccelerator`, each firing its button's handler, never a second path.
     > Bindings: `startOver` → `cancel` in 4/5 and `convertMore` in 8; `backToConfirm` → `back` in 4/5; `changeDestination` → the C2b→C5 path in 4/5; `convert` → the Convert handler in 4/5 once the destination shows, never while disabled; `openOutputFolder` → the common-root C9 in 8; `openOutputFile` → P4.68's "Open file" C9 in 8 when exactly one output exists.
     > Every binding keys on the active §5.2 state per the §5.10 *Available in* column, never on mount (Targets/Destination stay mounted-but-inert under RerunPrompt (6), §5.3). P4.70.4's §5.6(c) suppression and P4.74's Toggle-Advanced chord use this one gate, never a per-component guard.
