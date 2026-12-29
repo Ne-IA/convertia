@@ -253,10 +253,9 @@ build-time mechanics that realise them**:
   row `id` each line configures (a compiled group legitimately spans SEVERAL tarballs, and FFmpeg's
   configure line is not LAME's — nor is FFmpeg's build system libvips's: FFmpeg ships a
   handwritten `configure` with no `configure.ac`, libvips is Meson, libheif and poppler are CMake, so
-  the build system is declared per source and never guessed), filled by the named compile boxes
-  (the P4.89 act first — libvips in the minimal PNG closure — then the P5–P7 compile boxes) — so
-  the §6.1.3 assertions cross-check the produced
-  artifact against the line that produced it, and a group or source with no declared line is
+  the build system is declared per source and never guessed), filled by the named compile
+  boxes — so the §6.1.3 assertions cross-check the produced artifact against the line that
+  produced it, and a group or source with no declared line is
   refused rather than built with a default one. **One tarball is one build:** rows sharing an
   `upstream_url` (`ffmpeg` and `ffprobe`) are ONE compile that produces both, so exactly one of
   them carries the line that configures it. The digest-pinned per-OS/triple

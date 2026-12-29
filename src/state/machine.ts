@@ -195,7 +195,7 @@ export type Msg =
   /** A CONVERTING-scoped §5.8/§2.13.3 backend disconnect — the run's `ConversionEvent` Channel goes silent or
    *  the C7 cancel round-trip drops — an app-level fault in place of Summary → AppFault (handled ONLY in
    *  Converting, below). A PRE-Converting C6 `start_conversion` OPAQUE reject (from Targets/RerunPrompt, §5.8
-   *  `startConversionRun.onRunFault`) instead dispatches the `appFault` WILDCARD (→ AppFault from any state); a
+   *  `startConversionRun.onRunFault`) takes the `appFault` WILDCARD instead (→ AppFault from any state; P4.50.3); a
    *  STRUCTURED §0.4.3 `IpcError` pre-run reject is the §5.3 `CommandError` inline slot (§5.2 state-12), not a fault. */
   | { readonly type: "runFault"; readonly fault: AppFault };
 

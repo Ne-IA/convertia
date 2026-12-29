@@ -80,8 +80,8 @@ const outputPlan = {
 };
 
 // A typed §5.2 `targets`-state `Planned` (the held FormatPicker + DestinationBar plan) for the P3.56 re-plan /
-// change-destination / convert façade tests — these dispatch `planResolved` / `destinationResolved`, which the
-// machine only takes from `targets`, so the store must be seated in a real `targets` state.
+// change-destination / convert façade tests — the first two dispatch `planResolved` / `destinationResolved`, which
+// the machine only takes from `targets`, so the store must be seated in a real `targets` state.
 const plannedFixture: Planned = {
   set: singleSet,
   offer: { set: "cs1", targets: [], defaultTarget: { format: "tsv" } },

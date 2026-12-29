@@ -145,7 +145,7 @@ per-item outcome); the machine only sequences the user through them.
 | 9 | `MixedDropRefusal` | the drop/folder contained >1 source format (§1.3 pre-flight) | **hard refusal**, not a partial convert: lists the formats found + counts ("Found 30 JPG, 12 PNG, 3 PDF"), asks to **re-drop a single format**; explicitly **no** "just convert the JPGs" affordance in v1 (parked). **`[DECIDED]` the refusal screen renders an active `DropZone` as its primary action** (plus a Dismiss) so a **fresh single-format drop/pick goes straight to `Collecting`** without a Dismiss-to-Idle round-trip | **re-drop (onto the screen's DropZone) → `Collecting`**; **Dismiss → `Idle`** |
 | 10 | `Unsupported` / `Unreadable` | detection says *real but unsupported type* (`CollectedSet::Unsupported { detected }`) or *uncertain/conflicting* (`CollectedSet::Uncertain { note }`, §1.2), or every collected item was unreadable/gone, **or** a `CollectedSet::Empty { skipped }` (all files filtered out / nothing eligible) | plain message keyed to the variant: **Unsupported** → *"Can't convert this type — detected: X"* (renders `Unsupported.detected`); **Uncertain** → *"Couldn't tell what this file is"* **followed by the variant's `Uncertain.note`** as a calm secondary line (the §1.2 reason, so the payload is never dropped); **Empty** → *"Nothing here I can convert"* — and for the Empty case, when `skipped` is non-empty, a **per-reason tally** derived from `Empty.skipped` (§0.6/§1.3, using the §0.6 `SkipReason` set): *"N files, none convertible (M unreadable, K unsupported, …)"*; an all-hidden drop is `Empty { skipped: vec![] }` → the plain "only hidden files were found" copy, no tally; never an empty target list, never a hang. **Focus on entry:** focus lands on the **Dismiss button** (so **Enter** activates it → `Idle`); the heading is announced via its `aria-live="assertive"` region (not by focusing it — a `tabindex=-1` heading would make Enter a no-op, §5.3/§5.6). Esc/Dismiss returns focus to the `DropZone` (§5.10) | dismiss → `Idle` |
 | 11 | `AppCloseRequested` (overlay over `Converting`) | the OS window-close was intercepted mid-run → backend emits **`app://close-requested`** (§0.4.2 / §7.3.2) | a calm confirm **interstitial over** `Converting`: *"A conversion is in progress. Quit anyway? Files already finished are kept; the one in progress will be discarded."* — **Quit** / **Stay**; **Enter = Stay** (safe default), **Esc** cancels the close | **Stay** → back to `Converting`; **Quit** → C15 `confirm_quit` (§0.4.1): the backend runs cancel+cleanup+exit (§7.3.3) → app exits |
-| 12 | `AppFault` | **three entry classes `[DECIDED]`:** **(a) the run path** — the run's Channel stays silent past the named watchdog interval and C16 `get_run_liveness` answers `unknown`, rejects or does not settle within its own named bound (`running` keeps waiting; `finished` re-fetches C8), or the C7 Promise, or until `RunStarted` the C6 one, rejects unexpectedly (core panic, IPC drop during a run — §2.13/§5.8), in place of `Summary`; **(b) the app-level `app://fault` faults** (startup engine-missing, damaged bundle, no writable scratch), which reach this state via the §5.2 **wildcard** edge from ANY state (§2.13.3's P2.109 `[DECIDED]` block routes `EngineMissing`/`BundleDamaged`/`ScratchUnavailable` here); **(c) an opaque command rejection** — a user-initiated command other than C6/C7 whose Promise rejects without a structured `IpcError`, entered from the state that issued it (the §5.3 CommandError rule). A **structured** `IpcError` from a user-initiated command does **NOT** escalate to AppFault — it renders in the current screen's **`CommandError`** slot (the §5.3 CommandError rule), since recovery is local (SSOT-faithful "fail clearly" without a full-screen takeover) | plain **no-stack-trace** message + **Start over**; never fabricates per-item outcomes for items it never heard back about. **The message is per ENTRY CLASS `[DECIDED — re-cut 2026-07-16 by the P3.60 ruling]`:** an **`app://fault`** carries a DTO, so the screen renders its **`AppFault.message` VERBATIM** (the §2.13.5 line — §5.7; see the `AppFaultNotice` component contract); the **run path** carries **no** DTO (the core emits nothing on this path, §2.13.3), so it renders the §5.8 **chrome** line — *"Something went wrong and the conversion stopped. Your original files are safe and untouched."* — whose renderer + machine carrier are **P4.50**'s; class (c) carries no DTO either, and no conversion stopped, so it renders only that line's second sentence, *"Your original files are safe and untouched."* (§5.8). *(Pre-P3.60 this cell gave the chrome literal as state 12's single primary content; its true scope is the run-path class — a damaged-bundle user must read the actionable §2.13.5 line, not "the conversion stopped".)* | **Start over** (Ctrl/⌘+N) → `Idle` |
+| 12 | `AppFault` | **three entry classes `[DECIDED]`:** **(a) the run path** — the run's Channel stays silent past the named watchdog interval and C16 `get_run_liveness` cannot be asked (no `RunId` yet), answers `unknown`, rejects or does not settle within its own named bound (`running` keeps waiting; `finished` re-fetches C8), or the C7 Promise, or until `RunStarted` the C6 one, rejects unexpectedly (core panic, IPC drop during a run — §2.13/§5.8), in place of `Summary`; **(b) the app-level `app://fault` faults** (startup engine-missing, damaged bundle, no writable scratch), which reach this state via the §5.2 **wildcard** edge from ANY state (§2.13.3's P2.109 `[DECIDED]` block routes `EngineMissing`/`BundleDamaged`/`ScratchUnavailable` here); **(c) an opaque command rejection** — a user-initiated command other than C6/C7 whose Promise rejects without a structured `IpcError`, entered from the state that issued it (the §5.3 CommandError rule). A **structured** `IpcError` from a user-initiated command does **NOT** escalate to AppFault — it renders in the current screen's **`CommandError`** slot (the §5.3 CommandError rule), since recovery is local (SSOT-faithful "fail clearly" without a full-screen takeover) | plain **no-stack-trace** message + **Start over**; never fabricates per-item outcomes for items it never heard back about. **The message is per ENTRY CLASS `[DECIDED — re-cut 2026-07-16 by the P3.60 ruling]`:** an **`app://fault`** carries a DTO, so the screen renders its **`AppFault.message` VERBATIM** (the §2.13.5 line — §5.7; see the `AppFaultNotice` component contract); the **run path** carries **no** DTO (the core emits nothing on this path, §2.13.3), so it renders the §5.8 **chrome** line — *"Something went wrong and the conversion stopped. Your original files are safe and untouched."* — whose renderer + machine carrier are **P4.50**'s; class (c) carries no DTO either, and no conversion stopped, so it renders only that line's second sentence, *"Your original files are safe and untouched."* (§5.8). *(Pre-P3.60 this cell gave the chrome literal as state 12's single primary content; its true scope is the run-path class — a damaged-bundle user must read the actionable §2.13.5 line, not "the conversion stopped".)* | **Start over** (Ctrl/⌘+N) → `Idle` |
 
 > **Mid-run skip vs pre-flight refusal — keep distinct (SSOT *Fail clearly*).**
 > `MixedDropRefusal` (state 9) and `Unsupported` (state 10) are **pre-flight** —
@@ -157,10 +157,10 @@ per-item outcome); the machine only sequences the user through them.
 
 > **The second click of a double click stays with its screen.** A run can be over within
 > milliseconds, so that click can land on the next screen, and there it presses nothing. The
-> window goes by time and place: a press within 16 px of the last one, and within half a second
-> after that one was let go, belongs to the screen on which that series of presses began,
-> whatever the last one landed on. A later press, one elsewhere, a key and a click that came
-> without a press work on every screen at once.
+> window goes by time and place: a press within 16 px of where the last one was let go, and
+> within half a second after that, belongs to the screen on which that series of presses began,
+> whatever the last one landed on. A later press, one elsewhere and a key work on every screen
+> at once, and so does a click without a press, unless the last press got no click.
 
 ### State diagram
 
@@ -245,16 +245,18 @@ per-item outcome); the machine only sequences the user through them.
 >   before or just as the UI mounts), so no interactive state is drawn as their source. The
 >   drawn `Converting → AppFault` edge ("Channel silent / fault") is the **run-path** class
 >   (§5.2 row 12 (a), §5.8): a silent Channel the C16 liveness check does not clear, or an
->   unexpected C6/C7 rejection. Before `RunStarted` the same edge starts in `Targets` or
->   `RerunPrompt`; the art does not draw that. The core emits nothing on that path (§2.13.3),
->   so a core panic or a lost IPC channel mid-run never arrives as `app://fault`. The wildcard is
+>   unexpected C7 rejection. Before `RunStarted` the same edge starts in `Targets` or
+>   `RerunPrompt`, for silence or an unexpected C6 rejection; the art does not draw that. The
+>   core emits nothing on that path (§2.13.3), so a core panic or a lost IPC channel mid-run
+>   never arrives as `app://fault`. The wildcard is
 >   recorded here so a Phase-3 reducer wires the global `app://fault → AppFault(12)`
 >   handler, not a Converting-only one.
 > - **An opaque command rejection enters AppFault (12) from the state that issued it.**
 >   Under the §5.3 CommandError rule a structured `IpcError` stays in the current screen.
->   An opaque C6/C7 rejection is entry class (a), the run path; an opaque rejection of any
->   other user-initiated command is entry class (c) (§5.2 row 12), from every state that
->   issues one. The art draws only the run-path `Converting → AppFault` edge.
+>   An opaque rejection of C7, or of C6 until `RunStarted`, is entry class (a), the run
+>   path; one of any user-initiated command but C6 and C7 is entry class (c) (§5.2 row 12),
+>   from every state that issues one. The art draws only the run-path
+>   `Converting → AppFault` edge.
 
 ### Patent-gapped / unavailable target rendering `[DECIDED — disabled-with-note, recommendation]`
 A target that the **§3.4 format×platform matrix** marks *unavailable on this
@@ -988,8 +990,9 @@ progress). Frontend behaviour:
   call that does not settle within its own named bound → state 12. So does silence when
   neither C6's answer nor an event has come: there is no `RunId` to ask with. A C7 Promise
   that rejects unexpectedly → state 12 as well, one of C6 only until `RunStarted` has come:
-  from then on the run's own events say how it went. No core heartbeat exists (§0.4.2), so a
-  quiet but live run never reaches state 12. There the UI shows a **plain app-level fault** message
+  from then on the run's own events say how it went. No core heartbeat exists (§0.4.2), so
+  silence alone never takes a run to state 12 while C16 answers `running`. In state 12 the UI
+  shows a **plain app-level fault** message
   (no stack trace, §2.13) in place of `Summary` — "Something went wrong and the conversion stopped. Your original files are safe and untouched." — and
   offers "Start over" (Ctrl/⌘+N) → `Idle`. It does **not** invent per-item outcomes for items
   it never heard back about.

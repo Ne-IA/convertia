@@ -348,9 +348,10 @@ export interface ConversionRunHandlers {
  * **unexpectedly**"). A structured §0.4.3 `IpcError` (Throw-mode surfaces a business `Err(IpcError)` as a
  * rejection — a documented, EXPECTED error, e.g. a stale `CollectedSetId`) is **not** app-level: it re-throws
  * unsignalled for the caller to route (the §5.3 `CommandError`, P3.53). An OPAQUE (non-`IpcError`) rejection is
- * the "core panic / IPC drop" case → `onRunFault` (→ AppFault, state 12). Either way the rejection is
- * **re-thrown** — the seam NOTIFIES, it never swallows the failure. The CALLER (the §5.2 Convert transition) is
- * live from P3.56/P3.57 ({@link runConversion}), which invokes this once the batch/target/destination are chosen;
+ * the "core panic / IPC drop" case → `onRunFault` (→ AppFault, state 12, but only until `RunStarted`: P4.50.3).
+ * Either way the rejection is **re-thrown** — the seam NOTIFIES, it never swallows the failure. The CALLER (the
+ * §5.2 Convert transition) is live from P3.56/P3.57 ({@link runConversion}), which invokes this once the
+ * batch/target/destination are chosen;
  * `onRunFault` itself is supplied by **P4.50**, not the caller ([Build-Session-Entscheidung: P3.60] — re-cut from
  * "the §5.2 Convert transition, P3.53" per the 2026-07-16 P3.60 ruling; see {@link ConversionRunHandlers}).
  */
@@ -390,7 +391,8 @@ export async function startConversionRun(
     // §5.8: only an UNEXPECTED rejection is an app-level fault. A structured §0.4.3 `IpcError` (Throw-mode
     // surfaces a business `Err(IpcError)` as a rejection) is the DOCUMENTED error contract, NOT a disconnect,
     // so it re-throws unsignalled for the caller to route (the §5.3 `CommandError`, P3.53). An OPAQUE
-    // (non-`IpcError`) rejection is the "core panic / IPC drop" case → `onRunFault` (AppFault, state 12).
+    // (non-`IpcError`) rejection is the "core panic / IPC drop" case → `onRunFault` (AppFault, state 12, but only until
+    // `RunStarted`: P4.50.3).
     if (!isIpcError(fault)) {
       handlers.onRunFault?.();
     }
@@ -424,9 +426,10 @@ function isIpcError(value: unknown): boolean {
  *
  * Fault handling follows the `advanceToTargets` precedent — no `onRunFault` handler is supplied here, so a C6
  * rejection (an opaque core/IPC drop OR a structured §0.4.3 `IpcError`) RE-THROWS to the §7.5.1 global
- * frontend-error bridge and leaves the machine in Targets (the user retries). The §5.2 fault routing rides the
- * boxes that build those surfaces: the `appFault` wildcard for an opaque pre-run C6 drop is **P4.50**'s, which
- * supplies `onRunFault` ([Build-Session-Entscheidung: P3.60] — re-cut from "P3.60 AppFault" per the 2026-07-16
+ * frontend-error bridge and moves nothing: before `RunStarted` the machine stays in Targets or RerunPrompt,
+ * after it the run's own events go on. The §5.2 fault routing rides the boxes that build those surfaces: the
+ * `appFault` wildcard for an opaque pre-run C6 drop is **P4.50**'s, which supplies `onRunFault`
+ * ([Build-Session-Entscheidung: P3.60] — re-cut from "P3.60 AppFault" per the 2026-07-16
  * P3.60 ruling, which leaves this DTO-less leg to P4.50; see {@link ConversionRunHandlers}), and the §5.3
  * `CommandError` slot for a structured reject is P4.69's. The SEAM is already live
  * ({@link ConversionRunHandlers}).

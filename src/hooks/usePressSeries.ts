@@ -22,15 +22,15 @@ export function usePressSeries(screen: State["tag"]) {
       const goesOn = at - last.at <= SERIES_MS && Math.hypot(x - last.x, y - last.y) <= SERIES_PX;
       series.current = { screen: goesOn ? last.screen : screen, at, x, y, pressed: true };
     },
-    // The next screen comes when the button is let go, so time and place count from there. A release whose press
-    // began outside the window changes nothing.
+    // The next screen comes when the button is let go, so time and place count from there. A release that finds no
+    // open press changes nothing.
     onPointerUpCapture: ({ timeStamp: at, clientX: x, clientY: y }: PointerEvent): void => {
       if (series.current.pressed) {
         series.current = { ...series.current, at, x, y };
       }
     },
-    // A click uses its press up, and one without a press passes. So does 0, a key, even after a press on a disabled
-    // button, which gets no click.
+    // A click uses the open press up, and one that finds none open passes. So does 0, a key, even after a press on a
+    // disabled button, which gets no click.
     onClickCapture: (event: MouseEvent): void => {
       const { screen: begunOn, pressed } = series.current;
       series.current.pressed = false;

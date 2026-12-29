@@ -564,7 +564,7 @@ export type Availability =
  *  `RunStarted.total_items` (P2.37.1), EXCLUDING pre-flight-skipped items. If `total` counted dropped-but-
  *  skipped items the bar could never reach 100%; skips are reconciled only at the §1.12 Summary. The equality
  *  `BatchProgress.total == RunStarted.total_items` is a §1.11 RUNTIME emission invariant the P3.48 conductor
- *  holds (both read the same `CollectedSet::Single.count`); P2.37.3 fixes the shared-`u32`-denominator field +
+ *  holds (both send the same count of the queue); P2.37.3 fixes the shared-`u32`-denominator field +
  *  its documented invariant. `done` is the completed-item numerator (also queued-only).
  */
 export type BatchProgress = {
@@ -1984,12 +1984,12 @@ export type RunResult = {
 /**
  *  `RunStarted` (§0.4.2) — the batch was accepted and the §1.9 queue built.
  *
- *  [Build-Session-Entscheidung: P2.37.1] **`total_items` = QUEUED (eligible) items only.** It equals the §1.3
+ *  [Build-Session-Entscheidung: P2.37.1] **`total_items` = QUEUED items only.** It equals the §1.3
  *  `CollectedSet::Single.count` (i.e. `items.len()` — NOT the internal `Grouping::Single.members`, never on the
- *  §0.6 wire), EXCLUDING pre-flight-skipped items (§1.1/§1.3, which never enter the §1.9 queue). It is the
- *  `BatchProgress.total` denominator (P2.37.3), so a skipped item never holds the bar below 100% — skips are
- *  reconciled only at the §1.12 Summary. The "= count" equality is a §1.9 RUNTIME emission rule the P3.48
- *  conductor enforces when it builds the queue; P2.37.1 fixes the FIELD + its documented denominator contract.
+ *  §0.6 wire) less the items a §2.5 "Skip" leaves out, EXCLUDING pre-flight-skipped items (§1.1/§1.3, which never
+ *  enter the §1.9 queue). It is the `BatchProgress.total` denominator (P2.37.3), so a skipped item never holds the
+ *  bar below 100% — skips are reconciled only at the §1.12 Summary. That count is a §1.9 RUNTIME emission rule the
+ *  P3.48 conductor enforces when it builds the queue; P2.37.1 fixes the FIELD + its documented denominator contract.
  *
  *  [Build-Session-Entscheidung: P2.37.2] **`will_reencode` is a non-optional `bool`, always definite.** A
  *  conservative source-container→target worst-case flag (§2.9.2 — re-encode *possible* ⇒ `true`), decided from

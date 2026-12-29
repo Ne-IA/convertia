@@ -31,7 +31,7 @@ vi.mock("./lib/ipc/events", () => ({
   // so this suite stays hermetic; its dispatch contract is `lib/ipc/events.test.ts`'s.
   consumeAppFault: () => undefined,
   // The §5.2 Idle screen (the P3.54 DropZone, rendered by App) imports the C2a `pickForIntake` façade; stub it
-  // so the Idle render stays hermetic (it fires only on a user action, which this suite does not exercise).
+  // so the Idle render stays hermetic (it fires only when somebody uses the DropZone, which no test here does).
   pickForIntake: () => Promise.resolve(),
   // The P3.55 Collecting (2) / Confirm (3) router arms are statically imported by App; stub their façade calls
   // (unused in the Idle render this suite exercises).

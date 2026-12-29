@@ -27,8 +27,9 @@
 > (§6.4.1) and the CJK/RTL/encoding corpus (§6.4.5), not UI localization, which the SSOT
 > defers.
 >
-> **Headed E2E stays in P9** (decided; the §6.5 gate keys on engine-level tests, and P4's
-> jsdom `vitest-axe` leg keeps the UI unit-testable).
+> **The rest of the headed E2E stays in P9** (decided; P4.106 drives the core flow first, the
+> §6.5 gate keys on engine-level tests, and P4's jsdom `vitest-axe` leg keeps the UI
+> unit-testable).
 >
 > Each phase's boxes are audited against the as-built codebase at the preceding phase's
 > sweep (test-strategy §11).
