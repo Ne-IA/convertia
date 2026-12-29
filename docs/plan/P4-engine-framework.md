@@ -215,8 +215,8 @@
 - [ ] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
   > Done when: both themes have no contrast error, measured with the real colours.
 - [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
-  > Done when: every sample comes out right or is refused in one plain sentence, and a file edited since the last run is converted without a question.
-  > It changes §2.5.1 in the open: the key there does not see that a file was edited.
+  > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
+  > It changes §2.5.1 in the open: the key there sees neither of the two.
 - [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
   needs: P4.106
   > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
@@ -229,13 +229,20 @@
   needs: P4.106, P4.113
   > Done when: none of them is left; what a crash left is gone after the next conversion in that folder, and the running file of a second computer in the same folder stays.
   > The last one changes §2.6.3, §2.7.2, §2.14.1 and §2.14.3 in the open: a lock that is absent here does not mean dead.
-  > Listed so far: after "Skip" the result says "All 0 files converted."; the window is told of the end of a run before the core has kept its result and let go of the run; on macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
+  > Listed so far, each seen in the built app unless its line says otherwise:
+  > Sentences that do not fit the number of files: "All 0 files converted." after "Skip", "All 1 files converted.", "You already converted these" when that holds for two of four.
+  > A start that is refused takes the files with it, so a second "Convert" is refused too.
+  > The window is told of the end of a run before the core has kept its result and let go of the run.
+  > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
+  > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen.
+  > A double click on the empty drop area opens two file dialogs.
+  > On macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
 - [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
   needs: P4.114
   > Done when: a full pass over the finished part of P1 to P4 finds nothing wrong any more.
 - [ ] **P4.116** [BUILD,RUST] Convert XLSX to PDF in the built app with LibreOffice — the largest program · §3.5.2 §3.3.3 §3.9.2 §6.5.1 · G31 G37
   needs: P4.113
-  > Done when: the values of a real workbook stand in the PDF, twenty files run in a row, size and start time are measured on the three OS, and its three cells are `reliable`.
+  > Done when: the values of a real workbook stand in the PDF, LibreOffice reaches neither the network nor another file, twenty files run in a row, size and start time are measured on the three OS, and its three cells are `reliable`.
   > Same commit: the comments in `pool/mod.rs` and `orchestrator/mod.rs` that call P7.10 the first box with a `serialised_only` engine.
 - [ ] **P4.117** [BUILD,RUST] Convert WAV to MP3 in the built app with FFmpeg — the first program built from source · §3.5.1 §3.3.3 §6.1.3 §6.5.1 · G31 G37
   needs: P4.116
@@ -252,7 +259,7 @@
   needs: P4.32, P1.17, P2.106.4
   > Scope: the §7.2.1 step-4 body over the delivered P1.17 `crate::platform::ensure_executable` (never re-authored), in the `ensure_engine_permissions` slot P2.106.4 put on the live `readiness_checks` spine; its verdict and the absent-sidecar rule are §7.2.1 step 4. The macOS quarantine path is P4.46.1's.
   > (1) The one engine-program table `[(EngineId, EngineProgram)]` in `crate::engines::program`, with the five `Sidecar` rows (FFmpeg, FFprobe, Poppler, Pandoc and ImageCore), and a handle-free walk over `&ProgramRoots` (fed from `program_roots()`) resolving each row through `resolve_program`.
-  > P4.42 reuses the table, and P7.4 adds the LibreOffice `ResourceBin` row (the §3.3.3 per-OS path) once P7.1 stages the tree and runs its realizability probe.
+  > P4.42 reuses the table. The LibreOffice `ResourceBin` row (the §3.3.3 per-OS path) belongs in it as soon as P4.116 has put LibreOffice into the app; the later of the two boxes adds it.
   > (2) The helper on each resolved path, with the call-site `NotFound` skip of §7.2.1 step 4.
   > (3) The helper has no non-test caller today and goes live through `readiness_checks` ← `run()`, so its two `expect(dead_code)` attributes are removed, not flipped, with the adjacent G70 `[Test-Change: P4.33 …]` tag; the P1/P2-era futurity comments in `platform/mod.rs` and `lib.rs` get `[Corrected by P4.33]` (plan-lint check 29).
   > Tests: a Unix temp exe-dir walk (a `0o644` fake sidecar becomes `+x`, an already-`+x` one is untouched, an absent one is skipped), the Windows no-op leg, and the §1.1a source-scan pin that step 4 calls the P1.17 helper.
@@ -417,7 +424,7 @@
   > Scope: the §7.2.3 out-of-band presence loop over the §3.3.1 expected bundled-binary list, filling the P2.106.3 `verify_engine_presence` slot (§7.2.1 step 3).
   > It iterates P4.33's typed engine-program table, never a second enumeration, resolving every row through `crate::engines::program::resolve_program` over the published `program_roots` (the one resolver the §1.7 spawn uses), never a bare-name `sidecar_path` pass.
   > §3.3.3 owns the name table and the Windows `.exe` rule (P4.32's `sidecar_binary_name`); §7.2.3 owns the FFprobe→FFmpeg roll-in (surfaced by P4.45); the in-bundle manifest is P4.43's input. Table rows the build does not declare are skipped (§7.2.3 *Build-window posture*).
-  > The LibreOffice row is the §3.3.3 per-OS `ResourceBin` (no `soffice` sidecar exists); P7.4 adds it once P7.1 stages the tree and runs its realizability probe. The P7.1 commit re-points the code still naming the bare `soffice` sidecar: `program.rs` (with a `[Test-Change: P7.1 …]`) and `stage-engines`. This box does not re-cut `program.rs`.
+  > The LibreOffice row is the §3.3.3 per-OS `ResourceBin` (no `soffice` sidecar exists); it stands in the table from P4.116 on. The P7.1 commit re-points the code still naming the bare `soffice` sidecar: `program.rs` (with a `[Test-Change: P7.1 …]`) and `stage-engines`. This box does not re-cut `program.rs`.
   > Class-closer: a structural test binds the table to the §3.2.3 registry: for every registered engine whose representative `plan()` yields a `Sidecar` or `ResourceBin` program (in-process engines have no row), that program equals the table row keyed on its own `EngineId` and is declared in the compiled `bundle` config.
 - [ ] **P4.43** [RUST] Build the integrity verifier — hash-on-first-launch + `engine-integrity.json` warm marker + cheap warm size/header check · §7.2.3 · G46 G29
   needs: P4.42, P4.41
@@ -736,6 +743,7 @@
   > `ConvertingScreen`'s disabled "Cancelling…" label, `cancellingRef` double-C7 guard and document-level Esc carry forward too; only the Cancel button renderer follows the P4.66 supersede, and this box adds no reducer cell.
   > Builds: (1) §5.6 focus-on-entry to the Cancel button on entering Converting (7); (2) the §5.6(d) 7a rule: the winding-down item's `role="progressbar"` keeps its last `aria-valuenow` until its terminal row, held across the P4.66 staged-bar rebuild.
   > For (1): the Enter that pressed "Convert" can still be down then, and its repeat must not press "Cancel".
+  > Cancel keeps its place while files finish: today it stands below the growing list, moves down with every file and leaves the window, so a mouse cannot stop a run of many quick files.
   > (3) A machine test pinning the delivered 7a arm on the P4.78-completed reducer (no new arm; the 7a↔11 cells are P4.78's (i)). G33a jsdom legs for (1) and (2).
   > Same commit (DoD 2): the ownership comments in `src/components/ConvertingScreen.tsx` (focus-on-entry is P4.67's, not P4.70.3's) and `src/components/ProgressList.tsx` (the §5.6(d) valuenow retention is P4.67's).
   - [ ] **P4.67.1** [UI,RUST] Build the QuitConfirm component (state 11, `app://close-requested`) — a focus-trapped `role="alertdialog"` over Converting, dispatching onto the P4.78 cells · §5.2 §5.3 §7.3.3 §7.3.2 §5.10 §5.6 §5.6.1 §0.4.1 · G29 G33a G57
@@ -788,6 +796,7 @@
     > Tests: each chord fires in its active state and asserts its handler (the C9 call or the Msg); a state-6 leg asserts the 4/5 chords stay inert. Out of scope: AppFault's Ctrl/⌘+N (P3.60), Idle's Ctrl/⌘+O and Ctrl/⌘+Shift+O (P3.54/P3.60), Ctrl/⌘+. (P4.74), F1/? (P8.18).
   - [ ] **P4.70.4** [UI] Build the decision-modal (RerunPrompt) structural a11y (focus-restore-to-trigger on close + §5.6(c) global-accelerator suppression while a modal is open) · §5.6 §5.10 · G33a
     > the §5.6 modal focus-management the P3.57 slice defers: on RerunPrompt (6) close (Cancel/Esc), restore focus to the **Convert button that opened it** (§5.6's "Focus-restore-on-close is scoped to the modals that HAVE a UI trigger" [DECIDED] rule / §5.10's "Close a focus-trapped dialog (restore focus to trigger)" row) — the P3.57 slice returns to Targets landing on the FormatPicker's default-tile focus, not the trigger; and the **§5.6(c)** reducer/keymap suppression of the global accelerators (Ctrl/⌘+N/O/Backspace) while state 6 is open, through the P4.70.3 state-keyed chord gate. EXTENDS the P3.57 slice RerunPrompt (which ships the focus-trap + default-focus-on-Skip + Esc-cancel + the commit-final Cancel guard); QuitConfirm (11, P4.67.1) / AboutDialog join the same modal-a11y contract as they land (the `needs: P3.57` edge sits on the parent P4.70).
+    > The Enter that pressed "Convert" can still be down when the question opens, and "Skip" has the focus: its repeat answers the question before anybody can read it (seen in the built app). It must not.
 - [x] **P4.71** [TEST] Wire the §6.4.6a `vitest-axe` jsdom a11y assertions over the P4 harness component tree (ARIA/role validity + focus-order) · §6.4.6a §5.6 · G33a
   > RECONCILE: folded into P4.70 — each P4.70 sub-box lands its components' `vitest-axe` jsdom assertions.
 
