@@ -192,6 +192,49 @@
 - [x] **P4.32** [RUST] Build the runtime program-path resolution (`current_exe().parent()` sidecars · `BaseDirectory::Resource` for resource-tree binaries) + the `EngineId→binary-name` table · §3.3.3 · G29
   needs: P4.2
   > Delivered: c6568b7
+
+## The app runs, then each of the four large programs once through every station
+
+> Each box ends with the built app doing it on Windows, macOS and Linux. What it needs of a later box it builds
+> here, no more; the later box then keeps the rest. 346 of the 349 conversions hang on these four programs, so none
+> of them is widened before it has run once.
+
+- [ ] **P4.106** [TEST] Drive the built app on all three OS — file in, real buttons, output read back, one picture · §6.4.6 · G45
+  > Done when: CSV to TSV runs through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red: the drop deleted, switched off, commented out or losing its first file, window events never delivered, the window never told of new files, a second start that loses its files, a window never shown, Convert, Cancel or "Open folder" without effect; besides these eleven `RunStarted` ignored and the output left out.
+- [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
+  > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
+- [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
+  > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
+- [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a single quote · §1.2 §3.5.6 · G31
+  > Done when: thirteen rebuilt tables are equal field by field, and 532 lines stay 532.
+- [ ] **P4.110** [UI] Make the dark theme readable · §5.2 · G33a
+  > Done when: both themes have no contrast error, measured with the real colours.
+- [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
+  > Done when: every sample comes out right or is refused in one plain sentence, and a file edited since the last run is converted without a question.
+- [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
+  needs: P4.106
+  > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc is named calmly, and its three cells in the pair-status ledger are `reliable`.
+- [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
+  needs: P4.112
+  > Done when: the multiset of items is the same before and after, every test is green unchanged, and the four programs meet in one line each.
+- [ ] **P4.114** [RUST,UI] Repair the other known defects in bundles, each with its path in the window run · §2.6.3 §2.7.1 §2.8.2 §5.2 · G31 G33a
+  needs: P4.106, P4.113
+  > Done when: no known defect a user can meet is left; a crash leaves no `.part`, and the running file of a second computer in the same folder stays.
+- [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
+  needs: P4.114
+  > Done when: a full pass over the finished part of P1 to P4 finds nothing wrong any more.
+- [ ] **P4.116** [BUILD,RUST] Convert XLSX to PDF in the built app with LibreOffice — the first large program · §3.5.2 §3.3.3 §3.9.2 §6.5.1 · G31 G37
+  needs: P4.113
+  > Done when: the values of a real workbook stand in the PDF, twenty files run in a row, size and start time are measured on the three OS, and its three cells are `reliable`.
+- [ ] **P4.117** [BUILD,RUST] Convert WAV to MP3 in the built app with FFmpeg — the first program built from source · §3.5.1 §3.3.3 §6.1.3 §6.5.1 · G31 G37
+  needs: P4.116
+  > Done when: ffprobe reads the length back, a cancel in the middle leaves nothing, the build has no network protocol, and its three cells are `reliable`.
+- [ ] **P4.118** [RUST] Convert PNG to JPG in the built app — the first engine in a process of its own · §3.5.5 §2.12.3 §2.12.4 §6.5.1 · G29 G31
+  needs: P4.116
+  > Done when: size, colour profile and white ground under transparency are read back by a foreign reader, a broken PNG ends one item and never the app, the worker reaches neither the network nor another file, and its three cells are `reliable`.
+
+## Per-OS sidecar packaging & bundling, continued (§3.3)
+
 - [ ] **P4.33** [RUST] Wire the §7.2.4 executable-permission setup — fill the P2.106.4 `ensure_engine_permissions` step-4 slot over the P1.17 `ensure_executable` helper · §7.2.4 §7.2.1 · G29
   needs: P4.32, P1.17, P2.106.4
   > Scope: the §7.2.1 step-4 body over the delivered P1.17 `crate::platform::ensure_executable` (never re-authored), in the `ensure_engine_permissions` slot P2.106.4 put on the live `readiness_checks` spine; its verdict and the absent-sidecar rule are §7.2.1 step 4. The macOS quarantine path is P4.46.1's.

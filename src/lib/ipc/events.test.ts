@@ -33,10 +33,11 @@ vi.mock("@tauri-apps/api/event", () => ({
 // [Build-Session-Entscheidung: P3.81] The `@tauri-apps/api/window` mock (P2.121's `onDragDropEvent` recorder)
 // is removed with the retired interim affordance listener — `events.ts` no longer imports that module at all.
 
-import type { Planned, SingleSet } from "../../state/machine";
+import type { Planned, SingleSet, State } from "../../state/machine";
 import { initialState } from "../../state/machine";
 import { useAppStore } from "../../state/store";
 
+import type { ConversionEvent, RerunDecision, RunResult } from "./commands";
 import {
   advanceToTargets,
   cancelConversionRun,
@@ -79,8 +80,8 @@ const outputPlan = {
 };
 
 // A typed §5.2 `targets`-state `Planned` (the held FormatPicker + DestinationBar plan) for the P3.56 re-plan /
-// change-destination / convert façade tests — these dispatch `planResolved` / `destinationResolved` / `runStarted`,
-// all of which the machine only takes from `targets`, so the store must be seated in a real `targets` state.
+// change-destination / convert façade tests — these dispatch `planResolved` / `destinationResolved`, which the
+// machine only takes from `targets`, so the store must be seated in a real `targets` state.
 const plannedFixture: Planned = {
   set: singleSet,
   offer: { set: "cs1", targets: [], defaultTarget: { format: "tsv" } },
@@ -572,7 +573,7 @@ describe("runConversion (§5.2 Convert → C6, P3.56)", () => {
     useAppStore.setState({ machine: { tag: "targets", plan: plannedFixture } });
   });
 
-  it("fires C6 start_conversion and dispatches runStarted → Converting", async () => {
+  it("fires C6 start_conversion, whose answer alone leaves the machine in Targets", async () => {
     await runConversion("cs1", { format: "tsv" }, {}, "besideSource", "skip");
     expect(invoke).toHaveBeenCalledWith(
       "start_conversion",
@@ -582,11 +583,9 @@ describe("runConversion (§5.2 Convert → C6, P3.56)", () => {
         rerunDecision: "skip",
       }),
     );
-    const machine = useAppStore.getState().machine;
-    expect(machine.tag).toBe("converting");
-    if (machine.tag === "converting") {
-      expect(machine.runId).toBe("run-7");
-    }
+    // [Test-Change: P4.107 — old-obsolete+new-correct, §5.8] The answer entered Converting; now only the run's
+    // first event does, because the answer can arrive after the run is over.
+    expect(useAppStore.getState().machine).toEqual({ tag: "targets", plan: plannedFixture });
   });
 
   it("re-throws a C6 rejection (→ the §7.5.1 global bridge) leaving the machine in Targets", async () => {
@@ -595,6 +594,109 @@ describe("runConversion (§5.2 Convert → C6, P3.56)", () => {
       runConversion("cs1", { format: "tsv" }, {}, "besideSource", "skip"),
     ).rejects.toBeDefined();
     expect(useAppStore.getState().machine.tag).toBe("targets");
+  });
+});
+
+// The answer of C6 and the Channel reach the window on separate ways, and only the Channel keeps an order:
+// RunStarted first, RunFinished last. So the answer can fall before, between or behind the two.
+describe("runConversion in every order of C6's answer and the run's events (§5.8)", () => {
+  const targets: State = { tag: "targets", plan: plannedFixture };
+  const rerunPrompt: State = {
+    tag: "rerunPrompt",
+    plan: plannedFixture,
+    rerun: { equivalentCount: 1 },
+  };
+  const result: RunResult = {
+    collectedSetId: "cs1",
+    runId: "run-7",
+    items: [],
+    totals: { succeeded: 1, failed: 0, cancelled: 0, skipped: 0 },
+    cleanupIncomplete: [],
+    commonRootDisplay: "/drop",
+    divertRootDisplay: null,
+    summaryLineDisplay: "",
+  };
+  const machine = () => useAppStore.getState().machine;
+
+  // Fires C6 from `screen`; its answer, the start and the end of the run come when the test gives them.
+  const startRun = (screen: State, decision: RerunDecision) => {
+    let answerC6: (runId: string) => void = () => undefined;
+    invoke.mockReset();
+    invoke.mockImplementation((cmd) =>
+      cmd === "start_conversion"
+        ? new Promise((resolve) => {
+            answerC6 = resolve;
+          })
+        : Promise.resolve(null),
+    );
+    useAppStore.setState({ machine: screen });
+    const answered = runConversion("cs1", { format: "tsv" }, {}, "besideSource", decision);
+    const channel = channels[channels.length - 1];
+    const send = (event: ConversionEvent) => channel?.onmessage?.(event);
+    return {
+      answer: () => {
+        answerC6("run-7");
+        return answered;
+      },
+      start: () =>
+        send({ type: "runStarted", data: { runId: "run-7", totalItems: 1, willReencode: false } }),
+      end: () => send({ type: "runFinished", data: result }),
+    };
+  };
+
+  afterEach(() => {
+    useAppStore.setState({ machine: initialState() });
+  });
+
+  describe.each([
+    ["Targets", targets, "skip"],
+    ["RerunPrompt, Skip", rerunPrompt, "skip"],
+    ["RerunPrompt, fresh copy", rerunPrompt, "freshCopy"],
+  ] as const)("from %s", (_name, screen, decision) => {
+    it.each([
+      ["answer, start, end", screen.tag, "converting", "summary"],
+      ["start, answer, end", "converting", "converting", "summary"],
+      ["start, end, answer", "converting", "summary", "summary"],
+    ])("%s: the machine goes %s, %s, %s", async (order, ...tags) => {
+      const run = startRun(screen, decision);
+      const seen: string[] = [];
+      for (const sign of order.split(", ") as (keyof typeof run)[]) {
+        await run[sign]();
+        seen.push(machine().tag);
+      }
+      expect(seen).toEqual(tags);
+      expect(machine()).toEqual({ tag: "summary", result, set: singleSet });
+    });
+  });
+
+  it("a Cancel pressed before the answer is not undone by it (§5.2 row 7a)", async () => {
+    const run = startRun(targets, "skip");
+    run.start();
+    await cancelConversionRun("run-7");
+    await run.answer();
+    expect(machine()).toEqual({
+      tag: "converting",
+      runId: "run-7",
+      cancelling: true,
+      set: singleSet,
+    });
+    run.end();
+    expect(machine().tag).toBe("summary");
+  });
+
+  it("an answer that comes only when the next batch stands in Targets leaves that batch alone", async () => {
+    const run = startRun(targets, "skip");
+    run.start();
+    run.end();
+    const { dispatch } = useAppStore.getState();
+    dispatch({ type: "convertMore" });
+    dispatch({ type: "collected", set: { single: { ...singleSet, id: "cs2" } } });
+    const { offer, preview: plan, destination, persistedFallback } = plannedFixture;
+    dispatch({ type: "targetsReady", offer, plan, destination, persistedFallback });
+    const nextBatch = machine();
+    expect(nextBatch).toMatchObject({ tag: "targets", plan: { set: { id: "cs2" } } });
+    await run.answer();
+    expect(machine()).toBe(nextBatch);
   });
 });
 

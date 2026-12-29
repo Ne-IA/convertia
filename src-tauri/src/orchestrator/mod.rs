@@ -11300,6 +11300,41 @@ mod run_conversion_tests {
         );
     }
 
+    // §6.4.1 (G15) / §0.4.2: the window enters Converting with `RunStarted` and leaves it with `RunFinished`
+    // (§5.8), so a run in which Skip leaves nothing to convert must still send both.
+    #[tokio::test]
+    async fn a_run_that_only_skips_streams_run_started_run_finished_and_nothing_else() {
+        let Some(src_dir) = non_ephemeral_source_dir() else {
+            return; // the crate root is itself ephemeral — no realistic non-ephemeral source dir to test.
+        };
+        let d = deps();
+        let files = vec![
+            eligible(src_dir.path(), "a.csv", 0, b"a,b\n1,2\n"),
+            eligible(src_dir.path(), "b.csv", 1, b"a,b\n3,4\n"),
+        ];
+        let set = registered(src_dir.path(), files, Vec::new());
+        // The first run converts both files, so the same decision leaves the second one nothing to do.
+        let (first, _) = capture_channel();
+        run(&d, &set, RerunDecision::Skip, src_dir.path(), &first).await;
+        let (second, events) = capture_channel();
+        run(&d, &set, RerunDecision::Skip, src_dir.path(), &second).await;
+
+        let types: Vec<serde_json::Value> = events
+            .lock()
+            .expect("event sink lock")
+            .iter()
+            .map(|event| {
+                let event: serde_json::Value = serde_json::from_str(event).expect("a JSON event");
+                event["type"].clone()
+            })
+            .collect();
+        assert_eq!(
+            types,
+            ["runStarted", "runFinished"],
+            "§0.4.2: a run in which every item is skipped says that it started and that it ended"
+        );
+    }
+
     // §6.4.1 (G15) / §1.9: a source that is gone/unreadable when its turn comes fails THAT item cleanly (the
     // batch continues), projected `Failed` in the summary with a live `ItemFinished{Failed}` — no output.
     #[tokio::test]

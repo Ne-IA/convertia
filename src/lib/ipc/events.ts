@@ -365,6 +365,10 @@ export async function startConversionRun(
   const onProgress = new Channel<ConversionEvent>();
   onProgress.onmessage = (event) => {
     useAppStore.getState().applyConvertEvent(event);
+    if (event.type === "runStarted") {
+      // Never with the answer of C6: it is not ordered with the Channel and can arrive after the run's end (§5.8).
+      useAppStore.getState().dispatch({ type: "runStarted", runId: event.data.runId });
+    }
     if (event.type === "runFinished") {
       // [Build-Session-Entscheidung: P3.58] §5.8: the run reached its terminal §1.12 `RunResult` (a partial run
       // on cancel included) → drive the machine Converting (7/7a) → Summary (8). The store reducer holds no
@@ -413,8 +417,8 @@ function isIpcError(value: unknown): boolean {
 
 /**
  * [Build-Session-Entscheidung: P3.56] The §5.2/§5.8 Convert transition: fire C6 `start_conversion` (via
- * {@link startConversionRun} — the run-scoped `Channel<ConversionEvent>` lifecycle) and dispatch `runStarted`
- * with the minted `RunId`, entering `Converting` (state 7). Called by the DestinationBar's Convert button on the
+ * {@link startConversionRun} — the run-scoped `Channel<ConversionEvent>` lifecycle, whose first event enters
+ * `Converting`, state 7). Called by the DestinationBar's Convert button on the
  * **no-rerun** path (`rerunDecision = "skip"` — no equivalent prior run exists, so the decision is moot; §2.5),
  * and by the §2.5 RerunPrompt (P3.57) with the user's `Skip`/`FreshCopy` choice on the rerun path.
  *
@@ -434,14 +438,7 @@ export async function runConversion(
   destination: DestinationChoice,
   rerunDecision: RerunDecision,
 ): Promise<void> {
-  const runId = await startConversionRun(
-    collectedSetId,
-    target,
-    options,
-    destination,
-    rerunDecision,
-  );
-  useAppStore.getState().dispatch({ type: "runStarted", runId });
+  await startConversionRun(collectedSetId, target, options, destination, rerunDecision);
 }
 
 /**
