@@ -222,6 +222,7 @@
   > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
   > To settle here, in the open: §04/documents.md#md-markdown embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
   > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs`, `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
+  > `check-sast` asks for pandoc's `--sandbox` only once P7.25 is ticked: that row wakes with this box (protected file).
 - [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
   needs: P4.112
   > Done when: the multiset of items is the same before and after, every test is green, and a further program adds one line where the programs meet. Only a test that reads a source file by its name changes: it is pointed to the new one.
@@ -236,7 +237,8 @@
   > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
   > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen. On Windows F5 and Ctrl+R may do the same (read in the sources).
   > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice.
-  > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is). `replanOutput` and `pickAndSetDestination` do not ask either: when the next files already stand on "Convert to", they get the folder of the ones given up, and after "Change destination" they are saved there too (tried in a test of the window).
+  > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is).
+  > `replanOutput` and `pickAndSetDestination` do not ask either: when the next files already stand on "Convert to", they get the folder of the ones given up, and after "Change destination" they are saved there too (tried in a test of the window).
   > On macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
 - [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
   needs: P4.114
@@ -245,10 +247,12 @@
   needs: P4.113
   > Done when: the values of a real workbook stand in the PDF, LibreOffice reaches neither the network nor another file, twenty files run in a row, size and start time are measured on the three OS, and its three cells are `reliable`.
   > Same commit: the comments in `pool/mod.rs` and `orchestrator/mod.rs` that call P7.10 the first box with a `serialised_only` engine.
+  > `check-sast` asks for LibreOffice's own profile only once P7.8 is ticked: that row wakes with this box (protected file).
 - [ ] **P4.117** [BUILD,RUST] Convert WAV to MP3 in the built app with FFmpeg — the first program built from source · §3.5.1 §3.3.3 §6.1.3 §6.5.1 · G31 G37
   needs: P4.116
   > Done when: ffprobe reads the length back, a cancel in the middle leaves nothing, the build has no network protocol, and its three cells are `reliable`.
   > Same commit: the comments that call P4.89 the first compile (`engines.lock`, `engine-configure.toml`, `scripts/compile-engine-asset` with its self-test, `ci.yml`).
+  > `check-sast` asks for FFmpeg's `-protocol_whitelist` only once P6.9 is ticked: that row wakes with this box (protected file).
 - [ ] **P4.118** [BUILD,RUST] Convert PNG to JPG in the built app — the first engine that is a program of our own · §3.5.5 §2.12.3 §2.12.4 §6.5.1 · G29 G31 G37
   needs: P4.116, P4.89
   > Done when: size, colour profile and white ground under transparency are read back by a foreign reader, a broken PNG ends one item and never the app, the worker reaches neither the network nor another file, and its three cells are `reliable`.
@@ -736,9 +740,11 @@
   > Same commit: rewrite the slice comments in `src/components/ProgressList.tsx` and `src/components/ConvertingScreen.tsx` that home virtualisation, per-row selectors and the staged bar on P4.70.3; only the per-element ARIA is P4.70.3's.
   > Store extension (over P1.31.2/P3.58, no new seam; today `ItemRow` has no `stage` and the `itemProgress` arm keeps only `fraction`): `ItemRow` gains `stage: JobStage | null`, `null` from `itemStarted` (none is synthesised), set from `ItemProgress.stage`, kept across the `itemFinished` merge.
   > A `null`-fraction row with a stage renders the staged bar; one with a `null` stage is the pre-first-tick running row.
-  > It gathers every event of a run but its first and its last, not only the `itemProgress` ticks, into animation-frame updates (§5.8 *Throttling for large batches*). Those two move the screen and go through at once: a window out of sight gets no frames. Today each one is a store write that draws the whole list anew, and with 2,000 small files the window is frozen for 11 to 14 s after the end of the run (measured, release build).
+  > It gathers every event of a run but its first and its last, not only the `itemProgress` ticks, into animation-frame updates (§5.8 *Throttling for large batches*). Those two move the screen and go through at once: a window out of sight gets no frames.
+  > Today each event is a store write that draws the whole list anew, and with 2,000 small files the window is frozen for 11 to 14 s after the end of the run (measured, release build).
   > Same commit: the sentence in §5.8 *Throttling for large batches*, which names the `itemProgress` ticks alone.
-  > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`, and the two there that give the batch bar to the machine (`batchProgress` lies in this store); each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70). The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
+  > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`, and the two there that give the batch bar to the machine (`batchProgress` lies in this store); each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70).
+  > The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
 - [ ] **P4.67** [UI] Build the cancel surface + the optimistic→confirmed round-trip + the 7a Cancelling sub-state · §1.11 §5.8 §5.3 §5.2 · G33a
   needs: P4.66, P4.10, P4.78
   > Scope: the §1.11/§5.8 cancel surface over the delivered chain, never rebuilt: the C7 wiring (`cancelConversionRun` in `src/lib/ipc/events.ts`: optimistic `cancelRun`, then C7 → `RunRegistry::cancel` → `GroupKillGuard`), the confirmed `RunFinished`→Summary transition and the 7a arm in `src/state/machine.ts` `fromConverting`, which P4.78 extends in place.
@@ -746,6 +752,7 @@
   > Builds: (1) §5.6 focus-on-entry to the Cancel button on entering Converting (7); (2) the §5.6(d) 7a rule: the winding-down item's `role="progressbar"` keeps its last `aria-valuenow` until its terminal row, held across the P4.66 staged-bar rebuild.
   > For (1): the Enter that pressed "Convert" can still be down then, and its repeat must not press "Cancel".
   > Cancel keeps its place while files finish: today it stands below the growing list, moves down with every file and leaves the window, so a mouse cannot stop a run of many quick files.
+  > Cancel also stands more than 16 px from where "Convert" stood: a press there within half a second counts as the second click on "Convert" (§5.2), and whoever goes on without half a second of rest is never heard (20 presses in the built app, the file converted).
   > (3) A machine test pinning the delivered 7a arm on the P4.78-completed reducer (no new arm; the 7a↔11 cells are P4.78's (i)). G33a jsdom legs for (1) and (2).
   > Same commit (DoD 2): the ownership comments in `src/components/ConvertingScreen.tsx` (focus-on-entry is P4.67's, not P4.70.3's) and `src/components/ProgressList.tsx` (the §5.6(d) valuenow retention is P4.67's).
   - [ ] **P4.67.1** [UI,RUST] Build the QuitConfirm component (state 11, `app://close-requested`) — a focus-trapped `role="alertdialog"` over Converting, dispatching onto the P4.78 cells · §5.2 §5.3 §7.3.3 §7.3.2 §5.10 §5.6 §5.6.1 §0.4.1 · G29 G33a G57
@@ -792,6 +799,7 @@
     > DestinationBar Convert/Change labelled and keyboard-operable, focus moved to Convert only the first time it appears for the batch, never on a debounced C4 re-call (§5.6); OpenActions' split-divert two buttons keyboard-operable.
     > The §5.6 Summary focus order on entering state 8 (§5.6.1(3) row 8) over P4.69's windowed list: a row target is scrolled into the window and rendered before focus is set.
     > The Enter that pressed "Skip" or "Convert" can still be down then, as a run can be over in milliseconds: its repeat must not press the button that has just got the focus. The same holds for the Enter that pressed "Continue" when the focus goes to Convert.
+    > After a double click on "Skip" the second press still gives the focus to the button under it, with two files "Convert more", and an Enter or Space then takes the result away (seen in the built app). It must not.
     > §5.10 workflow chords (the leg `TargetsScreen`, `SummaryScreen`, `OpenActions` and `strings/ui.ts` assign here): bind the P1.40 `a11y/keymap.ts` entries via `matchesAccelerator`, each firing its button's handler, never a second path.
     > Bindings: `startOver` → `cancel` in 4/5 and `convertMore` in 8; `backToConfirm` → `back` in 4/5; `changeDestination` → the C2b→C5 path in 4/5; `convert` → the Convert handler in 4/5 once the destination shows, never while disabled; `openOutputFolder` → the common-root C9 in 8; `openOutputFile` → P4.68's "Open file" C9 in 8 when exactly one output exists.
     > Every binding keys on the active §5.2 state per the §5.10 *Available in* column, never on mount (Targets/Destination stay mounted-but-inert under RerunPrompt (6), §5.3). P4.70.4's §5.6(c) suppression and P4.74's Toggle-Advanced chord use this one gate, never a per-component guard.
