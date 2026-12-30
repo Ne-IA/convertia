@@ -202,7 +202,8 @@
 
 - [ ] **P4.106** [TEST] Drive the built app on all three OS — file in, real buttons, output read back, one picture · §6.4.6 · G30
   > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
-  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; a dropped link opened; the window let go elsewhere when its own page tries to leave; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
+  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
+  > And for the window itself: a dropped link opened and a drag answered with "moved" (both on Linux); the window let go elsewhere when its own page tries to leave.
   > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
   > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
@@ -210,7 +211,8 @@
 - [x] **P4.119** [RUST,UI] Keep the window on its own page, whatever is dropped on it · §0.10 §0.11 §2.11.1 §5.4 · G15
   > Done when: in the release build nothing let go beside the drop area takes the window anywhere, on the empty window, on a result and in the middle of a run: a web link, a link to a file, a page on the disk, links to this computer, to the app itself or to nowhere. The page has not started anew, no server is asked, nothing new lies in Downloads, and a real file still arrives.
   > On Windows and macOS the built app comes up with its first screen and stays there when its own page tries to leave.
-  > Left to P4.114: the two cases in which WebKitGTK does not offer a drop to the page.
+  > The program that drags hears "copy" or "no" and never "moved" (§5.4).
+  > Left to P4.114: a drop that does not reach the listeners of the page.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
@@ -240,12 +242,12 @@
   > The window is told of the end of a run before the core has kept its result and let go of the run (read in the sources).
   > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
   > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen. On Windows F5 and Ctrl+R may do the same (read in the sources).
-  > A link let go in the first half second after the start leaves the window white for good: the window has to be shown together with its page (§7.2.1), on all three systems.
-  > A broken drag from another program can end the app on Linux while it only passes over the window (in WebKitGTK), and a run with it.
+  > A link let go before its page is there (half a second after the start, longer on a slow computer) leaves the window white for good: the window has to be shown together with its page (§7.2.1), on all three systems.
+  > A broken drag from another program can end the app on Linux while it only passes over the window (in WebKitGTK), and a run with it. What exactly is broken stays out of this public text until WebKit has repaired it.
   > The drop area stays lit when the program that drags dies, and a file whose name comes only after it was let go turns up with the next link.
-  > On Linux an address the core cannot read still takes the window away when the data of the drag comes late or the link is let go on the page's own broad scrollbar, and the app's own address then starts the page anew (§0.10).
-  > To be tried for it: Tauri's `proxyUrl` for the window, pointed at nothing, so that the web view has no way to the net on any system; that would also end the GET WebView2 sends before the no. It stands in `tauri.conf.json` (protected). And a page that never scrolls as a whole, only a part of it, has no such scrollbar.
-  > What is no file and is dropped beside the area does nothing and says nothing.
+  > Not every drop reaches the listeners of the page (§0.10). Then an address the core cannot read takes the window away, and the app's own starts the page anew. Three sources, each to try: Tauri lets pass what its parser cannot read (to be reported to the project), the page may be started anew while it is there (as with "Reload"), the web view has a way to the net at all.
+  > For the last one: Tauri's `proxyUrl` for the window, pointed at nothing, on Linux and Windows; on macOS it needs Tauri's feature `macos-proxy` and version 14, our floor is 11. It would also end the GET that WebView2 sends before the no. It stands in `tauri.conf.json` (protected).
+  > A link dropped beside the area does nothing and says nothing (words are refused, and the pointer shows it).
   > On Windows the release opens a console window beside the app, seen in the header of the built program (subsystem 3): `main.rs` names no `windows_subsystem`. Closing it ends the app with whatever is running (not tried).
   > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice.
   > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is).

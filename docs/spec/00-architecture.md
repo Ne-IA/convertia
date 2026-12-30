@@ -1983,12 +1983,15 @@ no remote origins (reinforces "no network"):*
 - **The window goes to no address but its own `[DECIDED]`.** The CSP binds what the page
   loads, not where the window goes, and on Linux the WebView opens what is dropped on it
   and the page does not take: a web link leads the window away. Two nets hold the window:
-  - **The page takes every drop it is offered and opens nothing.** It prevents `dragenter`,
+  - **The page takes every drop that reaches it and opens nothing.** It prevents `dragenter`,
     `dragover` and `drop` at the window, before any component hears them and from before React
-    mounts (`src/lib/dropNet.ts`). A real file reaches the core on its own way (§5.4).
-    WebKitGTK does not offer the page a drop whose data comes late, nor one on the page's own
-    broad scrollbar. There the core alone holds the window: an address it cannot read still
-    takes the window away, and the app's own address starts the page anew.
+    mounts (`src/lib/dropNet.ts`); what it answers the program that drags stands in §5.4. A
+    real file reaches the core on its own way (§5.4). Not every drop reaches these listeners.
+    Three ways past them are known in WebKitGTK: the data of the drag comes late, the drop
+    falls on the page's own broad scrollbar, or it is held still over something that leaves
+    the page in that moment. Then the core alone holds the window, against every address but
+    two: one it cannot read still takes the window away, and the app's own starts the page
+    anew.
   - **The core answers every navigation the engine asks about** (the `own-page` plugin,
     §7.1.1), above all what the page or the engine starts by itself. It says yes to the page
     alone, the scheme and authority Tauri serves this window from with the root as the path;
@@ -2002,9 +2005,10 @@ no remote origins (reinforces "no network"):*
   (`script-src`, `frame-src`), and an address it cannot parse, which Tauri lets pass. And a no
   does not call back what the engine sends before it asks. WebView2 sends its GET first when
   the page tries to leave by itself; no dropped link reaches it. WebKitGTK opens a connection,
-  without a request, for a `preconnect`, a download link and a mouse press on a link; the page
-  has none of the three. The comparison and the listeners have unit tests (G15); that the
-  engine asks, and which own address it is compared with, only the built app shows (§6.4.6).
+  without a request, for a `preconnect`, a download link and a click on a link that is left to
+  it; the page has none of the three. The comparison and the listeners have unit tests (G15);
+  that the engine asks, and which own address it is compared with, only the built app shows
+  (§6.4.6).
 - **No `asset:` protocol.** `asset:` is dropped from `img-src`/`media-src`: v1 renders
   **no** user file from disk in the WebView (there is no preview feature in §05), it
   would contradict the no-WebView-FS model, and the asset protocol would additionally

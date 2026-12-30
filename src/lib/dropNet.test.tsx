@@ -13,6 +13,15 @@ function taken(type: string, target: EventTarget): boolean {
   return !target.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 }
 
+/** What the page answers a drag that holds `types`, when the program that drags allows `effectAllowed`. */
+function answer(type: string, types: string[], effectAllowed: string): string {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const dataTransfer = { types, effectAllowed, dropEffect: "move" };
+  Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+  document.body.dispatchEvent(event);
+  return dataTransfer.dropEffect;
+}
+
 describe("installDropNet — the page takes every drop (§0.10)", () => {
   let place: HTMLElement;
 
@@ -40,6 +49,24 @@ describe("installDropNet — the page takes every drop (§0.10)", () => {
     place.addEventListener(type, hear);
     taken(type, place);
     expect(hear).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(TAKEN)("answers a %s with a copy or with no, whatever is allowed (§5.4)", (type) => {
+    for (const allowed of ["all", "copyMove", "copy", "move", "link", "none", "uninitialized"]) {
+      expect(answer(type, ["text/uri-list"], allowed)).toBe("copy");
+      expect(answer(type, ["text/plain", "text/html", "text/uri-list"], allowed)).toBe("copy");
+      expect(answer(type, ["Files"], allowed)).toBe("copy");
+      expect(answer(type, ["text/plain", "text/html"], allowed)).toBe("none");
+      expect(answer(type, [], allowed)).toBe("none");
+    }
+  });
+
+  it.each(TAKEN)("takes a %s that carries nothing at all", (type) => {
+    const broken = vi.fn();
+    window.addEventListener("error", broken);
+    expect(taken(type, place)).toBe(true);
+    window.removeEventListener("error", broken);
+    expect(broken).not.toHaveBeenCalled();
   });
 
   it("lets the drop area light up and go out as before (§5.4)", () => {

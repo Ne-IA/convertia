@@ -348,6 +348,11 @@ WebView at all:
 - **What is dropped on the window and is no file opens nothing,** on any screen and in the
   middle of a run, once the page is there: the page takes every drop (§0.10, with its limits),
   the app stands as it did, and no server is asked.
+- **The window takes a copy or nothing and never says "moved",** for a program that hears that
+  may delete at home what was dragged. On Linux the page answers, on the drop area too: "copy"
+  to a list of files or addresses, "no" to everything else. So a file that may only be moved
+  (Shift held in a file manager) is refused there. On Windows and macOS wry answers by itself,
+  with "copy" or "no".
 
 > **Supersede-note `[DECIDED — the 2026-07-06 owner ruling (core-owned paths)]`.**
 > The pre-revision §5.4 wired the drop in the WebView: an `events.ts`

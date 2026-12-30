@@ -125,7 +125,7 @@
 - [ ] **P8.15** [UI] Build the user-initiated "Open Releases page" About link via C10 `open_project_page` · §5.9 §7.6.2 · G44
   needs: P8.9, P2.33
   > scope (i), ship-gating. About checklist item 7: a user-initiated link to the canonical Ne-IA GitHub Releases page (C10 `open_project_page` → the §7.7 `open_url` shell-out, the ONLY permitted, explicitly-user-triggered network action). NEVER an automatic check, no fetch/parse of the page itself (§7.6.1 no phone-home). The frontend calls C10 as an opaque typed RPC via `src/lib/ipc/**`; the no-`OpenTarget` C10 row (§7.7.1) is the wiring point. (`needs: P2.33` — the C10 `open_project_page` contract this link invokes.)
-  > It is a button on C10, never a link with the address: WebKit opens a connection at the press of the mouse, before anybody is asked (§0.10).
+  > It is a button on C10, never a link with the address: WebKit opens a connection for a click that is left to it, before anybody is asked (§0.10).
 
 ### Settings chrome (verbose-log toggle) — scope (i)
 
