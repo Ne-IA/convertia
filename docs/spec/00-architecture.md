@@ -1993,7 +1993,7 @@ no remote origins (reinforces "no network"):*
     falls on the page's own broad scrollbar, or it is held still over something that leaves
     the page in that moment. Then the core alone holds the window, against every address but
     two: one it cannot read still takes the window away, and the app's own starts the page
-    anew.
+    anew or, when it is very long, leaves the window empty.
   - **The core answers every navigation the engine asks about** (the `own-page` plugin,
     §7.1.1), above all what the page or the engine starts by itself. It says yes to the page
     alone, the scheme and authority Tauri serves this window from with the root as the path;
@@ -2009,8 +2009,8 @@ no remote origins (reinforces "no network"):*
   the page tries to leave by itself; no dropped link reaches it. WebKitGTK opens a connection,
   without a request, for a `preconnect`, a download link and a click on a link that is left to
   it; the page has none of the three. The comparison and the listeners have unit tests (G15);
-  that the engine asks, and which own address it is compared with, only the built app shows
-  (§6.4.6).
+  that the engine asks, and which own address it is compared with, only a run of the built
+  app shows.
 - **No `asset:` protocol.** `asset:` is dropped from `img-src`/`media-src`: v1 renders
   **no** user file from disk in the WebView (there is no preview feature in §05), it
   would contradict the no-WebView-FS model, and the asset protocol would additionally
