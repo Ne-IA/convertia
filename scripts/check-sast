@@ -12,7 +12,7 @@ CI job, immediately before the real scan):
   1. `semgrep --validate scripts/semgrep-rules/`            - our own rules parse. The one
      network step of this gate: semgrep fetches its rule-lint pack (`p/semgrep-rule-lints`) from semgrep.dev for
      it, with no retry window of the gate plane and no warn-only split (build-gates §0 *Network fetches*; a
-     residual-ledger line).
+     named residual).
   2. SELF-TEST PRELUDE: `semgrep --config scripts/semgrep-rules/project/ <fixtures>` - assert EVERY
      project rule fires on its planted-positive. A rule that stops matching its own planted violation
      FAILS, even on a clean run where no real code changed. PLUS the per-LINE pins (P4.85): fixture

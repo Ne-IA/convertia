@@ -56,7 +56,7 @@
 
 - [ ] **P11.1** [RELEASE] Cut the RC tag and trigger the Lane-B release pipeline against it · §6.7.2 · G56b
   needs: P10.60
-  > create the signed annotated `v*` RC tag on a green `main`, push it, and confirm the §6.7.2 Lane-B release workflow starts against that exact SHA (the G56b ancestry/green-history first-step abort proves the tag is an ancestor of `origin/main` with main's required checks green). This box defines the single RC SHA every P11 verification box asserts against. → the Lane-B pipeline itself is built in P10; this box only triggers it.
+  > create the annotated `v*` RC tag on a green `main`, signed at the hop after the owner's message and pushed by the owner (release-pipeline-trust.md §3), and confirm the §6.7.2 Lane-B release workflow starts against that exact SHA (the G56b ancestry/green-history first-step abort proves the tag is an ancestor of `origin/main` with main's required checks green). This box defines the single RC SHA every P11 verification box asserts against. → the Lane-B pipeline itself is built in P10; this box only triggers it.
 - [ ] **P11.2** [RELEASE] Collect the per-platform RC artifacts + `reliability-report.json` as the verification inputs · §6.1.2 §6.5.2 · G30 G31
   needs: P11.1
   > gather the three Lane-B build outputs (Windows portable `.zip`, universal `.dmg`, AppImage) and the generated `reliability-report.json` produced by the RC run, recording each artifact's SHA-256 so every P11 box that "runs the built app" provably runs the RC bytes (not a local rebuild). The build matrix + ledger generator are P4/P10's; this box freezes their RC outputs.

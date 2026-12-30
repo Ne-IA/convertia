@@ -2055,7 +2055,7 @@ def doc30_spec_restatement_fidelity(ctx: Ctx) -> list[Finding]:
 # names the file, never the version: this check reads the pin, requires the header to name it, and reds every doc
 # of the doc set and every other tracked text file that names a Semgrep version - requirements-ci.txt itself and
 # this check's planted versions in g24-plan-lint.py excepted - so a bump touches requirements-ci.txt alone
-# (CLAUDE.md §5: a version pin moves with every doc that restates it). A version is `semgrep==` with a digit after
+# (CLAUDE.md §4 (b): a version pin moves with every doc that restates it). A version is `semgrep==` with a digit after
 # it, or the tool's name, any case, anywhere in a name token of word characters, dots and hyphens (`PINNED_SEMGREP`,
 # `pinnedSemgrep`, `SEMGREP_VERSION`, `semgrep-version`, `semgrep.version`), followed by an `X.Y.Z` triple with
 # nothing but non-word characters and `v` between them - however many: a space, a quote, a pip operator (`>=`,

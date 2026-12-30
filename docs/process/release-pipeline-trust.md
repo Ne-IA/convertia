@@ -1,5 +1,11 @@
 # ConvertIA — Release-Pipeline Trust (tag protection · signing provenance · the approval-gated key)
 
+> **Superseded in part on 2026-12-31.** Where this text contradicts [CLAUDE.md](../../CLAUDE.md) or
+> [build-loop.md](build-loop.md), they win; what is no longer in force stands at the head of
+> CLAUDE.md. For release tags §3 stays in force: a fresh repository without hooks or foreign git
+> settings, the owner's own message for exactly that tag, no repo code running. Signed at the hop
+> after his message, pushed by the owner.
+
 > **What makes a `v*` tag actually mint a *trustworthy* signed release in the
 > autonomous model.** A change reaches `main` as a pull request without a second reviewer
 > (security-concept §2): the only things that turn "CI is green" into an actual
@@ -53,9 +59,10 @@ action collected in §5.
 
 ## 2. Plane 1 — only the owner creates a release tag (G56b leg 1)
 
-**Policy.** A GitHub **tag-protection ruleset on `v*`** restricts release-tag *creation*
-to the owner / a protected actor, with a **minimal, enumerated bypass-actor list** —
-the **tag-ref sibling** of G56a's branch-ref protection. Its machine check reads the
+**Policy.** A GitHub **ruleset over every tag** forbids making, moving and deleting one, and a
+published release cannot be changed. The admin role alone may pass the rule for tags; at the
+required checks of `main` and the `release` environment (§4) nobody may. It is the **tag-ref
+sibling** of G56a's branch-ref protection. Its machine check reads the
 ruleset through `gh api repos/:owner/:repo/rulesets` on **schedule + on tag**, **fail-closed**
 (build-gates **G56b** leg 1, whose Status cell names the box that builds it); until that check
 runs, the owner-provisioned ruleset is the control and no CI leg verifies it.
@@ -91,8 +98,9 @@ never sits beside running repo code: it stays in the Windows ssh-agent of the ow
 makes every signature (a `v*` tag's included) and runs no repo code, and no key or token enters
 the throwaway container that does ([CLAUDE.md](../../CLAUDE.md) §10). A session runs the hop on
 that PC with that key: the session the owner gave his own Freigabe message to, and only after
-that message, which releases exactly the commits (their GO trees) or the tag to sign, and the push
-path. The hop signs nothing the message does not release, so no Freigabe means no signature and
+that message, which releases exactly the commits (their GO trees) or the tag to sign. A tag is
+signed at the hop after his message and pushed by the owner. The hop signs nothing the message
+does not release, so no Freigabe means no signature and
 every signature attests one; the Freigabe message stays the owner's own, as his ack does
 ([roles-and-escalation.md](roles-and-escalation.md) §4(g)). What follows here about commits is the
 landing path that pull requests replace. A commit leaves that container unsigned, as a bundle.
@@ -124,8 +132,8 @@ a Co-Pilot escalation carrying the `L-neg1-ack: owner` trailer (G71).
 **Key rotations** (newest first; the steps are the §5 *Key loss or rotation* note):
 
 - **2026-10-23 — the P0.7.17 key retires**
-  (`SHA256:VFtui3NcAVEl8Za+dzXLkyhkjbx/62lwjTu83at5Lfw`): its private half was lost on 2026-10-13
-  with no surviving copy. The owner's new ed25519 key
+  (`SHA256:VFtui3NcAVEl8Za+dzXLkyhkjbx/62lwjTu83at5Lfw`): its private key file was lost on
+  2026-10-13; nothing trusts that key any more. The owner's new ed25519 key
   (`SHA256:wwsl0/oMFYMKzxAWi3c7fzYRhrtocruKpyNDavx+GXQ`, comment `convertia release signing`)
   replaces it on the committer account and as the line of `.github/allowed_signers`. No `v*` tag
   existed at the rotation. Commits the retired key signed keep the verification GitHub stored for
@@ -202,9 +210,10 @@ in place. The exact owner steps:
    forever** (it would wedge every signing hop). `scripts/setup-dev` (step 5) applies this pin
    on a Windows clone where the native OpenSSH `ssh-keygen` is present; the signer repo, where
    setup-dev never runs, sets it itself.
-3. **Create the `v*` tag-protection ruleset** (Settings → Rules → Rulesets → new *tag*
-   ruleset targeting `v*`, restrict *tag creations* to the owner, bypass-actor list
-   minimal) so only the owner can create a release tag.
+3. **Create the ruleset for tags** (Settings → Rules → Rulesets → new *tag* ruleset over all tags:
+   restrict *creations*, *updates* and *deletions*, the admin role as the only bypass actor) and
+   switch on immutable releases, so that only the owner makes, moves or deletes a tag and nobody
+   changes a published release.
 
 **Key loss or rotation (plane 2).** Generate the new key as in step 1, its offline copy included.
 Register its public line on the committer account as a *Signing Key* and delete the old key there.

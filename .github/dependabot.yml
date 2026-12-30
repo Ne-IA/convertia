@@ -7,8 +7,8 @@
 # exists; a failing or silent ecosystem job is a finding, never an empty queue
 # (roles-and-escalation sec 5a, watch health).
 #
-# Single-branch model: every bump PR is Co-Pilot/owner-reviewed; the autonomous
-# Build-Loop NEVER opens, reviews, or auto-merges these (roles-and-escalation sec 5a).
+# A bump PR is never merged: the monthly round builds it again as a pull request of our
+# own (docs/process/roles/maintainer.md).
 # This file is L(-1) security-critical (.github/**, G71).
 
 version: 2
@@ -36,8 +36,8 @@ updates:
     labels: ["bot:dependabot", "type:dependencies"]
     groups:
       # the Tauri crates move together and with the npm entry's tauri-apps group: `tauri build` refuses a
-      # crate minor that differs from its @tauri-apps/* package (G30), so the Co-Pilot re-lands the two PRs
-      # as one commit (roles-and-escalation sec 5a); tauri-specta stays out: a specta-rs crate that requires
+      # crate minor that differs from its @tauri-apps/* package (G30), so the monthly round builds the two PRs
+      # again as one (docs/process/roles/maintainer.md); tauri-specta stays out: a specta-rs crate that requires
       # specta and specta-typescript, which no group takes, and no @tauri-apps/* package matches it
       tauri:
         patterns: ["tauri", "tauri-*"]
@@ -56,8 +56,8 @@ updates:
       # listed first, because a dependency joins the first group whose patterns match it
       tauri-apps:
         patterns: ["@tauri-apps/*"]
-      # minor + patch version updates arrive as ONE weekly PR, each re-landed by the Co-Pilot
-      # (roles-and-escalation sec 5a); a major version and every security update stay their own PR.
+      # minor + patch version updates arrive as ONE weekly PR, built again in the monthly round
+      # (docs/process/roles/maintainer.md); a major version and every security update stay their own PR.
       npm-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
@@ -76,8 +76,8 @@ updates:
     # (sast red), so such a PR is structurally un-mergeable. The ONLY coherent update is bumping
     # `semgrep` itself — and even that PR is red by construction: the bot bumps the version string and
     # leaves the `--require-hashes` digest set stale (PRs #28 and #33), so the required sast job refuses
-    # it and the Co-Pilot regenerates the tree per the requirements-ci.txt recipe and re-lands it (roles
-    # §5a). So allow ONLY semgrep here (a whitelist — everything else is ignored). [Co-Pilot — P1
+    # it and the monthly round regenerates the tree per the requirements-ci.txt recipe.
+    # So allow ONLY semgrep here (a whitelist — everything else is ignored). [Co-Pilot — P1
     # Dependabot triage; the re-land shape recorded 2026-09-24]
     # TRIP-WIRE: semgrep is today the SOLE direct dep in requirements.in. If a SECOND top-level pip
     # gate-tool is ever added there, add it to this allow-list in the SAME commit — else it would

@@ -483,7 +483,7 @@ jobs:
       # download 502'd mid-build). A failed fetch is retried under the gate plane's one network retry policy
       # (as the gate-tooling apt-get step), and the step fails CLOSED (exit 1) after the retry window, so a real
       # registry outage still reds; a try carries no wall-clock bound of its own, only cargo's network timeouts
-      # (a residual-ledger line).
+      # (a named residual).
       # `--locked`: never re-resolve the committed Cargo.lock (the G18a drift-guard would red a mutated lockfile).
       # This warms ~/.cargo so the build step below hits the cache (no build-time network); we deliberately do
       # NOT force CARGO_NET_OFFLINE — a warm cache is already network-free, and forcing offline would turn a

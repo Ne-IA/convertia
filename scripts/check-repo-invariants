@@ -9,7 +9,7 @@ catch and the carve-out.
 
 The six committed invariants (build-gates.md G9):
   (a) no hardcoded hex COLOUR outside the design-token home `design/tokens.css` (CSS/TS/TSX) -
-      the CLAUDE.md no-inline-CSS rule + the §5.5 design-token home (the `no-hex-outside-primitives`
+      the no-inline-CSS rule (CONTRIBUTING.md *Quality bar*) + the §5.5 design-token home (the `no-hex-outside-primitives`
       pattern). Comments are blanked + `href="#…"`/`url(#…)` fragment refs are neutralised so a PR-ref
       `// fixes #1234` or an anchor href does not false-positive (named/rgb()/hsl() are out of scope).
   (b) no subprocess `Command::new` outside the `crate::isolation` module (Rust) - belt-and-suspenders

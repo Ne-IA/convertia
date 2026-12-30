@@ -69,8 +69,8 @@ An advisory lands against a bundled engine. The path:
    a pair. Once **G72** is wired on `main` (the caged wiring of P4.61) it requires a
    `Reliability-Gate: <ledger-ref>` proof that the §6.5.2 pair-status ledger was
    regenerated **green** for the bumped engine's pairs (spec §6.5.4 — re-validation on
-   engine bump); until then an `engines.lock` bump is **held as a Co-Pilot review item,
-   surfaced not auto-merged** (roles-and-escalation §5a).
+   engine bump); until then the bump lands with a green run over the samples of all its
+   pairs ([maintainer.md](roles/maintainer.md), point 6).
 6. **Release.** A new full release is cut (the P10 pipeline), signed and published; the
    dated open-CVE report and the embedded SBOM let a user audit "no known CVEs" against
    a known DB age.
@@ -109,16 +109,20 @@ engine exists — never left silently disabled.
 
 A vulnerability in ConvertIA's **own** MIT code (the Rust core, the IPC boundary, the
 WebView UI) follows the same release-is-the-channel rule, through a
-coordinated-disclosure loop:
+coordinated-disclosure loop. What counts as one stands in
+[build-loop.md](build-loop.md#7-landing) §7. Until the first release only a report that
+reached us in private takes this way:
 
 - **Intake.** A reporter reaches the project through the **security contact published
   in SECURITY.md** (a private channel, not a public issue) so a vuln is not disclosed
   before a fix exists.
 - **Embargo.** The report is held private while it is confirmed and fixed; the
   reporter is kept in the loop on timing.
-- **Fix.** The fix is built through the normal gated loop (it is code, so it carries
-  the full gate + dual-review discipline) — a security fix is **never** an excuse to
-  bypass a gate.
+- **Fix.** It is built in the private fork of the advisory, never in a public pull request. No CI
+  runs there, so every check runs first in a container; it goes through the looks and passes of
+  any other box ([build-loop.md](build-loop.md) §4 to §6), the owner merges it, and the
+  release waits for green runs on all three systems. Until P4.124 has landed the owner also pushes
+  it into that fork. A security fix is **never** an excuse to bypass a gate.
 - **Release + disclose.** The fix ships in a new release; the advisory (and credit, if
   the reporter wants it) is published with or shortly after the release, so users learn
   of the issue and the fixed version together.
@@ -148,9 +152,8 @@ an unconditional escalation to the owner.
 
 ## 6. References
 
-- The loop + the escalation mechanics this path rides on (push-wait, hard-stops,
-  gate-quarantine, the per-box status line / Co-Pilot hand-off):
-  [build-loop.md](build-loop.md) §3 / §6 / §8.
+- How a box goes, what the owner decides and what stops the session:
+  [build-loop.md](build-loop.md) §4, §8 and §12.
 - Who acts at each rung (Build-Loop → Co-Pilot → owner; the incoming-PR / Dependabot
   `engines.lock`-bump ownership): [roles-and-escalation.md](roles-and-escalation.md)
   §1 / §4 / §5a / §6.

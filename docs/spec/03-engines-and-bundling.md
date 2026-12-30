@@ -516,7 +516,7 @@ pair's single owner (decided in `04`), or `None` for a marked cell (§3.4.4a).
   fallbacks (poppler's GS backstop *within* `PDF→TXT`) are an
   implementation detail of one engine, not a registry-level alternate, and do not
   violate single-engine-per-pair.
-- The few `04` engine-ownership items for a pair (`MD→PDF` LO-vs-pandoc `[DEFER: corpus]`;
+- The few `04` engine-ownership items for a pair (`MD→PDF`, LibreOffice or parked, `[DEFER: corpus]`;
   `RTF→markup` pandoc-vs-LO `[DEFER: corpus]`; HEIC/AVIF encode standardised on vips
   `heifsave` `[DECIDED]`) are **owned by their `04` files**, referenced here: whichever
   way the deferred ones resolve, it remains a *single* registry owner — the trait and
@@ -1829,8 +1829,9 @@ gate is **§6.3**. This section produces the *data* those consume.
      the recorded SHA-256 MUST be corroborated against the upstream project's own
      published checksum/signature (FFmpeg/LibreOffice/poppler all publish these), with
      the corroboration **source URL recorded beside the pin** — pinning a hash of an
-     *unverified* first download only launders provenance (the xz/liblzma class). Any
-     `engines.lock` SHA edit is a hard Co-Pilot escalation (§6.3.4).
+     *unverified* first download only launders provenance (the xz/liblzma class).
+     `engines.lock` is a protected file: a changed checksum lands only with the owner's
+     approval (§6.3.4).
 2. A build script (`cargo xtask sbom` / a Node build step, §6.1) reads the
    manifest + Rust crate licences (via `cargo about` / `cargo-cyclonedx`) +
    the bundled-engine entries → emits the **CycloneDX SBOM** and concatenates
@@ -1965,7 +1966,7 @@ blocker).
     every §3.1 row-2a library (`libdav1d` for AV1 decode among them) link into the one binary
     (§3.9.1), each a sub-component row (§3.7.2 item 4). Its anchor is the signed `ffmpeg.org`
     source tarball (`detached-signature`) + the digest-pinned build container. The chosen
-    mode and anchor are recorded in `engines.lock` and surfaced to the dual review on any
+    mode and anchor are recorded in `engines.lock` and named in the pull request on any
     change.
     build-gates **G37** references this policy and must name a satisfiable corroboration
     source for every engine, FFmpeg included.
@@ -2003,8 +2004,8 @@ blocker).
     which carries userinfo and port (`https://ffmpeg.org@evil.invalid/x` connects to
     `evil.invalid`). A `mirrors` row also fails unless its `corroboration_urls` are pairwise on
     distinct hostnames: the ≥ 2 count alone admits the same URL twice, or two URLs on one host.
-    An origin is widened only by an owner-acked edit of the committed allow-list, never in a
-    script.
+    An origin is widened only in the committed allow-list, by a pull request the owner merges,
+    never in a script.
   - **Independence by acquisition mode `[DECIDED]`.** No `engines.lock` field records whether
     an upstream publishes its checksum on a separate channel, so the gate reads the
     independence clause above per mode. For `mirrors` it is the pairwise rule plus the count

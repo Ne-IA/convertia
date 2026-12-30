@@ -39,8 +39,8 @@
 #
 # FINDINGS: a crash/OOM/timeout fails the job; the minimized artifact under fuzz/artifacts/ is dumped
 # base64 into the job log (NO upload-artifact action — deliberately zero new SHA-pinned action
-# surfaces; -max_len=1 MiB bounds the dump) and is then committed under fuzz/crashes/ by the fixing
-# box, where the P3.67 stable replay pins it forever (the G48 crash-corpus discipline).
+# surfaces; -max_len=1 MiB bounds the dump) and is committed under fuzz/crashes/ together with its
+# repair, where the P3.67 stable replay pins it forever (the G48 crash-corpus discipline).
 #
 # This job reads NO secrets (check (6): non-secret jobs are host-unconstrained; the fuzz plane and
 # the future signing job stay on disjoint hosts by construction).
@@ -199,7 +199,7 @@ jobs:
         run: git diff --exit-code fuzz/Cargo.lock
 
       # A finding is never lost to an ephemeral runner: dump any minimized artifact base64 into the
-      # log (bounded by -max_len=1 MiB) for the fixing box to commit under fuzz/crashes/.
+      # log (bounded by -max_len=1 MiB), to be committed under fuzz/crashes/ together with its repair.
       - name: 'On failure: dump minimized crash artifacts (base64) for the fuzz/crashes/ commit'
         if: failure()
         run: |

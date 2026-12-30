@@ -1,9 +1,10 @@
 # ConvertIA — SSH allowed-signers for git commit/tag signature verification.
 # Backs G56b leg 3 (release-tag `git verify-tag`).
-# L(-1) security-critical (scripts/l-neg1-files.toml: `.github/**`; security-concept section 2 names
-# "the G56b SSH allowed-signers file"). An edit is a Co-Pilot escalation carrying `L-neg1-ack: owner`.
+# L(-1) security-critical (scripts/l-neg1-files.toml: `.github/**`). An edit lands by the owner's own
+# merge, as for every protected file.
 # Authored P0.7.17 from the owner's release-signing public key; rotated to the owner's new key after the
-# P0.7.17 private key was lost (release-pipeline-trust.md section 3 records the rotation). A retired key
+# P0.7.17 private key file was lost on 2026-10-13; nothing trusts that key any more
+# (release-pipeline-trust.md section 3 records the rotation). A retired key
 # keeps no line here, not even one bounded by `valid-before`, so a commit or tag it signed does not verify
 # against this file. Verified via
 # `git config gpg.ssh.allowedSignersFile .github/allowed_signers` + `git verify-commit`/`git verify-tag`.

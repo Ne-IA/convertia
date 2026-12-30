@@ -23,14 +23,14 @@ default_posture = "fail-closed"
 id = "L(-1)"
 name = "change-control"
 trigger = "any commit whose diff touches an L(-1) security-critical file"
-enforcement = "owner-ack `L-neg1-ack: owner` commit-body trailer (G71, pre-push + L4 mirror); the autonomous Build-Loop NEVER edits an L(-1) file (it parks the box; the owner-acked Co-Pilot makes the caged edit, build-loop Step 7)"
+enforcement = "the line `L-neg1-ack: owner` in the commit body (G71, pre-push + L4 mirror); it says only that a protected file is touched, the owner's yes is his own merge of the pull request"
 mirror = "L2 + L4"
 
 [[plane]]
 id = "L0"
 name = "build-loop-per-box"
-trigger = "while building, before each commit"
-enforcement = "the build-loop discipline + the Opus+Sonnet dual review (G1) on the staged diff; no fix-push cycle (no push between a fix and its re-review)"
+trigger = "while building, before the pull request is ready"
+enforcement = "fresh readers look at the whole change before it lands (build-loop.md sections 4 to 6)"
 mirror = "local"   # a quality amplifier, NOT a deterministic security control
 
 [[plane]]
@@ -45,7 +45,7 @@ mirror = "L1 + L4"
 [[plane]]
 id = "L2"
 name = "pre-push"
-trigger = "git push; on the landing path (build-loop Step 6), the forced pre-push in a throwaway container on exactly the signed commits, before the signer repo pushes them (security-concept §3, bypass (e))"
+trigger = "git push; the landing tool runs it in a throwaway container on exactly the commit it pushes (security-concept §3)"
 budget_seconds = 180
 budget_kind = "hard"
 enforcement = "lefthook pre-push; range / full-tree gates; docs-only fastpath over the six heavy toolchain legs (build-gates §4)"
@@ -54,7 +54,7 @@ mirror = "L2 + L4"
 [[plane]]
 id = "L3"
 name = "commit-msg"
-trigger = "git commit (chronologically BEFORE L2, which fires at git push or, on the landing path (build-loop Step 6), at the forced pre-push in a throwaway container)"
+trigger = "git commit (chronologically BEFORE L2)"
 enforcement = "lefthook commit-msg; conventional-commit subject format + the subject/body length caps (G11)"
 mirror = "L3 + L4"
 

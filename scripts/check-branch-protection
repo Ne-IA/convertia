@@ -48,7 +48,7 @@ for _stream in (sys.stdout, sys.stderr):          # the console's codepage is no
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 # The agreed required status-check contexts that MUST be present-and-required on `main`. Kept in
-# sync with the ci.yml job matrix (DoD item 2); a SUBSET assertion, so P0.3/P0.4 adding heavier
+# sync with the ci.yml job matrix (CLAUDE.md §4 (b)); a SUBSET assertion, so P0.3/P0.4 adding heavier
 # required checks on the GitHub side never red-fails this - it asserts OUR minimum is enforced.
 EXPECTED_REQUIRED_CHECKS = (
     "gate-tooling (ubuntu-24.04)",

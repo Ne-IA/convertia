@@ -1,0 +1,106 @@
+# What is named here lands only when the owner merges it himself.
+# Every line needs the owner's name: without one GitHub protects nothing and says nothing.
+# precaution: no file has this name today, the line waits for one
+# Checks, CI, hooks, rules
+/.github/ @ch4ngo88
+/scripts/ @ch4ngo88
+/xtask/ @ch4ngo88
+# From P4.106 on, and only the runner: the flows of the single boxes, in tests/app-flows/, are free on purpose
+/tests/app-run/ @ch4ngo88 # precaution
+/tests/g53-fixture/ @ch4ngo88
+/lefthook*.* @ch4ngo88
+/.lefthook*.* @ch4ngo88 # precaution
+/.config @ch4ngo88 # precaution
+/docs/process/ @ch4ngo88
+/docs/security/ @ch4ngo88
+/docs/SINGLE-SOURCE-OF-TRUTH.md @ch4ngo88
+/docs/plan/_format.md @ch4ngo88
+# Files a program obeys by its name alone, on the owner's machine too
+CLAUDE*.md @ch4ngo88
+AGENTS*.md @ch4ngo88 # precaution
+GEMINI*.md @ch4ngo88 # precaution
+.claude/ @ch4ngo88 # precaution
+.mcp.json @ch4ngo88 # precaution
+.vscode/ @ch4ngo88 # precaution
+.idea/ @ch4ngo88 # precaution
+.envrc @ch4ngo88 # precaution
+# Foreign code: what comes in, from where, with which exceptions
+Cargo.toml @ch4ngo88
+Cargo.lock @ch4ngo88
+.cargo/ @ch4ngo88 # precaution
+package.json @ch4ngo88
+package.yaml @ch4ngo88 # precaution
+/pnpm-lock.yaml @ch4ngo88
+/pnpm-workspace.yaml @ch4ngo88
+.npmrc @ch4ngo88
+.pnpmfile.* @ch4ngo88 # precaution
+/requirements* @ch4ngo88
+/deny.toml @ch4ngo88
+/audit.toml @ch4ngo88
+osv-scanner.toml @ch4ngo88 # precaution
+/.deny.toml @ch4ngo88 # precaution
+deny.exceptions.toml @ch4ngo88 # precaution
+.deny.exceptions.toml @ch4ngo88 # precaution
+/supply-chain/ @ch4ngo88
+/src-tauri/engines.lock @ch4ngo88
+/src-tauri/engine-configure.toml @ch4ngo88
+/src-tauri/build.rs @ch4ngo88
+# Secrets, attributes, text rules
+/.gitleaks* @ch4ngo88
+.gitleaksignore @ch4ngo88 # precaution
+.gitattributes @ch4ngo88
+.gitignore @ch4ngo88
+/.lfsconfig @ch4ngo88 # precaution
+.editorconfig @ch4ngo88
+.editorconfig-checker.json @ch4ngo88 # precaution
+.ecrc @ch4ngo88 # precaution
+.typos.toml @ch4ngo88
+typos.toml @ch4ngo88 # precaution
+_typos.toml @ch4ngo88 # precaution
+pyproject.toml @ch4ngo88 # precaution
+/.yamllint* @ch4ngo88
+# What the checks demand: limits, lints, test selection. Those without a / at the front count in every folder: the nearest one wins
+rust-toolchain* @ch4ngo88
+clippy.toml @ch4ngo88
+.clippy.toml @ch4ngo88 # precaution
+rustfmt.toml @ch4ngo88
+.rustfmt.toml @ch4ngo88 # precaution
+eslint.config.* @ch4ngo88
+tsconfig*.json @ch4ngo88
+.semgrepignore @ch4ngo88 # precaution
+/zizmor.y*ml @ch4ngo88 # precaution
+.shellcheckrc @ch4ngo88 # precaution
+shellcheckrc @ch4ngo88 # precaution
+/coverage-floors.toml @ch4ngo88
+/max_survived_mutants.toml @ch4ngo88
+/privilege-drop-coverage.toml @ch4ngo88
+/eslint-suppressions.json @ch4ngo88 # precaution
+/vite*.config.* @ch4ngo88
+.prettierignore @ch4ngo88
+.prettierrc* @ch4ngo88
+prettier.config.* @ch4ngo88 # precaution
+.stylelint* @ch4ngo88
+stylelint.config.* @ch4ngo88 # precaution
+/stylelint-suppressions.json @ch4ngo88 # precaution
+# The window and what it may do
+/src-tauri/capabilities/ @ch4ngo88
+/src-tauri/tauri*.conf.* @ch4ngo88
+/src-tauri/Tauri*.toml @ch4ngo88 # precaution
+/src-tauri/ipc-commands.golden @ch4ngo88
+/src-tauri/windows-app-manifest.xml @ch4ngo88
+# Trust and law
+/docs/minisign*.pub @ch4ngo88
+/LICENSE @ch4ngo88
+/NOTICE @ch4ngo88
+/THIRD-PARTY-LICENSES.txt @ch4ngo88
+/third-party-licenses/ @ch4ngo88
+/TRADEMARK.md @ch4ngo88
+/SECURITY.md @ch4ngo88
+/PRIVACY.md @ch4ngo88
+/CONTRIBUTING.md @ch4ngo88
+# The part of the app that protects the user's files and locks foreign programs in
+/src-tauri/src/fs_guard/ @ch4ngo88
+/src-tauri/src/run/ @ch4ngo88
+/src-tauri/src/platform/ @ch4ngo88
+/src-tauri/src/isolation/ @ch4ngo88
+/crates/ @ch4ngo88

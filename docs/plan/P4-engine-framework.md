@@ -195,17 +195,12 @@
 
 ## The app runs, then each of the four large programs once through every station
 
-> Each box ends with the built app doing it on Windows, macOS and Linux; one that is ticked before P4.106 did it on
-> Linux, and P4.106 takes its run over to all three. What a box needs of a later one it builds here, no more; the
-> later box then keeps the rest. Nearly all conversions hang on these four programs, so none of them is widened
-> before it has run once.
+> Each box of the app ends with the built app doing it on Windows, macOS and Linux; one that is ticked before P4.125
+> did it on Linux, and P4.125 takes its run over to all three. What a box needs of a later one it builds here, no
+> more; the later box then keeps the rest. Nearly all conversions hang on these four programs, so none of them is
+> widened before it has run once.
+> The boxes stand in the order in which they are built, the tool boxes among them; each names its own end.
 
-- [ ] **P4.106** [TEST] Drive the built app on all three OS — file in, real buttons, output read back, one picture · §6.4.6 · G30
-  > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
-  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
-  > And for the window itself: a dropped link opened and a drag answered with "moved" (both on Linux, on the drop area as well as beside it); the window let go elsewhere when its own page tries to leave.
-  > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
-  > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
 - [x] **P4.119** [RUST,UI] Keep the window on its own page, whatever is dropped on it · §0.10 §0.11 §2.11.1 §5.4 · G15
@@ -215,16 +210,59 @@
   > Left to P4.114: a drop that does not reach the listeners of the page.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
+- [ ] **P4.123** [GATE,CI] Let GitHub check the whole pull request before it lands · §6.7.1 · G11 G27 G28 G70 G71 G74
+  > Done when: three trial pull requests are red, each at the check that is to catch it: a title too long, a protected file without its mark, a deleted test file. What a pull request can answer is no longer looked at on `main` alone. Protected files.
+  > G11, G27, G28, G71 and G74 read the whole pull request from its base, and the look for deleted tests (G70) runs on GitHub too.
+  > One job, `ci-ok`, judges every other one by itself and becomes the one required check: skipped or cancelled counts as red, but for the two engine jobs while `engine-asset-plan` names nothing for them.
+  > The one secret of the repository moves into a job of its own that only `main` can start; the owner enters it anew in the browser, shortly before he merges.
+  > With it the end of §6.7 says "on every pull request, and again on `main`" and no longer "where the job runs there"; build-loop §7, third point, names the two engine jobs that may be skipped (protected).
+- [ ] **P4.120** [CI] Hold an advisory against what a change brings, not against every pull request · §6.3.4 · G17 G18
+  > Done when: a new advisory or a yanked package turns the daily run red and opens an issue, a pull request answers only for what its own lock files change, and a release checks everything again. Today each one stops every pull request, the app's too. Protected files.
+  > From then on an advisory on a tool that only checks may wait 7 days when it is high or critical, otherwise 30; one on what we ship or build with never waits. "Keeps pull requests from turning green" goes out of build-loop §3, `maintainer.md` 2 and `when-something-breaks.md`, and with it what `blocks-app` says of this box (protected).
+  > In the daily run each advisory check (RustSec, OSV, `cargo-deny`) runs whatever the others found.
+  > The daily run also lets `zizmor` look up the pinned actions online (`known-vulnerable-actions`). Tried first: whether it knows an action by its SHA.
+  > Every accepted advisory says until when, which `osv-ignores.toml` refuses today; past that day the daily run alone is red. One that applies to nothing any more is red at once, in `deny.toml` too (`unused-ignored-advisory = "deny"`, measured). The end of `maintainer.md` 5 goes with it.
+  > G18 alone looks for withdrawn crates, with a fresh index. G17 stops asking what G18 answers, so that a red word in its output always means red.
+  > To be tried besides: an advisory scanner over the installed packages, not over the lock files alone.
+  > It lands with `Landing-Exception: blocks-app`: until then every advisory blocks the product boxes too (build-loop §3).
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
   > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
+- [ ] **P4.124** [GATE,CI] Give the session its own access, and let GitHub ask for the owner's click · §6.7.1 §0.11 · G56a G71
+  > Done when: GitHub lets no protected file onto `main` without the owner's approval, and the session lands the rest with an access of its own, for this repository alone, that can neither approve nor change a rule, a setting, a tag or a release. Protected files.
+  > Tried, and lands: a green change after its last pass; an approved one after it took over `main`. Tried, and stays: one whose last pass is open or was for an earlier commit; a red one, on Windows alone too; a skipped or cancelled job; a direct push; a tag or release by the session.
+  > Also stays: a protected file changed, moved or approved before the last commit; a script that disarms its own check; a pull request under the owner's login; one he answered with "Request changes". A stranger's starts no run, a branch reads no secret.
+  > G56a also compares who may report each required check (the number of the app) and that the branch must be up to date.
+  > A step turns red when GitHub cannot read a line of `.github/CODEOWNERS`, a line lacks the owner's name or meets no file without the mark for a precaution, a protected name differs from its pattern in the case of a letter alone, or a workflow calls a script no line names.
+  > What to do when the session's key is stolen stands in `when-something-breaks.md`: who shuts it off, how, and what is looked through then. The danger gets its row in §0.11 and in the security concept, T16 is closed there, because the session's access then does no more than its work needs, and T15 counts as covered. The first line of `.github/CODEOWNERS` goes.
+  > It needs the owner for about ten minutes in the browser: the access and the new rule. Until he has the time the next boxes go on; with a No it closes unbuilt, and he goes on merging what is protected himself.
+- [ ] **P4.121** [RUST] Let a bundled program on Linux read its source and write its result, and nothing else · §2.12.3 §2.14.1 §2.14.2 · G42 G42b
+  > Done when: on Ubuntu with its factory setting, which `ci` leaves on for this run, a program under our lock reads its source and its own folder and writes its result, while a file beside the source and the network stay closed. Both Landlock grants of P4.37 come here. Protected files.
+  > The network lock on Linux holds because user and network namespace come from one `unshare` call; with two calls the network stays open on Ubuntu (measured). A test holds that, and the probe in `ci` makes the program's own call, not `unshare --map-root-user`.
+- [ ] **P4.106** [TEST] Drive the built app on Linux — file in, real buttons, output read back, one picture · §6.4.6 · G30
+  > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on Linux in every pull request, and each planted break of the app's edge turns the run red.
+  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
+  > And for the window itself: a dropped link opened and a drag answered with "moved" (both on Linux, on the drop area as well as beside it); the window let go elsewhere when its own page tries to leave.
+  > It changes §6.4.6 in the open: this run needs one driver for all three OS from the start, and P4.125 takes it to Windows and macOS.
+  > The runner lies in `tests/app-run/` (protected), the flow of each box in `tests/app-flows/` (free on purpose).
+  > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
+  > The same run can be started by hand for one probe on one system that is named then; P4.125 adds Windows and macOS to it, the oldest Mac GitHub offers among them.
 - [ ] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
   > Done when: both themes have no contrast error, measured with the real colours.
+- [ ] **P4.125** [TEST] Drive the built app on Windows and macOS too, in every pull request · §6.4.6 · G30
+  needs: P4.106
+  > Done when: the runs of P4.106 and of the boxes ticked since go through the window on Windows and macOS in every pull request, and each planted break that can happen on those systems turns the run red there. Protected files.
+  > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it.
+  > On Windows this run and the file tests of `ci` work on NTFS, as users have it.
 - [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
   > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
   > It changes §2.5.1 in the open: the key there sees neither of the two.
+- [ ] **P4.122** [BUILD,CI] Put pandoc, its checksum verified, beside the built app · §3.3.2 §3.7.2 §3.8 · G37
+  > Done when: pandoc starts on the three OS from verified bytes, a wrong checksum turns the run red, and its licence text and the offer of its source lie beside it. Protected files.
+  > Until the packaging boxes pandoc lies beside the built app and nowhere else: an `externalBin` entry stops every Rust build that lacks the file, a staging row stops the plan job of `ci`, and `stage-engines` knows one path per archive where pandoc has four (measured).
+  > pandoc 3.2 serves this proof only: its four files are byte-equal on two hosts (measured), newer versions lie on one. Before the first release P7.23 takes the then current version, and §3.8 accepts the maker's signature as the second source.
 - [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
-  needs: P4.106
+  needs: P4.106, P4.125, P4.121, P4.122
   > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
   > To settle here, in the open: §04/documents.md#md-markdown embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
   > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs`, `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
@@ -569,7 +607,7 @@
   > The `links` keys are no source: glib/gobject/gio/pango/cairo/gdk-pixbuf/soup3/javascriptcore-sys carry none. Rule: any `static=` (or `static:+whole-archive=`) native library not on a committed fail-closed permissive allow-list FAILS the build; a dynamic link passes whether bundled or OS-provided (§6.1.3 (i)), so no by-name GTK exclusion exists.
   > The allow-list is `scripts/core-static-links.toml` (caged by `scripts/**`), seeded by the Co-Pilot from a three-OS measurement in the same P4.81 act as the compile-sanity invocation.
   > Hook site: a post-core-build leg (compile-sanity after `pnpm tauri build --debug --no-bundle`; the Lane-B release job after `tauri build`), not a `stage-engines` leg and no `needs: P4.51` (the core does not exist at staging time; `stage-engines --check` runs in a toolchain-less job).
-  > Split: the Loop builds the checker as a `cargo xtask` subcommand (every `scripts/` path is caged), unit-tested against synthetic build-script `output` and metadata fixtures. Caged tails for the P4.81 sweep: the compile-sanity CI invocation (`.github/**`) and the checker's caged self-test file with a planted positive from outside it.
+  > Split: the Loop builds the checker as a `cargo xtask` subcommand (every `scripts/` path is caged), unit-tested against synthetic build-script `output` and metadata fixtures. Caged tails for the P4.81 sweep: the compile-sanity CI invocation (`.github/**`) and the checker's caged self-test file with a planted positive from outside it, a `static=` LGPL fixture that must fail.
   > The Lane-B release-job invocation is P10.9's (`needs: P4.52`): `release.yml` is the P0.2.5 fail-closed skeleton, so a step added now never runs. G37b scans staged engines only, so a binary-import cross-check of the core would be a new named leg, never a G37b ride-along.
 - [ ] **P4.53** [BUILD] Build the libvips-no-copyleft-PDF-loader assertion (no poppler/mupdf/GPL/AGPL loader present, no svgload) · §6.1.3 §3.1 §3.6.1 · G38
   needs: P4.34, P4.51
@@ -697,7 +735,7 @@
   > G72 mechanics: per commit it parses `src-tauri/engines.lock` in the parent and in the commit (an unparseable side fails closed) and compares `(id, triple)` keys, never `version`/`sha256` lines; range resolution reuses `check-l-neg1-ack`'s `resolve_base` / `commits_in_range`.
   > G24 self-test legs: a post-P4 version-row edit without the trailer fails, with it passes; a non-`engines.lock` diff passes; a pure new-row addition without the trailer passes; without the trailer, a `triples` split re-pinning an existing `(id, triple)` into a new row at another version fails, and so does removing an existing row or renaming its `id`.
   > Owner tail: one owner-acked act on the P4.81 caged-tail list; it reds nothing until it lands, so it is neither a hard stop nor an `[!extern]` precondition.
-  > The act carries the gate and its self-test, the lefthook L2 / ci.yml L4 wiring, the G72 row's Status flip with its trigger sentence and self-test reconciled to §6.5.4, vuln-response §2 step 5, and roles-and-escalation §5a (its hold window and its "regenerated-green" wording).
+  > The act carries the gate and its self-test, the lefthook L2 / ci.yml L4 wiring, the G72 row's Status flip with its trigger sentence and self-test reconciled to §6.5.4, and what vuln-response §2 step 5 and roles-and-escalation §5a say of the time before it.
   > It lands fail-closed directly: the P1–P3 window was the gate's absence under the roles §5a hold, so no gate-planes `[[fail_open]]` row is removed, and a `[[fail_open]]`/`[[posture_flag]]` row joins `gate-planes.toml` only if the script ships a bootstrap leg. The Loop builds the ledger generator green and flips this box `[x]` on that half.
 
 ## Binary-size-budget levers (§3.9)
@@ -1142,5 +1180,3 @@
 
 - [!extern] **P4.81** [TEST] Run the phase-end Co-Pilot hardening sweep over the whole P4 delivery — adversarial re-test at the hardest technically-possible level · §6.4
   > Co-Pilot act (never the Build-Loop); procedure and entry condition: test-strategy §11; check 31 binds the phase boundary.
-  > The P4 caged tails (the P4.81 list) close here: before this box flips `[x]`, the Co-Pilot lands under owner-ack the caged tail every P4 `l-neg1: sweep-tail` box names in its note, found by a grep of this file for those lines (test-strategy §11.2; `plan-lint --report owner-acts` skips `[x]` boxes); each reds nothing until it lands.
-  > The P4.52 checker's outside planted positive runs it over a planted `static=` LGPL fixture that must fail.

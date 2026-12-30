@@ -82,10 +82,9 @@ The individual check commands (type-check, lint, tests) are listed in
 These notes serve a contributor working on a Windows host, who runs what they name natively. An
 agent session runs the repo code they name — `setup-dev`, a hook, a test, a gate — only in a
 throwaway container, never on its host ([CLAUDE.md](CLAUDE.md) §10): the container twins of the
-two recipes below are its rule and optional for a human contributor. Its commits leave the
-container unsigned and reach `main` by the landing path of
-[build-loop.md](docs/process/build-loop.md) Step 6, signed at the hop on the owner's PC only after
-his own Freigabe message.
+two recipes below are its rule and optional for a human contributor. Its commits are made by
+the landing tool from exactly what the hooks passed in the container, and they reach `main` as a
+pull request ([build-loop.md](docs/process/build-loop.md) §7).
 
 - **Python.** `python3` is the python.org CPython 3.12 of the [Windows prerequisites](#windows), never
   the Microsoft Store Python. Under a Store `python3`, a random vitest suite of `check-ts-gate` can
@@ -106,7 +105,7 @@ his own Freigabe message.
 - **Signed commits.** If you sign your own commits, commit in the foreground: a commit that hangs with
   no output is waiting on the signing step. `setup-dev` points `gpg.ssh.program` at the Windows OpenSSH
   `ssh-keygen`, which reaches the SSH agent.
-- **Push status.** Read `git push`'s own exit status (`git push origin main; echo "exit $?"`), never
+- **Push status.** Read `git push`'s own exit status (`git push origin <branch>; echo "exit $?"`), never
   through a pipe or `tee`, which reports its last command's status. A pre-push red ends in
   `failed to push some refs`, which reads like a remote rejection.
 - **Linux-only code.** Code under `cfg(unix)` or `cfg(target_os = "linux")` runs in the local

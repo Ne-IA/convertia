@@ -196,14 +196,14 @@ def evaluate_deny(cfg: object, audit_ignores: set[str]) -> list[str]:
         problems.append(f"[licenses].allow contains `{lic}` which is NOT on the frozen permissive set - "
                         "any new license (a copyleft/non-commercial family such as GPL/AGPL/LGPL/EUPL/OSL/"
                         "CDDL/SSPL/CC-BY-NC, or an unvetted permissive one) must be vetted + added to "
-                        "EXPECTED_LICENSE_ALLOW here (L(-1)) with a box-id + its reason")
+                        "EXPECTED_LICENSE_ALLOW here, in a pull request of its own, with a box-id + its reason")
     ct = licenses.get("confidence-threshold")
     if not isinstance(ct, (int, float)) or ct < MIN_CONFIDENCE:
         problems.append(f"[licenses].confidence-threshold ({ct!r}) is below the {MIN_CONFIDENCE} floor - "
                         "a low-confidence license detection must fail closed, not silently pass")
     if licenses.get("exceptions"):
         problems.append("[licenses].exceptions is non-empty - a per-crate license exception must be added "
-                        "HERE (the frozen expectation) with a box-id + its reason, never quietly")
+                        "HERE (the frozen expectation), in a pull request of its own, with a box-id + its reason")
 
     # [advisories]: v2 + yanked deny + ignore reconciliation with cargo-audit
     if advisories.get("version") != 2:
@@ -273,8 +273,8 @@ def evaluate_vet(cfg: object) -> list[str]:
     total = sum(len(v) if isinstance(v, list) else 1 for v in exemptions.values())
     if total > EXPECTED_EXEMPTION_COUNT:
         problems.append(f"cargo-vet exemption set holds {total} entr(ies) > the expected "
-                        f"{EXPECTED_EXEMPTION_COUNT} - growth must raise EXPECTED_EXEMPTION_COUNT here with a "
-                        "box-id + its reason (symmetry with the G2 allowlist)")
+                        f"{EXPECTED_EXEMPTION_COUNT} - growth must raise EXPECTED_EXEMPTION_COUNT here, in a "
+                        "pull request of its own, with a box-id + its reason (symmetry with the G2 allowlist)")
     return problems
 
 

@@ -34,7 +34,7 @@ Pins the policy both where it lives and where it is copied:
    a spent branch that does not fail the step, a decoy exit, an unwrapped fetch in each spelling, a try without its
    bound, a clone without its removal). The loops' shell grammar is not modelled: a loop whose condition, a line
    ahead of it or a value it reads defeats its own schedule (`until <fetch> || true; do`, a trap, a function, an
-   environment variable, an expansion that runs a command) is outside this canary, a residual-ledger line; the
+   environment variable, an expansion that runs a command) is outside this canary, a named residual; the
    workflows are L(-1) inputs under the owner's ack and the G1 review (build-gates §0 *Gates over L(-1) inputs*).
 3. The attempt bounds and the retry jobs' timeouts: every per-attempt bound of the users (each module's constant,
    read by its source's syntax tree, never run) equals the value _BOUNDS pins, and each job that runs a retried fetch
