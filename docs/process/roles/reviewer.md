@@ -24,8 +24,9 @@ you run in your own working copy and container.
 - **Guard.** What could pass tomorrow that is stopped today? Write exactly that into the real tree, the way we write
   code, and run the real call, not the self-test: it must turn red. Nothing seen, or a skipped part, is red.
 - **Words.** Hold every changed line against the program, the places it names or what was measured, not its words alone:
-  is it true, and could somebody build the wrong thing from it? Then the texts that go public, whole. What is merely not
-  nice is no finding.
+  is it true, and could somebody build the wrong thing from it? For a spec sentence ask, as under *promise*, what shows
+  that the old one was wrong; the program alone does not. Then the texts that go public, whole. What is merely not nice
+  is no finding.
 
 **A finding** has: place, what happens, its weight, who is harmed and how likely, the evidence, and the answers to the
 two questions (`CLAUDE.md` §2). Run the same thing on the base to know. For a suspicion say what would settle it. What

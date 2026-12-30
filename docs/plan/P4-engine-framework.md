@@ -211,14 +211,17 @@
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
 - [ ] **P4.123** [GATE,CI] Let GitHub check the whole pull request before it lands · §6.7.1 · G11 G27 G28 G70 G71 G74
-  > Done when: three trial pull requests are red, each at the check that is to catch it: a title too long, a protected file without its mark, a deleted test file. What a pull request can answer is no longer looked at on `main` alone. Protected files.
+  > Done when: three trial pull requests are red, each at the check that is to catch it, and each stays red after a further push: a title too long, a protected file without its mark, a deleted test file. What a pull request can answer is no longer looked at on `main` alone. Protected files.
   > G11, G27, G28, G71 and G74 read the whole pull request from its base, and the look for deleted tests (G70) runs on GitHub too.
   > One job, `ci-ok`, judges every other one by itself and becomes the one required check: skipped or cancelled counts as red, but for the two engine jobs while `engine-asset-plan` names nothing for them.
   > The one secret of the repository moves into a job of its own that only `main` can start; the owner enters it anew in the browser, shortly before he merges.
   > With it the end of §6.7 says "on every pull request, and again on `main`" and no longer "where the job runs there"; build-loop §7, third point, names the two engine jobs that may be skipped (protected).
+  > On the way two Status cells of `build-gates.md` (protected). G37b: P6.1, P7.1, P7.17 and P7.23 in place of P6.1.2, because FFmpeg is linked statically (§3.9.1) and each program is checked where it is staged.
+  > G38b: without P5.69, if the owner lets that box go, because x265 does not ship (§3.6.1); the worker's own source bundle stays with P4.76 and P10.21.
 - [ ] **P4.120** [CI] Hold an advisory against what a change brings, not against every pull request · §6.3.4 · G17 G18
   > Done when: a new advisory or a yanked package turns the daily run red and opens an issue, a pull request answers only for what its own lock files change, and a release checks everything again. Today each one stops every pull request, the app's too. Protected files.
-  > From then on an advisory on a tool that only checks may wait 7 days when it is high or critical, otherwise 30; one on what we ship or build with never waits. "Keeps pull requests from turning green" goes out of build-loop §3, `maintainer.md` 2 and `when-something-breaks.md`, and with it what `blocks-app` says of this box (protected).
+  > From then on an advisory on a tool that only checks may wait 7 days when it is high or critical, otherwise 30; one on what we ship or build with never waits.
+  > "Keeps pull requests from turning green" goes out of build-loop §3, `maintainer.md` 2 and `when-something-breaks.md`, and with it what `blocks-app` says of this box (protected).
   > In the daily run each advisory check (RustSec, OSV, `cargo-deny`) runs whatever the others found.
   > The daily run also lets `zizmor` look up the pinned actions online (`known-vulnerable-actions`). Tried first: whether it knows an action by its SHA.
   > Every accepted advisory says until when, which `osv-ignores.toml` refuses today; past that day the daily run alone is red. One that applies to nothing any more is red at once, in `deny.toml` too (`unused-ignored-advisory = "deny"`, measured). The end of `maintainer.md` 5 goes with it.
@@ -234,7 +237,8 @@
   > Also stays: a protected file changed, moved or approved before the last commit; a script that disarms its own check; a pull request under the owner's login; one he answered with "Request changes". A stranger's starts no run, a branch reads no secret.
   > G56a also compares who may report each required check (the number of the app) and that the branch must be up to date.
   > A step turns red when GitHub cannot read a line of `.github/CODEOWNERS`, a line lacks the owner's name or meets no file without the mark for a precaution, a protected name differs from its pattern in the case of a letter alone, or a workflow calls a script no line names.
-  > What to do when the session's key is stolen stands in `when-something-breaks.md`: who shuts it off, how, and what is looked through then. The danger gets its row in §0.11 and in the security concept, T16 is closed there, because the session's access then does no more than its work needs, and T15 counts as covered. The first line of `.github/CODEOWNERS` goes.
+  > What to do when the session's key is stolen stands in `when-something-breaks.md`: who shuts it off, how, and what is looked through then. The danger gets its row in §0.11 and in the security concept.
+  > In both T16 is closed, because the session's access then does no more than its work needs, and T15 counts as covered. The first line of `.github/CODEOWNERS` goes.
   > It needs the owner for about ten minutes in the browser: the access and the new rule. Until he has the time the next boxes go on; with a No it closes unbuilt, and he goes on merging what is protected himself.
 - [ ] **P4.121** [RUST] Let a bundled program on Linux read its source and write its result, and nothing else · §2.12.3 §2.14.1 §2.14.2 · G42 G42b
   > Done when: on Ubuntu with its factory setting, which `ci` leaves on for this run, a program under our lock reads its source and its own folder and writes its result, while a file beside the source and the network stay closed. Both Landlock grants of P4.37 come here. Protected files.

@@ -14,7 +14,7 @@ that is quicker than an order; somebody else still looks at it.
 - [Scout](roles/scout.md): makes a large box ready and writes its page
 - [Sceptic](roles/sceptic.md): attacks that page before anything is built
 - [Builder](roles/builder.md): tests first, then the code, then the checks
-- [Reviewer](roles/reviewer.md): one look each (section 6)
+- [Reviewer](roles/reviewer.md): one look each (build-loop §6)
 - [User](roles/user.md): the running app, with only the promise in hand
 - [Prover](roles/prover.md): reproduces or refutes with a run
 - [Maintainer](roles/maintainer.md): the monthly round, urgent advisories
@@ -44,7 +44,7 @@ Before a longer pause push every branch; work that is still red goes to its pull
 
 ## 3. Which box is next
 
-A red `main`; a hole (section 7); an advisory for what we ship or build with, or one that keeps pull requests from
+A red `main`; a hole (build-loop §7); an advisory for what we ship or build with, or one that keeps pull requests from
 turning green; the unfinished box; the monthly round, a month after the last (see the state file); then the box
 `plan-lint --next` names, its open prerequisites first. The plan stands in the order of work: known defects of weight 1
 and 2, the worst first, then the next product box, the other defects last, before the sweep box. Until P4.112 has landed
@@ -89,25 +89,25 @@ what `CLAUDE.md` §5 keeps out of public and for what a changed workflow or scri
 goes out as a **draft** pull request and `ci` runs on three systems. Both green, then the readers start; while `main` is
 red for a reason that is not this box, the container alone is enough. A test that is red only sometimes is a defect.
 
-**5. First pass.** All looks of section 6, each blind to the others, as many at once as the machine bears. While they
-are out, neither the commit nor the page changes. A suspicion that would hold the box, or a report that contradicts
+**5. First pass.** All looks of build-loop §6, each blind to the others, as many at once as the machine bears. While
+they are out, neither the commit nor the page changes. A suspicion that would hold the box, or a report that contradicts
 itself, goes to the Prover. What only another system can show is tried there before the box lands, by a test in `ci` or
 by a probe: a branch `probe/<name>` with its own workflow and a draft pull request that never lands and is closed after
 the run; what it saw stands in its log as text. A reader that crashed or ran nothing has not reviewed.
 
-**6. Sort, then fix.** What the page or section 5 has taken out has its own box already and holds this one only when it
-may be worse than on `main`, or when a look shows it heavier or easier to reach than the page says. Every other finding
-gets the two questions (`CLAUDE.md` §2); what is wrong in the box this one stands on is fixed there, before that one
-lands. What the User's first list names is a yes, unless the page has it as an own box. A yes that breaks only the bare
-sentence, none of the cases, may be settled by narrowing the sentence and naming the other box. The leading session may
-make a yes of a no; only a fresh Prover, with a run, turns a finder's yes into a no or lowers a weight 1 or 2. Two noes:
-its own box; weight 3 or 4 may be a line in a box not yet begun that builds that very place. Own boxes enter the plan
-with the next commit of this one, one pull request at a time.
+**6. Sort, then fix.** What the page or build-loop §5 has taken out has its own box already and holds this one only when
+it may be worse than on `main`, or when a look shows it heavier or easier to reach than the page says. Every other
+finding gets the two questions (`CLAUDE.md` §2); what is wrong in the box this one stands on is fixed there, before that
+one lands. What the User's first list names is a yes, unless the page has it as an own box. A yes that breaks only the
+bare sentence, none of the cases, may be settled by narrowing the sentence and naming the other box. The leading session
+may make a yes of a no; only a fresh Prover, with a run, turns a finder's yes into a no or lowers a weight 1 or 2. Two
+noes: its own box; weight 3 or 4 may be a line in a box not yet begun that builds that very place. Own boxes enter the
+plan with the next commit of this one, one pull request at a time.
 
 Everything that stays is fixed in one go and confirmed. A cure that needs a new part, dependency or promise is no cure:
 take the smaller way, or give the case its own box. **The cure has to pass the same two questions.** A case that is
 worse than on `main` may leave the box only when it is not of weight 1 and the change as a whole still leaves users
-better off; then the page names it, what gets worse and its own box (section 3). Otherwise what causes it goes out
+better off; then the page names it, what gets worse and its own box (build-loop §3). Otherwise what causes it goes out
 again. Then 4 again, and on to 7.
 
 **7. Last pass, fresh eyes.** New readers, who are not told what was found before, look at the whole box and what it
@@ -121,10 +121,10 @@ against plan. When the second number is half the first or more, and more than on
 becomes its own box, or the page says why the promise cannot stand without it. Before the next order goes out the page
 is up to date: files, facts, own boxes. A pass in which a case of the promise leaves was not empty.
 
-**8. Land** (section 7). Before the last pass the leading session ticks the box and the smaller old ones it completed,
-and enters what the plan still lacks. What the last pass itself finds follows in one last commit where section 7 allows
-it. The rest, and the own boxes of a repair of versions, wait in the state file for the next pull request, which enters
-them; a hole that must not be public yet stays there, and the owner hears of it at once.
+**8. Land** (build-loop §7). Before the last pass the leading session ticks the box and the smaller old ones it
+completed, and enters what the plan still lacks. What the last pass itself finds follows in one last commit where
+build-loop §7 allows it. The rest, and the own boxes of a repair of versions, wait in the state file for the next pull
+request, which enters them; a hole that must not be public yet stays there, and the owner hears of it at once.
 
 **9. Show.** The owner gets one or two sentences and, for anything visible, a picture, and always hears what the promise
 lost, what got worse, which `[DECIDED]` changed, every new defect of weight 1, and which box was closed unbuilt.
@@ -154,14 +154,14 @@ lost, what got worse, which `[DECIDED]` changed, every new defect of weight 1, a
 | **user**: only the promise and the running app | always | yes | a fresh one, when what the window shows or does changed since the last User |
 | **attack** | writing, deleting, naming or cleaning up files; starting programs; isolation; network; permissions; the IPC boundary; foreign input; a dependency, lock file, engine or accepted advisory; a check, rule, `ci`, key or release | yes | a fresh one, for this alone |
 | **guard** | a file named in [`.github/CODEOWNERS`](../../.github/CODEOWNERS), lowered or not | yes | within all questions |
-| **words** | after the last pass, where section 7 allows it, or words only (below) | no | one fresh reader |
+| **words** | after the last pass, where build-loop §7 allows it, or words only (below) | no | one fresh reader |
 
 What the change touches decides. In doubt the line applies. Every pass has two Claude models, today Opus and Sonnet; a
-model of another maker needs the owner's word. Three kinds of change need less. **Words only** (nothing section 5 counts
-as behaviour, no protected file; plan lines are words): the checks and one reader. **Only versions and lists:** the
-proof that nothing else moved, attack and tests. **Only checks, `ci`, rules or documents that are behaviour:** attack
-and guard, no user look. The last two end with two empty passes in a row, one fresh reader each, another model each
-time, for all questions and **attack**.
+model of another maker needs the owner's word. Three kinds of change need less. **Words only** (nothing build-loop §5
+counts as behaviour, no protected file; plan lines are words): the checks and one reader. **Only versions and lists:**
+the proof that nothing else moved, attack and tests. **Only checks, `ci`, rules or documents that are behaviour:**
+attack and guard, no user look. The last two end with two empty passes in a row, one fresh reader each, another model
+each time, for all questions and **attack**.
 
 **When it does not get quiet.** The second finding of the same kind, here or somewhere else: close it at its source, not
 at the next place. If the third last pass still proves something in the same part, the shape is wrong: back to step 1,
@@ -173,15 +173,16 @@ smaller.
   read before the first landing, names the files it wants in the folder of the box. A yes that is neither refuted nor
   repaired there stops the landing. When the pull request is ready, one comment names every pass (look, model that ran,
   commit) and every finding with its result.
-- The hooks run in the container. The tool commits exactly the files staged by name, searches them for secrets and
-  pushes from a fresh repository. **A pushed branch is public at once**, and so is everything at the pull request.
+- The tool commits exactly the files staged by name, searches them for secrets and pushes from a fresh repository. **A
+  pushed branch is public at once**, and so is everything at the pull request.
 - Every required check must be green, on Windows, macOS and Linux. A skipped job is red, except the two that have no
   engine to build.
 - **A pull request stays a draft until its last pass is clean for exactly that commit.** Any later commit, a conflict
   resolution included, makes it a draft again and needs a new last pass. A green `ci` is enough when only the base
   moved, or when only plan lines came in or sentences were corrected that tell what the program does, and a fresh
   reader, who held each against the program or the measurement, found nothing more. Not for a rule, anything
-  `[DECIDED]`, a protected file or a box of documents: there even a wrong word needs the new pass.
+  `[DECIDED]`, a protected file, a box of documents or a spec sentence that no run or outside source proves wrong: there
+  even a wrong word needs the new pass.
 - **Protected files** need the owner's approval, for the difference shown. *No* means "Request changes", and only he
   lifts it. Until the session has its own access to GitHub its pull requests run under his name: his yes is that he
   merges one himself, a no he tells the session. He is asked when the branch is up to date and green, in at most five
@@ -200,7 +201,7 @@ smaller.
 - After the merge `ci` runs again on `main`, and nothing else lands before it is green. Red because of it: the change is
   taken back by a pull request of its own, which needs no pass but the owner's click, unless a repair is through its
   passes sooner. It comes back with its test.
-- **A hole** is a defect with which an attacker (section 5) can harm the user of a released version; what we find
+- **A hole** is a defect with which an attacker (build-loop §5) can harm the user of a released version; what we find
   ourselves before the first release is an ordinary box (`CLAUDE.md` §5 holds all the same). One that is not public yet
   never gets a public pull request: [`vuln-response.md`](vuln-response.md). Whether the maker of a foreign program is
   told of a defect in it, over the owner's login, the owner decides.
@@ -217,7 +218,7 @@ rank a run decides, and both places are corrected. Questions are collected, each
 
 ## 9. The sweep at the end of a phase
 
-Eight searchers, each with a look of section 6 and a part of the phase, and Provers for what they bring; the app on
+Eight searchers, each with a look of build-loop §6 and a part of the phase, and Provers for what they bring; the app on
 every system where that is possible, mutants on the core, every permission and guard at its worst. First a fresh agent
 plants two defects in a copy that never leaves this machine, and the searchers get that copy: if nobody finds one of
 them, the cards are corrected and the sweep runs again. What builds on a phase needs its sweep box.
@@ -229,8 +230,8 @@ The monthly round and urgent advisories: [`roles/maintainer.md`](roles/maintaine
 ## 11. Numbers
 
 One number stands first in every message to the owner, the one he asked for; the state file names it. **Three working
-days without a landed program line:** what is not product stops, unless section 3 puts it before the unfinished box, the
-box is cut smaller, and the owner hears why.
+days without a landed program line:** what is not product stops, unless build-loop §3 puts it before the unfinished box,
+the box is cut smaller, and the owner hears why.
 
 ## 12. When the session stops
 
@@ -240,7 +241,7 @@ change no key, tell the owner at once). It leaves the state file complete and sa
 
 ## Old steps and sections
 
-Only for whoever follows a reference of an older text to this file: step 0 → section 2, step 1 → 3, steps 2 to 4 → 4,
-step 5 → 5 and 6, step 6 → 7, step 7 → 4 and 7; old §0 → section 1, §1 → `CLAUDE.md` §2 and §6, §2 and §9 → 2, §4 → 8,
-§5 → `CLAUDE.md` §4, §6 → 12 and `when-something-breaks.md`, §7 → 8 and 12, §10 → `CLAUDE.md` §5; §8 and §11 have no
-successor.
+Only for whoever follows a reference of an older text to this file: step 0 → build-loop §2, step 1 → 3, steps 2 to 4 →
+4, step 5 → 5 and 6, step 6 → 7, step 7 → 4 and 7; old §0 → build-loop §1, old §1 → `CLAUDE.md` §2 and §6, old §2 and §9
+→ 2, old §4 → 8, old §5 → `CLAUDE.md` §4, old §6 → 12 and `when-something-breaks.md`, old §7 → 8 and 12, old §10 →
+`CLAUDE.md` §5; old §8 and §11 have no successor.
