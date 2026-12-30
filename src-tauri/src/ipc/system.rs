@@ -208,15 +208,17 @@ fn show_folder<'a>(
         return Some(OpenerOp::OpenPath(folder.to_path_buf()));
     }
     // Compared as the disk spells them: over a link, or with another form of an umlaut, no result would lie in
-    // the folder.
-    let folder = folder.canonicalize().ok()?;
+    // the folder. Handed over as it was dropped: on Windows the disk's own spelling begins with `\\?\`, which a
+    // file manager may not know.
+    let real = folder.canonicalize().ok()?;
     let leads_to = |result: &PathBuf| {
         let result = result.canonicalize().ok()?;
-        let first = result.strip_prefix(&folder).ok()?.components().next()?;
+        let first = result.strip_prefix(&real).ok()?.components().next()?;
         Some(folder.join(first))
     };
     let marked = results.into_iter().find_map(leads_to);
-    Some(OpenerOp::RevealItemInDir(marked.unwrap_or(folder)))
+    let marked = marked.unwrap_or_else(|| folder.to_path_buf());
+    Some(OpenerOp::RevealItemInDir(marked))
 }
 
 /// Not on macOS, where opening starts a folder that is a program package, and no name tells which one is. Not with
@@ -687,7 +689,8 @@ mod c9_resolution {
         for file in ["b.tsv", "deeper/still/c.tsv", "../elsewhere.tsv"] {
             std::fs::write(folder.join(file), b"x").expect("a file");
         }
-        let real = folder.canonicalize().expect("its own spelling");
+        // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] what is marked is handed over as it was
+        // dropped, and no longer as the disk spells it.
         for (names, marked) in [
             (&["b.tsv"][..], "b.tsv"),
             (&["gone.tsv", "b.tsv"], "b.tsv"),
@@ -702,7 +705,7 @@ mod c9_resolution {
             // no path with a backslash, and a real one on Windows has them. The table of names below holds Linux.
             let opened = OpenerOp::OpenPath(folder.clone());
             assert_eq!(shown("windows"), opened, "{names:?}");
-            let marked = OpenerOp::RevealItemInDir(real.join(marked));
+            let marked = OpenerOp::RevealItemInDir(folder.join(marked));
             assert_eq!(shown("macos"), marked, "{names:?}");
         }
     }
@@ -716,11 +719,11 @@ mod c9_resolution {
         std::fs::create_dir(&real).expect("the folder");
         std::fs::write(real.join("b.tsv"), b"x").expect("a file");
         std::os::unix::fs::symlink(&real, &link).expect("the link");
-        let marked = real.canonicalize().expect("its own spelling").join("b.tsv");
-        assert_eq!(
-            show_folder(&link, &[real.join("b.tsv")], "macos"),
-            Some(OpenerOp::RevealItemInDir(marked))
-        );
+        // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] handed over as it was dropped, as above.
+        for (results, marked) in [(&[real.join("b.tsv")][..], "b.tsv"), (&[], "")] {
+            let marked = OpenerOp::RevealItemInDir(link.join(marked));
+            assert_eq!(show_folder(&link, results, "macos"), Some(marked));
+        }
     }
 
     #[test]
@@ -782,8 +785,9 @@ mod c9_resolution {
             (OpenTarget::CommonRoot, &out),
             (OpenTarget::DivertRoot, &dl),
         ] {
+            // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] handed over as it was dropped, as above.
             let shown = if cfg!(target_os = "macos") {
-                OpenerOp::RevealItemInDir(dir.path().canonicalize().expect("its own spelling"))
+                OpenerOp::RevealItemInDir(dir.path().to_path_buf())
             } else {
                 OpenerOp::OpenPath(dir.path().to_path_buf())
             };
