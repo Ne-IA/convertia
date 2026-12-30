@@ -530,6 +530,37 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
+/// §0.10 the own-page rule: Tauri asks this plugin before the window navigates, and a no also ends the download
+/// the navigation would become. It holds the lock of its plugin list while it asks, so nothing here may panic or
+/// call into a plugin. A refused address is not logged: it is the user's data (§7.5.3).
+fn own_page_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("own-page")
+        .on_navigation(|webview, url| is_own_page(own_page(webview.app_handle(), webview), url))
+        .build()
+}
+
+/// The address the page of this window comes from, asked of Tauri and never spelled out here. A shipped app carries
+/// the address of `tauri dev` in its configuration too, so that one counts under `tauri dev` alone, in place of the
+/// other: allowed beside it, it would let the window go to whatever listens on that port.
+fn own_page(app: &AppHandle, webview: &tauri::Webview) -> Option<tauri::Url> {
+    if tauri::is_dev() {
+        app.config().build.dev_url.clone()
+    } else {
+        webview
+            .convert_file_src("", Some("tauri"))
+            .ok()?
+            .parse()
+            .ok()
+    }
+}
+
+/// Yes to the own page alone: the same scheme and the same authority, that is host and port with no user name in front.
+/// The path is free, for Tauri answers every path with the page of the app. Without an own address the answer is no: a
+/// wrong rule shall be an empty window at the first start and never a silent hole.
+fn is_own_page(own: Option<tauri::Url>, url: &tauri::Url) -> bool {
+    own.is_some_and(|own| url.scheme() == own.scheme() && url.authority() == own.authority())
+}
+
 /// [Build-Session-Entscheidung: P2.94] §7.5.3 the `--verbose` launch-switch predicate — `true` iff argv
 /// carries the `--verbose` diagnostic flag (the launch-flag half of the §7.5.3 verbose opt-in; the other
 /// half is the persisted `verboseLog` pref, §7.4). Pure over the passed argv (the `args_os` read lives in
@@ -1775,8 +1806,8 @@ pub fn run() -> tauri::Result<()> {
         // (was empty in P1.14): it re-focuses the `main` window + forwards the second launch's argv through
         // the §7.8.1 funnel as `SecondInstance` (the §7.1.1 hand-off). dialog + opener are called Rust-side
         // (DialogExt/OpenerExt) so they take NO WebView grant (§0.10); log gets log:default in
-        // capabilities/main.json (P1.21) — the only WebView plugin grant; the §7.4 prefs blob needs no
-        // plugin (`crate::prefs` owns settings.json, §7.4.2).
+        // capabilities/main.json (P1.21) — the only WebView plugin grant; own-page has no command and takes
+        // none; the §7.4 prefs blob needs no plugin (`crate::prefs` owns settings.json, §7.4.2).
         //
         // [Build-Session-Entscheidung: P2.51] §7.1.1 single-instance LOCK SCOPE — per-OS-user, NOT
         // machine-global. The PLUGIN owns the lock (this box adds no locking logic), so the scope is a
@@ -1799,6 +1830,7 @@ pub fn run() -> tauri::Result<()> {
         .plugin(tauri_plugin_single_instance::init(
             launch_intake::on_second_instance,
         ))
+        .plugin(own_page_plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         // [Build-Session-Entscheidung: P2.89] §7.5.1/§7.5.2 logging — the configured plugin (local rotating
@@ -3167,6 +3199,84 @@ mod single_instance_lock_scope {
                 "§7.1.1: the single-instance registration site must document the per-platform lock scope (missing `{needle}`)"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod own_page_rule {
+    //! §6.4.1 unit (G15): the §0.10 own-page rule as a table, on every system for the own addresses of all three. That the
+    //! rule is asked at all, and with the right own address, only the built app shows.
+    use super::{is_own_page, own_page_plugin};
+
+    /// Linux and macOS, Windows, `tauri dev`.
+    const OWN: [&str; 3] = [
+        "tauri://localhost/",
+        "http://tauri.localhost/",
+        "http://localhost:1420/",
+    ];
+
+    fn goes(own: &str, to: &str) -> bool {
+        let url = to.parse().expect("the address of the row parses");
+        is_own_page(own.parse().ok(), &url)
+    }
+
+    #[test]
+    fn the_window_goes_to_any_path_of_its_own_page() {
+        for own in OWN {
+            let origin = own.trim_end_matches('/');
+            for rest in ["", "?c=d", "#f", "/", "/index.html", "/a/b?c=d#f"] {
+                let to = format!("{origin}{rest}");
+                assert!(goes(own, &to), "§0.10: {own} may go to {to}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_window_goes_nowhere_else() {
+        let elsewhere = [
+            "http://example.org/",
+            "https://example.org/",
+            "http://example.org/?q=tauri://localhost/",
+            "data:text/html,x",
+            "file:///home/me/page.html",
+            "blob:tauri://localhost/0b6c",
+            "blob:http://tauri.localhost/0b6c",
+            "about:blank",
+            "mailto:me@example.org",
+            "tauri://x/",
+            "tauri:///",
+            "tauri://localhost:1420/",
+            "tauri://localhost.example.org/",
+            "tauri://me@localhost/",
+            "https://tauri.localhost/",
+            "http://tauri.localhost:1420/",
+            "http://tauri.localhost.example.org/",
+            "http://me@tauri.localhost/",
+            "http://localhost/",
+            "http://localhost:14200/",
+            "https://localhost:1420/",
+            "http://me@localhost:1420/",
+            "http://127.0.0.1:1420/",
+        ];
+        for own in OWN {
+            let others = OWN.into_iter().filter(|other| *other != own);
+            for to in elsewhere.into_iter().chain(others) {
+                assert!(!goes(own, to), "§0.10: {own} must not go to {to}");
+            }
+        }
+    }
+
+    #[test]
+    fn without_an_own_address_the_window_goes_nowhere() {
+        for to in OWN {
+            assert!(!goes("", to), "§0.10: no own address, so no way to {to}");
+        }
+    }
+
+    // `.build()` only constructs the plugin; nothing is asked before the app runs.
+    #[test]
+    fn own_page_plugin_builds() {
+        let _plugin = own_page_plugin();
     }
 }
 

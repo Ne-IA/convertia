@@ -57,14 +57,16 @@ using the official **`tauri-plugin-single-instance`** (v2) (the per-OS-user scop
     // origin = SecondInstance; the §7.8.1 funnel enforces the refuse-busy gate (below).
     forward_launch_argv(app, &argv, &cwd, IntakeOrigin::SecondInstance); // → §7.8 → §1.1 intake
 }))
-// then the remaining §0.8 plugins are registered in the same Builder chain:
+// then the app's own plugin and the remaining §0.8 ones are registered in the same Builder chain:
+//   .plugin(own_page_plugin())             // §0.10 the window goes to no address but its own
 //   .plugin(tauri_plugin_dialog::init())   // §0.4.1 C2a/C2b native pickers via DialogExt
 //   .plugin(tauri_plugin_opener::init())   // §7.7 open-folder/file/url via OpenerExt
 //   .plugin(tauri_plugin_log::Builder::new()...build())      // §7.5 rotating log
 ```
 
 **Plugin registration order `[DECIDED]`:** `tauri-plugin-single-instance` is registered
-**first** (it must win before any window is created); the remaining §0.8 plugins —
+**first** (it must win before any window is created); the app's own `own-page` (§0.10; no
+crate, no command, no grant) and the remaining §0.8 plugins —
 `tauri-plugin-dialog` (the C2a/C2b native pickers, called Rust-side via `DialogExt`, §0.4.1),
 `tauri-plugin-opener` (§7.7) and `tauri-plugin-log` (§7.5) —
 follow in the same Builder chain. `tauri_plugin_dialog::init()` is **required** for

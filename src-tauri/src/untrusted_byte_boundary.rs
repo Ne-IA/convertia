@@ -202,8 +202,8 @@ enum LinkClass {
     /// untrusted-input path (§0.4 paths-not-bytes IPC; §0.10 no `asset:` protocol). See the module doc's
     /// `[Derived-Assumption: P4.19]`. This class speaks to the DECODER dimension only: the toolkit's
     /// network-capable members (libsoup, WebKit's HTTP stack) are held to zero egress by the OTHER controls
-    /// — the locked §0.10 CSP (no remote origin), the `boot_invariants` no-socket-on-boot scan and the
-    /// G42/G42b egress gates — never by this classification.
+    /// — the locked §0.10 CSP (no remote origin), the §0.10 own-page rule, the `boot_invariants`
+    /// no-socket-on-boot scan and the G42/G42b egress gates — never by this classification.
     WebViewHost,
     /// Tauri's Android (JNI/NDK) arm — `cfg`'d out of every desktop target; lock-present only, never
     /// compiled into a ConvertIA build (§1 desktop-only).
@@ -242,8 +242,8 @@ const CLASSIFIED_NATIVE_BINDINGS: &[(&str, LinkClass)] = &[
     ("gtk-sys", LinkClass::WebViewHost),
     ("javascriptcore-rs-sys", LinkClass::WebViewHost),
     ("pango-sys", LinkClass::WebViewHost),
-    // libsoup is WebKitGTK's HTTP stack — a network-CAPABLE host binding; its egress posture is the
-    // §0.10 CSP + G42's, not this table's (see `LinkClass::WebViewHost`).
+    // libsoup is WebKitGTK's HTTP stack — a network-CAPABLE host binding; its egress posture is that of the
+    // §0.10 CSP and own-page rule + G42's, not this table's (see `LinkClass::WebViewHost`).
     ("soup3-sys", LinkClass::WebViewHost),
     ("webkit2gtk-sys", LinkClass::WebViewHost),
     // — the Windows WebView2 COM shim —

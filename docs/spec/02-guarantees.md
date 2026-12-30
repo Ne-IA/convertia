@@ -1606,9 +1606,11 @@ Offline is enforced **structurally**, not by policy, on two complementary halves
 
 - **WebView half (owned by §0.10).** The Tauri v2 **CSP** forbids all remote
   origins (`default-src 'self'`; `connect-src 'self' ipc:` only; no `http(s):`
-  origins), and the **capabilities/permissions allowlist** grants the WebView no
-  HTTP/fetch capability. §2.11 *requires* this; §0.10 *implements* it. Result: the
-  UI **cannot** make a network request even if a dependency tried to.
+  origins), the **capabilities/permissions allowlist** grants the WebView no
+  HTTP/fetch capability, and the window goes to no address but its own (the own-page
+  rule). §2.11 *requires* this; §0.10 *implements* it. Result: the UI gets **neither a
+  request nor a navigation** out, even if a dependency tried to; the limits of each part
+  stand in §0.10.
 - **Engine/core half (this section + §3.3).** **Every engine is bundled** (§3.3 —
   decided "bundle everything"), so no engine is fetched at runtime. ConvertIA's Rust
   core makes **no outbound network calls** of any kind for a conversion — there is no

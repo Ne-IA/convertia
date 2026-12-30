@@ -91,10 +91,11 @@ export function DropZone({
 
   // §5.4 drag-over affordance — DOM drag events ONLY, on the surface <button>, never a path source. The surface
   // holds only its text label (no interactive children), so a plain enter→lift / leave→clear is flicker-free.
-  // `preventDefault` on enter/over/drop stops the WebView navigating to a dropped file; the DOM drop merely
-  // clears the affordance and NEVER ingests (the Rust WindowEvent::DragDrop handler already funnelled the paths
-  // core-side, P3.77 — a WebView ingest would double it). Whether these DOM events fire on the real platform
-  // WebView with `dragDropEnabled: true` is the §5.4 premise; only a run that drops a file in the real window shows it.
+  // `preventDefault` on enter/over/drop keeps the WebView from opening what is dropped on the area; beside it the
+  // own-page rule of the core holds the window (§0.10). The DOM drop merely clears the affordance and NEVER ingests
+  // (the Rust WindowEvent::DragDrop handler already funnelled the paths core-side, P3.77 — a WebView ingest would
+  // double it). Whether these DOM events fire on the real platform WebView with `dragDropEnabled: true` is the §5.4
+  // premise; only a run that drops a file in the real window shows it.
   const onDragEnter = (event: DragEvent<HTMLButtonElement>): void => {
     event.preventDefault();
     if (!disabled) {
@@ -102,7 +103,7 @@ export function DropZone({
     }
   };
   const onDragOver = (event: DragEvent<HTMLButtonElement>): void => {
-    // Required for the drop event to fire at all and to stop the WebView opening the dropped file (§5.4).
+    // Required for the drop event to fire at all and to keep the WebView from opening what is dropped here (§5.4).
     event.preventDefault();
     if (!disabled) {
       setDragActive(true);

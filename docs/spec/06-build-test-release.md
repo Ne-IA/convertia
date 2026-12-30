@@ -779,10 +779,12 @@ being updated in the same change):
   `form-action ≠ 'self'`, any `fs:`/`http:`/`shell:allow-execute`/`opener:*`/`dialog:`
   grant, or the presence of `tauri-plugin-updater` / any HTTP-client plugin / an
   `updater` bundle block / an updater pubkey. This is the **per-push** verifying gate
-  for §0.11 T2/T2a/T2c/T9a and the structural assertion of the §7.6.1 updater-absence
-  claim (the §6.7.1 Lane-A blind-spot note's "verified by the type/config checks" is
-  this gate). Paired with a `cargo-deny [bans]` deny-list for `tauri-plugin-updater`
-  and the common HTTP-client crates (`reqwest`/`ureq`/`hyper`/`isahc`/`curl`).
+  for what §0.11 T2/T2a/T2c/T9a rest on in the configuration and the structural assertion
+  of the §7.6.1 updater-absence claim (the §6.7.1 Lane-A blind-spot note's "verified by the
+  type/config checks" is this gate); where the window may go stands in no configuration,
+  the unit test of the own-page rule (G15, §0.10) holds that. Paired with a `cargo-deny
+  [bans]` deny-list for `tauri-plugin-updater` and the common HTTP-client crates
+  (`reqwest`/`ureq`/`hyper`/`isahc`/`curl`).
 - **Static-security / unsafe policy** (build-gates **G29**): `#![deny(unsafe_code)]`
   at the crate root of **every** first-party Rust crate (the core AND
   `convertia-imgworker`), with `#[allow(unsafe_code)]` only in **one narrowly allow-listed
