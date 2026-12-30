@@ -3240,7 +3240,15 @@ mod own_page_rule {
     #[test]
     fn the_window_goes_to_no_file_of_the_app() {
         for own in OWN {
-            for path in ["index.html", "a/b", "assets/x.js", "a.csv", "/"] {
+            for path in [
+                "index.html",
+                "a/b",
+                "assets/x.js",
+                "assets/x.js?c=d",
+                "assets/x.js#f",
+                "a.csv",
+                "/",
+            ] {
                 let to = format!("{own}{path}");
                 assert!(!goes(own, &to), "§0.10: {own} must not go to {to}");
             }

@@ -333,7 +333,9 @@ WebView at all:
   `dragenter`/`dragover`/`dragleave` styling hooks — pure visual state, **never** a
   path source (a Tauri WebView's DOM drop payload carries no real path anyway, and
   per the ruling it would be forbidden intake even if it did). The window keeps
-  `dragDropEnabled: true` (Tauri default) so the native event fires core-side.
+  `dragDropEnabled: true` (Tauri default) so the native event fires core-side. The page
+  gets these DOM events on Linux only: on Windows and macOS wry keeps them (read in its
+  sources), so the area does not light up there.
 - **Known gotchas to handle (§6.4 test items), now CORE obligations:** native
   drag-drop events can duplicate / report differing webview ids on some platforms,
   and path payloads have shifted between Tauri patch versions — the core's
@@ -347,12 +349,17 @@ WebView at all:
   backend's collected summary.
 - **What is dropped on the window and is no file opens nothing,** on any screen and in the
   middle of a run, once the page is there: the page takes every drop (§0.10, with its limits),
-  the app stands as it did, and no server is asked.
-- **The window takes a copy or nothing and never says "moved",** for a program that hears that
-  may delete at home what was dragged. On Linux the page answers, on the drop area too: "copy"
-  to a list of files or addresses, "no" to everything else. So a file that may only be moved
-  (Shift held in a file manager) is refused there. On Windows and macOS wry answers by itself,
-  with "copy" or "no".
+  no server is asked, and the app stands as it did, but for a web link that comes as a list of
+  files, which still counts as a file.
+- **The window asks for a copy or nothing, never for a move,** because a program that hears
+  "moved" may delete at home what was dragged. On Linux the page answers, on the drop area too:
+  "copy" to a list of files or addresses, "no" to everything else. Under X11 the program hears
+  just that, so a file whose program allows no copy is refused: one that may only be moved
+  (Shift held in a GTK file manager) or only linked (Ctrl and Shift). Under Wayland the
+  compositor has the last word: with Shift held it picks "move", the file arrives, and the
+  program hears "moved". On Windows and macOS the page hears of no drag, wry answers it: on
+  macOS always with "copy", on Windows with "copy" or "no" while it is over the window. What a
+  program on Windows hears once it has let go has not been tried.
 
 > **Supersede-note `[DECIDED — the 2026-07-06 owner ruling (core-owned paths)]`.**
 > The pre-revision §5.4 wired the drop in the WebView: an `events.ts`

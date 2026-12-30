@@ -211,7 +211,7 @@
 - [x] **P4.119** [RUST,UI] Keep the window on its own page, whatever is dropped on it · §0.10 §0.11 §2.11.1 §5.4 · G15
   > Done when: in the release build nothing let go beside the drop area takes the window anywhere, on the empty window, on a result and in the middle of a run: a web link, a link to a file, a page on the disk, links to this computer, to the app itself or to nowhere. The page has not started anew, no server is asked, nothing new lies in Downloads, and a real file still arrives.
   > On Windows and macOS the built app comes up with its first screen and stays there when its own page tries to leave.
-  > The program that drags hears "copy" or "no" and never "moved" (§5.4).
+  > On Linux under X11 the program that drags hears "copy" or "no" and never "moved" (§5.4).
   > Left to P4.114: a drop that does not reach the listeners of the page.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
@@ -246,8 +246,11 @@
   > A broken drag from another program can end the app on Linux while it only passes over the window (in WebKitGTK), and a run with it. What exactly is broken stays out of this public text until WebKit has repaired it.
   > The drop area stays lit when the program that drags dies, and a file whose name comes only after it was let go turns up with the next link.
   > Not every drop reaches the listeners of the page (§0.10). Then an address the core cannot read takes the window away, and the app's own starts the page anew. Three sources, each to try: Tauri lets pass what its parser cannot read (to be reported to the project), the page may be started anew while it is there (as with "Reload"), the web view has a way to the net at all.
-  > For the last one: Tauri's `proxyUrl` for the window, pointed at nothing, on Linux and Windows; on macOS it needs Tauri's feature `macos-proxy` and version 14, our floor is 11. It would also end the GET that WebView2 sends before the no. It stands in `tauri.conf.json` (protected).
+  > For the last one: Tauri's `proxyUrl` for the window, pointed at nothing, on Linux and Windows; on macOS it needs Tauri's feature `macos-proxy` and version 14, our floor is 11. It would also end the GET to other computers that WebView2 sends before the no; a server on this one or at a link-local address is still asked (read in Chromium's documents). It stands in `tauri.conf.json` (protected).
   > A link dropped beside the area does nothing and says nothing (words are refused, and the pointer shows it).
+  > A program can hear "moved" and delete an original (§5.4): on Linux under Wayland with Shift held (seen in the release build, with a small compositor that picks as GNOME's and KDE's do), and perhaps on Windows once it has let a file go on the window (not tried; a small program that drags shows it).
+  > On Linux a file whose name is no UTF-8 cannot be dropped, though §2.10.1 promises it, nor one offered as `file:/…`, as `FILE://…`, or with `localhost` or the name of this computer in its address ("Couldn't read these files", 20 of 20).
+  > On Windows and macOS the drop area does not light up while a file is dragged over the window: Tauri takes these events from the page (read in the sources, to be tried). On Linux it lights up under what the window refuses as well.
   > On Windows the release opens a console window beside the app, seen in the header of the built program (subsystem 3): `main.rs` names no `windows_subsystem`. Closing it ends the app with whatever is running (not tried).
   > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice.
   > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is).

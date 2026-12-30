@@ -13,12 +13,13 @@ function taken(type: string, target: EventTarget): boolean {
   return !target.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 }
 
-/** What the page answers a drag that holds `types`, when the program that drags allows `effectAllowed`. */
+/** What the page answers a drag that holds `types` and whose program allows `effectAllowed`. It must take every one. */
 function answer(type: string, types: string[], effectAllowed: string): string {
   const event = new Event(type, { bubbles: true, cancelable: true });
   const dataTransfer = { types, effectAllowed, dropEffect: "move" };
   Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
   document.body.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
   return dataTransfer.dropEffect;
 }
 
