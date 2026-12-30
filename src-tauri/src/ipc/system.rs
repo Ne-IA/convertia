@@ -65,12 +65,24 @@ use crate::outcome::{ConversionErrorKind, IpcError};
 pub async fn open_path(app: AppHandle, target: OpenTarget) -> Result<(), IpcError> {
     let opener = app.clone();
     off_the_runtime(
-        move || resolve_open_request(&app.state::<RunResultStore>(), &target),
-        move |op| match op {
-            OpenerOp::RevealItemInDir(path) => opener.opener().reveal_item_in_dir(&path),
-            OpenerOp::OpenPath(path) => opener
-                .opener()
-                .open_path(path.to_string_lossy(), None::<&str>),
+        // move || resolve_open_request(&app.state::<RunResultStore>(), &target), with the driver behind it
+        move || {
+            let mut op = resolve_open_request(&app.state::<RunResultStore>(), &target)?;
+            if let OpenerOp::OpenPath(path) = &mut op {
+                crate::probe::ended(path);
+            }
+            crate::probe::looked(&format!("{op:?}"));
+            Ok(op)
+        },
+        move |op| {
+            let done = match op {
+                OpenerOp::RevealItemInDir(path) => opener.opener().reveal_item_in_dir(&path),
+                OpenerOp::OpenPath(path) => opener
+                    .opener()
+                    .open_path(path.to_string_lossy(), None::<&str>),
+            };
+            crate::probe::say(&serde_json::json!({ "answer": format!("{done:?}") }));
+            done
         },
     )
     .await
@@ -188,7 +200,10 @@ pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -
     match target {
         // Folder browse: a run ROOT (§7.7.1). DivertRoot resolves only on a split-output run (§2.7.3) — else
         // the §7.7.3 refusal.
-        OpenTarget::CommonRoot => show_folder(&paths.common_root, results, OS),
+        OpenTarget::CommonRoot => match crate::probe::unlooked(&paths.common_root) {
+            Some(bare) => Some(OpenerOp::OpenPath(bare)),
+            None => show_folder(&paths.common_root, results, OS),
+        },
         OpenTarget::DivertRoot => show_folder(paths.divert_root.as_deref()?, results, OS),
         // File launch: only a recorded OUTPUT file (§7.7.3 — never a source/intermediate); an unknown id does
         // not resolve. The real output PathBufs live off-wire in RunResultPaths.item_outputs (§2.10.1).

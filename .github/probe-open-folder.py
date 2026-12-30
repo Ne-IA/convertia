@@ -1,0 +1,621 @@
+"""The probe of P4.108, on a branch that never lands: what does "Open folder" of the built app bring to the screen on this system,
+and what does it start? The driver inside the app is src-tauri/src/probe.rs.
+
+Every row is a start of the app of its own. It converts one file, then this script changes the disk, then the button is pressed.
+A harmless program lies in wait; it only writes down that it was started. A row marked P is first played with the call of before,
+the bare folder with nothing looked up, and has to start the program there: else this probe could not see a start, or that danger
+does not exist on this system.
+
+Exit 0 only when every judged row holds; what is only measured says so. One row that fails does not end the others.
+Usage: python3 -P .github/probe-open-folder.py target/release
+"""
+import json
+import os
+import pathlib
+import platform
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+
+if sys.platform == 'linux' and 'DISPLAY' not in os.environ:  # a runner has no screen: once more, under a virtual one
+    os.execvp('xvfb-run', ['xvfb-run', '-a', '-s', '-screen 0 1280x860x24', 'dbus-run-session', '--', sys.executable, '-P', *sys.argv])
+sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace', line_buffering=True)  # Windows gives a pipe an older encoding
+
+HOME = pathlib.Path.home() / 'probe'  # not in the temporary folder: what lies there is saved to Downloads (§2.7.2)
+STARTED = HOME / 'STARTED'
+DESKTOP, VOLUMES = pathlib.Path.home() / 'Desktop', pathlib.Path('/Volumes')
+WINDOWS, MAC = sys.platform == 'win32', sys.platform == 'darwin'
+HARMLESS = """use std::io::Write;
+fn main() {
+    let me = std::env::current_exe().map(|me| me.display().to_string()).unwrap_or_default();
+    let mut out = std::fs::OpenOptions::new().create(true).append(true).open(env!("PROBE_STARTED")).unwrap();
+    writeln!(out, "{me}").unwrap();
+}
+"""
+wrong, measured = [], []
+
+
+def plain(path):
+    """One spelling of a path, to compare: composed umlauts, no slash at its end; on Windows no matter of capitals."""
+    text = unicodedata.normalize('NFC', str(path)).rstrip('/\\')
+    return text.lower() if WINDOWS else text
+
+
+def program(folder):
+    """The app itself: not the image worker, nor what cargo lays beside it."""
+    found = [p for p in pathlib.Path(folder).iterdir() if p.is_file() and p.suffix in ('', '.exe')
+             and p.name.startswith('convertia') and 'imgworker' not in p.name]
+    if len(found) != 1:
+        sys.exit(f'which of these is the app? {[p.name for p in found]}')
+    return found[0]
+
+
+def run(*command, text='', seconds=40):
+    """What a program says, or what kept it from saying it."""
+    try:
+        done = subprocess.run(command, input=text, capture_output=True, encoding='utf-8', errors='replace', timeout=seconds)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return '', f'{type(error).__name__}: {error}'
+    return done.stdout.lstrip('\ufeff'), done.stderr.strip() if done.returncode else ''
+
+
+# ---------------------------------------------------------------------------------------------------- what stands on the screen
+class Screen:
+    """The windows of the file manager, [(folder, [what is marked in it])], and the message boxes of the app."""
+
+    def windows(self):
+        return []
+
+    def boxes(self, pid):
+        return []
+
+    def clear(self):
+        pass
+
+
+class Explorer(Screen):
+    LIST = """[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$all = @()
+foreach ($w in (New-Object -ComObject Shell.Application).Windows()) {
+  try { $all += [pscustomobject]@{ folder = [string]$w.Document.Folder.Self.Path; marked = @($w.Document.SelectedItems() | ForEach-Object { [string]$_.Path }) } } catch {}
+}
+ConvertTo-Json -Compress -Depth 4 -InputObject @($all)"""
+    CLOSE = "foreach ($w in @((New-Object -ComObject Shell.Application).Windows())) { try { $w.Quit() } catch {} }"
+    TEXT = """[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$box = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]NUMBER)
+$box.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }"""
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes
+        self.c, self.u = ctypes, ctypes.WinDLL('user32', use_last_error=True)
+        self.each = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        self.u.EnumWindows.argtypes = [self.each, wintypes.LPARAM]
+        self.u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        self.u.GetClassNameW.argtypes = self.u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        self.u.IsWindowVisible.argtypes = [wintypes.HWND]
+        self.u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        self.dword = wintypes.DWORD
+
+    @staticmethod
+    def shell(script, seconds=40):
+        return run('powershell', '-NoProfile', '-NonInteractive', '-Command', script, seconds=seconds)
+
+    def windows(self):
+        said, bad = self.shell(self.LIST)
+        try:
+            found = json.loads(said or '[]')
+        except ValueError:
+            found, bad = [], bad or said[:200]
+        if bad:
+            print('      the list of the Explorer windows:', bad)
+        return [(w['folder'], w['marked'] or []) for w in (found if isinstance(found, list) else [found])]
+
+    def boxes(self, pid):
+        found = []
+
+        def look(number, _):
+            owner, name, title = self.dword(), self.c.create_unicode_buffer(64), self.c.create_unicode_buffer(300)
+            self.u.GetWindowThreadProcessId(number, self.c.byref(owner))
+            self.u.GetClassNameW(number, name, 64)
+            if owner.value == pid and name.value == '#32770' and self.u.IsWindowVisible(number):
+                self.u.GetWindowTextW(number, title, 300)
+                found.append((number, title.value))
+            return True
+
+        self.u.EnumWindows(self.each(look), 0)
+        out = []
+        for number, title in found:
+            said, bad = self.shell(self.TEXT.replace('NUMBER', str(number)))
+            out.append(' | '.join([title, *dict.fromkeys(line.strip() for line in said.splitlines() if line.strip()), *([bad[:200]] if bad else [])]))
+            # The call of the app waits for the box: close it as a message box and as a task dialog (WM_CLOSE, WM_COMMAND and
+            # TDM_CLICK_BUTTON with IDOK)
+            for message, button in ((0x0010, 0), (0x0111, 1), (0x0466, 1)):
+                self.u.PostMessageW(number, message, button, 0)
+        return out
+
+    def clear(self):
+        self.shell(self.CLOSE)
+
+
+class Finder(Screen):
+    LIST = """set said to ""
+set theTab to character id 9
+set theLine to character id 10
+tell application "Finder"
+  repeat with w in (get Finder windows)
+    try
+      set said to said & "window" & theTab & (POSIX path of ((target of w) as alias)) & theLine
+    on error e
+      set said to said & "window" & theTab & "? " & e & theLine
+    end try
+  end repeat
+  repeat with i in (get selection)
+    set said to said & "marked" & theTab & (POSIX path of (i as alias)) & theLine
+  end repeat
+end tell
+said"""
+
+    silent = False
+
+    def ask(self, script):
+        if self.silent:
+            return ''
+        said, bad = run('osascript', '-', text=script, seconds=30)
+        if bad:
+            print('      Finder does not answer:', bad)
+            self.silent = 'Timeout' in bad or '-1743' in bad  # nobody allows it here (errAEEventNotPermitted): do not ask again
+        return said
+
+    def windows(self):
+        said = self.ask(self.LIST)
+        rows = [line.split('\t', 1) for line in said.splitlines() if '\t' in line]
+        marked = [path for kind, path in rows if kind == 'marked']
+        return [(path, [m for m in marked if plain(os.path.dirname(m.rstrip('/'))) == plain(path)]) for kind, path in rows if kind == 'window']
+
+    def clear(self):
+        self.ask('tell application "Finder" to close every window')
+
+
+class Thunar(Screen):
+    """On Linux a real file manager is asked by the titles of its windows, which end with its name."""
+
+    def windows(self):
+        tree, _ = run('xwininfo', '-root', '-tree')
+        titles = [line.split('"')[1] for line in tree.splitlines() if '("thunar" "Thunar")' in line]
+        return [(title.rsplit(' - ', 1)[0], []) for title in titles if ' - ' in title]
+
+    def clear(self):
+        run('thunar', '--quit')
+        subprocess.Popen(['thunar', '--daemon'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(3)
+
+
+# ---------------------------------------------------------------------------------------------------- one start of the app
+def started():
+    return STARTED.read_text(encoding='utf-8', errors='replace').splitlines() if STARTED.exists() else []
+
+
+class Play:
+    """One start of the app with one file, up to what came after the press."""
+
+    def __init__(self, base, call, given, change, waits_for, seconds, swap, times, button):
+        base.mkdir(parents=True, exist_ok=True)
+        out, go, end = base / 'said', base / 'go', base / 'end'
+        STARTED.unlink(missing_ok=True)
+        screen.clear()
+        env = dict(os.environ, PROBE_CALL=call, PROBE_OUT=str(out), PROBE_GO=str(go), PROBE_END=str(end), PROBE_TIMES=str(times), PROBE_BUTTON=button,
+                   PROBE_SWAP=str(base / 'swapped') if swap else '')
+        if not (WINDOWS or MAC):
+            env.update(LIBGL_ALWAYS_SOFTWARE='1', WEBKIT_DISABLE_DMABUF_RENDERER='1')
+        self.started, self.windows, self.boxes, self.said, self.answers = [], [], [], {}, 0
+        with open(base / 'printed', 'wb') as printed:
+            process = subprocess.Popen([str(app), str(given())], env=env, stdout=printed, stderr=printed, cwd=str(HOME))
+            try:
+                self.until(out, lambda said: 'above' in said or 'stuck' in said or process.poll() is not None, 200)
+                if 'above' not in self.said:
+                    raise RuntimeError(f'the app did not get to a result: {self.said}; it ended with {process.poll()}')
+                change()
+                go.touch()
+                if swap:
+                    self.until(out, lambda said: 'call' in said or 'told' in said, 60)
+                    if 'call' not in self.said:
+                        raise RuntimeError(f'the call never came, so nothing could be swapped before it: {self.said}')
+                    swap()
+                    (base / 'swapped').touch()
+                began, enough = time.time(), None
+                while time.time() - began < seconds and (enough is None or time.time() - enough < 6):
+                    self.read(out)
+                    self.started, self.windows = started(), screen.windows()
+                    self.boxes += [box for box in screen.boxes(process.pid) if box not in self.boxes]
+                    if enough is None and 'pressed' in self.said and waits_for(self):
+                        enough = time.time()  # what else comes gets six seconds more
+                    time.sleep(0.3)
+                self.seconds = (enough or time.time()) - began
+                self.read(out)
+            finally:
+                end.touch()
+                try:
+                    process.wait(10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+        self.started = started()
+
+    def read(self, out):
+        """Every object of the driver laid over the ones before it."""
+        self.answers = 0
+        for line in out.read_text(encoding='utf-8').splitlines() if out.exists() else []:
+            try:
+                said = json.loads(line)
+            except ValueError:  # half a line, the other half comes in a moment
+                continue
+            self.said.update(said)
+            self.answers += 'answer' in said
+
+    def until(self, out, there, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            self.read(out)
+            if there(self.said):
+                return
+            time.sleep(0.1)
+
+    def shows(self, folder, marked=None):
+        if not (WINDOWS or MAC):
+            return [w for w, _ in self.windows] == [folder.name]
+        if [plain(w) for w, _ in self.windows] != [plain(folder)]:
+            return False
+        return marked is None or [plain(m) for m in self.windows[0][1]] == [plain(marked)]
+
+
+def play(row, call, given, change, holds, waits_for=None, seconds=12, judged=True, swap=None, times=1, button='Open folder'):
+    """Plays one row, says what came of it, and whether it is as it has to be. given: lays the file for the app and names it; change:
+    what happens on the disk between the result and the press; swap: what happens there between the look of the core and its call; times:
+    how often the button is pressed; button: the name on it; holds: what has to be true of a Play."""
+    print(f'\n--- {row}, {CALLS[call]}')
+    try:
+        p = Play(HOME / row.split()[0] / call, call, given, change, waits_for or holds, seconds, swap, times, button)
+    except Exception as error:  # noqa: BLE001  (one row that fails does not end the others)
+        print('      NOT PLAYED:', type(error).__name__, error)
+        if judged:
+            wrong.append(f'{row}, {CALLS[call]}: not played')
+        else:
+            measured.append((row, call, False, ['not played']))
+        return
+    print('      the window:        ', ' | '.join(line for line in (p.said.get('window') or '').splitlines() if line.strip()))
+    print('      above the button:  ', p.said.get('above'))
+    print('      handed over:       ', p.said.get('call', 'nothing'), f'(answer: {p.said["answer"]})' if 'answer' in p.said else '(refused)' if p.said.get('told') else '(no answer yet)')
+    print('      the window heard:  ', p.said.get('told'))
+    if times > 1:
+        print('      pressed and answered:', times, p.answers)
+    print('      started:           ', p.started or 'nothing')
+    print('      the file manager:  ', p.windows or 'no window')
+    if WINDOWS:
+        print('      boxes of the app:  ', p.boxes or 'none')
+    good = holds(p)
+    print(f'{"ok   " if good else "WRONG" if judged else "no   "} {row}, {CALLS[call]}{"" if judged else " (measured, not judged)"}, after {p.seconds:.1f} s')
+    if judged and not good:
+        wrong.append(f'{row}, {CALLS[call]}')
+    if not judged:
+        measured.append((row, call, good, p.boxes))
+
+
+CALLS = {'bare': 'the call of before, the bare folder', 'ended': 'nothing looked up, a separator behind the folder', 'new': 'the change',
+         'look-ended': 'the change, with a separator behind the folder'}
+
+
+def starts(p):
+    return bool(p.started)
+
+
+def nothing(p):
+    return not p.started and not p.windows and not p.boxes and bool(p.said.get('told'))
+
+
+def never(p):
+    return False
+
+
+def lay(path, what='Name;Sum\nMiller;12.50\n'):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(what, encoding='utf-8')
+    return path
+
+
+def on(row, call):
+    """The folder of this row and call. It comes with the first file that is laid there."""
+    return HOME / row / call / 'files'
+
+
+# ---------------------------------------------------------------------------------------------------- the rows
+def windows_rows():
+    exe = harmless('harmless.exe')
+
+    def away(folder):
+        for left in range(20, -1, -1):
+            try:
+                return os.rename(folder, folder.with_name('weg'))
+            except PermissionError:  # something still looks into it, and Windows then lets nobody move it
+                if not left:
+                    raise
+                time.sleep(0.5)
+
+    def one_file(row, call, judged):
+        folder = on('W1' if call == 'new' else 'W6a', call) / 'Kunden (12.2026) & Söhne'
+        play(row, call, lambda: lay(folder / 'Liste.csv'), lambda: None, lambda p: p.shows(folder) and not p.started, seconds=25, judged=judged)
+
+    def gone_with_a_program_beside(row, call, holds, **more):
+        folder = on(row.split()[0], call) / 'Kunden'
+
+        def change():
+            away(folder)
+            shutil.copy(exe, folder.with_name('Kunden.exe'))
+        play(row, call, lambda: lay(folder / 'Liste.csv'), change, holds, **more)
+
+    def a_program_in_its_place(row, call, holds, **more):
+        folder = on(row.split()[0], call) / 'Kunden.exe'
+
+        def change():
+            away(folder)
+            shutil.copy(exe, folder)
+        play(row, call, lambda: lay(folder / 'Liste.csv'), change, holds, **more)
+
+    def side_by_side(row, call):
+        folder = on('W4', call) / 'Kunden'
+
+        def given():
+            file = lay(folder / 'Liste.csv')
+            shutil.copy(exe, folder.with_name('Kunden.exe'))
+            return file
+        play(row, call, given, lambda: None, lambda p: p.shows(folder) and not p.started, seconds=25)
+
+    def gone(row, call, holds, **more):
+        folder = on(row.split()[0], call) / 'Kunden'
+        play(row, call, lambda: lay(folder / 'Liste.csv'), lambda: away(folder), holds, **more)
+
+    row = 'W2 P the folder is gone, a program of its name lies beside it'
+    gone_with_a_program_beside(row, 'bare', starts, seconds=25)
+    gone_with_a_program_beside(row, 'new', nothing, waits_for=never)
+    row = 'W3 P a program took the place of the folder Kunden.exe'
+    a_program_in_its_place(row, 'bare', starts, seconds=25)
+    a_program_in_its_place(row, 'new', nothing, waits_for=never)
+    one_file('W1 one file in a folder', 'new', True)
+    row = 'W5 the folder is gone, nothing beside it'
+    gone(row, 'new', nothing, waits_for=never)
+    # Would the same folder with a separator behind it do where it is gone? Then Windows could go on saying so itself.
+    one_file('W6a = W1', 'ended', False)
+    says = {'seconds': 25, 'judged': False, 'waits_for': lambda p: bool(p.boxes or p.started)}
+    quiet = lambda p: not p.started and bool(p.boxes)  # noqa: E731
+    gone_with_a_program_beside('W6b = W2', 'ended', quiet, **says)
+    a_program_in_its_place('W6c = W3', 'ended', quiet, **says)
+    gone('W6d = W5', 'ended', quiet, **says)
+    # The same between the look of the core and its call. Starts something there today? And with a separator behind the folder?
+    for call, holds in (('new', starts), ('look-ended', quiet)):
+        folder = on('W7', call) / 'Kunden.exe'
+
+        def swap(folder=folder):
+            away(folder)
+            shutil.copy(exe, folder)
+        play('W7 P a program takes the place of the folder Kunden.exe behind the look', call, lambda folder=folder: lay(folder / 'Liste.csv'),
+             lambda: None, holds, swap=swap, seconds=25, judged=False, waits_for=says['waits_for'])
+    gone(row, 'bare', lambda p: bool(p.boxes) and not p.started, seconds=25, judged=False)
+    row = 'W4 the folder and a program of its name side by side'
+    side_by_side(row, 'bare')
+    side_by_side(row, 'new')
+    stick, drive = on('W13', 'new') / 'Stick', pathlib.Path('P:/')
+
+    def plugged():
+        lay(stick / 'Liste.csv')
+        run('subst', 'P:', str(stick))
+        return drive / 'Liste.csv'
+    play('W13 one file at the root of a drive', 'new', plugged, lambda: None, lambda p: p.shows(drive) and not p.started, seconds=25)
+    real, link = on('W9', 'new') / 'Echt', on('W9', 'new') / 'Verlinkt'
+
+    def linked():
+        lay(real / 'Liste.csv')
+        run('cmd', '/c', 'mklink', '/J', str(link), str(real))
+        return link / 'Liste.csv'
+    play('W9 one file from a folder that is a junction', 'new', linked, lambda: None, lambda p: not p.started and (p.shows(link) or p.shows(real)), seconds=25)
+    folder = on('W8', 'new') / 'Kunden'
+    play('W8 two quick presses', 'new', lambda: lay(folder / 'Liste.csv'), lambda: None, waits_for=never,
+         holds=lambda p: p.answers == 2 and bool(p.windows) and all(plain(w) == plain(folder) for w, _ in p.windows) and not p.started, times=2)
+    # The same over the network of the machine itself, if it lets us: a drive with a letter, and the share by its own name
+    for row, root in (('W14 one file at the root of a mapped drive', 'Q:\\'), ('W15 one file at the root of a share', '\\\\localhost\\W15\\')):
+        def shared(name=row.split()[0], root=root):
+            folder = on(name, 'new') / 'Freigabe'
+            lay(folder / 'Liste.csv')
+            print('      the share:         ', run('net', 'share', f'{name}={folder}', '/grant:everyone,full'))
+            if root.startswith('Q'):
+                print('      the drive:         ', run('net', 'use', 'Q:', f'\\\\localhost\\{name}'))
+            return pathlib.Path(root) / 'Liste.csv'
+        play(row, 'new', shared, lambda: None, lambda p, root=root: p.shows(pathlib.Path(root)) and not p.started, seconds=25, judged=False,
+             waits_for=lambda p: bool(p.windows or p.boxes or p.started))
+    # What Windows itself makes of folders like these, before the change and with it. Only looked at
+    bin_ = '{645FF040-5081-101B-9F08-00AA002F954E}'  # the recycle bin
+
+    def pointed(folder):
+        ini = lay(folder / 'desktop.ini', f'[.ShellClassInfo]\nCLSID={bin_}\n')
+        for sign, path in (('+h', ini), ('+s', ini), ('+s', folder)):
+            run('attrib', sign, str(path))
+        return lay(folder / 'Liste.csv')
+
+    def deep(folder):
+        os.makedirs(f'\\\\?\\{folder}')
+        with open(f'\\\\?\\{folder}\\Liste.csv', 'w', encoding='utf-8') as file:
+            file.write('Name;Sum\nMiller;12.50\n')
+        return folder / 'Liste.csv'
+    for row, name, given in (('W10 the name of the folder carries a class id', f'Kunden.{bin_}', lambda folder: lay(folder / 'Liste.csv')),
+                             ('W11 a desktop.ini in the folder names a class id', 'Kunden', pointed),
+                             ('W12 a path of more than 260 characters', '/'.join(['Ein langer Name ' + 'x' * 60] * 4), deep)):
+        for call in ('bare', 'new'):
+            folder = on(row.split()[0], call) / name
+            play(row, call, lambda folder=folder, given=given: given(folder), lambda: None, lambda p, folder=folder: p.shows(folder) and not p.started,
+                 seconds=25, judged=False, waits_for=lambda p: bool(p.windows or p.boxes or p.started))
+
+
+def mac_rows():
+    exe = harmless('harmless')
+    script = '#!/bin/sh\necho "$0" >> "' + str(STARTED) + '"\n'
+
+    def package(folder):
+        """The program package `folder`, whose program is the harmless one, and the file in it."""
+        lay(folder / 'Contents/Info.plist', '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>'
+            '<key>CFBundleExecutable</key><string>Kunden</string><key>CFBundleIdentifier</key><string>example.probe.kunden</string>'
+            '<key>CFBundleName</key><string>Kunden</string><key>CFBundlePackageType</key><string>APPL</string>'
+            '<key>LSUIElement</key><true/></dict></plist>\n')
+        (folder / 'Contents/MacOS').mkdir()
+        shutil.copy(exe, folder / 'Contents/MacOS/Kunden')
+        return lay(folder / 'Liste.csv')
+
+    for row, moved in (('M2 P one file out of the package Kunden.app', False), ('M3 P the same, the new file moved out of it before the press', True)):
+        for call in ('bare', 'new'):
+            folder = on(row[:2], call) / 'Kunden.app'
+
+            def change(folder=folder, moved=moved):
+                if moved:
+                    os.rename(folder / 'Liste.tsv', folder.with_name('Liste.tsv'))
+
+            def shown(p, folder=folder, moved=moved):
+                return not p.started and (p.shows(folder.parent, folder) if moved else p.shows(folder, folder / 'Liste.tsv'))
+            play(row, call, lambda folder=folder: package(folder), change, starts if call == 'bare' else shown, seconds=25)
+    row = 'M4 P a script took the place of the folder Kunden.command'
+    for call in ('bare', 'new'):
+        folder = on('M4', call) / 'Kunden.command'
+
+        def change(folder=folder):
+            os.rename(folder, folder.with_name('weg'))
+            lay(folder, script).chmod(0o755)
+        play(row, call, lambda folder=folder: lay(folder / 'Liste.csv'), change, starts if call == 'bare' else nothing,
+             waits_for=starts if call == 'bare' else never, seconds=25 if call == 'bare' else 12)
+    def editor():
+        return bool(run('pgrep', '-x', 'TextEdit')[0].strip())
+    for call in ('bare', 'new'):
+        note = on('M7', call) / 'Kunden.rtfd'
+
+        def written(note=note):
+            lay(note / 'TXT.rtf', '{\\rtf1\\ansi Kunden}')
+            return lay(note / 'Liste.csv')
+        play('M7 P one file out of a package of another kind, Kunden.rtfd, which TextEdit opens', call, written, lambda: None,
+             lambda p, call=call, note=note: editor() if call == 'bare' else p.shows(note, note / 'Liste.tsv') and not editor(), seconds=25)
+        print('      TextEdit runs:     ', editor())
+        run('pkill', '-x', 'TextEdit')
+    for n, disk, spelt in (('M1a', 'NFC', 'NFC'), ('M1b', 'NFC', 'NFD'), ('M1c', 'NFD', 'NFC')):
+        folder = on(n, 'new') / unicodedata.normalize(disk, 'Müller & Söhne')
+
+        def given(folder=folder, spelt=spelt):
+            return folder.with_name(unicodedata.normalize(spelt, folder.name)) / lay(folder / 'Liste.csv').name
+        play(f'{n} one file in Müller & Söhne, {disk} on the disk, dropped as {spelt}', 'new', given, lambda: None,
+             lambda p, folder=folder: p.shows(folder, folder / 'Liste.tsv') and not p.started, seconds=25)
+    swapped = on('M9', 'new') / 'Kunden.command'
+
+    def swap():
+        os.rename(swapped, swapped.with_name('weg'))
+        lay(swapped, script).chmod(0o755)
+    play('M9 a script takes the place of the folder Kunden.command behind the look', 'new', lambda: lay(swapped / 'Liste.csv'), lambda: None,
+         lambda p: p.answers == 1 and not p.started, waits_for=never, swap=swap)
+    outer = on('M6', 'new') / 'Kunden'
+
+    def within():
+        package(outer / 'Paket.app')
+        return outer
+    play('M6 a dropped folder, its only file in a package within it', 'new', within, lambda: None,
+         lambda p: p.shows(outer, outer / 'Paket.app') and not p.started, seconds=25)
+
+    # Which of the two names does the window bear: the one above the button, or that of the folder the link leads to? Both show the folder.
+    real, link = on('M5', 'new') / 'Echt', on('M5', 'new') / 'Verlinkt'
+
+    def linked():
+        lay(real / 'Liste.csv')
+        os.symlink(real, link)
+        return link / 'Liste.csv'
+    play('M5 one file from a folder that is a link', 'new', linked, lambda: None,
+         lambda p: not p.started and (p.shows(real, real / 'Liste.tsv') or p.shows(link, link / 'Liste.tsv')), seconds=25)
+    twice = on('M8', 'new') / 'Kunden'
+    play('M8 two quick presses', 'new', lambda: lay(twice / 'Liste.csv'), lambda: None, waits_for=never,
+         holds=lambda p: p.answers == 2 and p.shows(twice, twice / 'Liste.tsv') and not p.started, times=2)
+    # Two places where nobody has seen yet whether a window comes at all. Only looked at
+    source = on('M10', 'new') / 'Quelle'
+
+    def volume():
+        lay(source / 'Liste.csv')
+        image = str(source.with_name('Probe.dmg'))
+        print('      the volume:        ', run('hdiutil', 'create', '-quiet', '-srcfolder', str(source), '-volname', 'Probe', '-format', 'UDRO', image),
+              run('hdiutil', 'attach', '-quiet', '-readonly', '-noautoopen', image))
+        return VOLUMES / 'Probe/Liste.csv'
+    look = {'seconds': 25, 'judged': False, 'waits_for': lambda p: bool(p.windows or p.started)}
+    play('M10 the root of a volume that cannot be written', 'new', volume, lambda: None, lambda p: bool(p.windows) and not p.started, button='Open source folder', **look)
+    run('hdiutil', 'detach', str(VOLUMES / 'Probe'))
+    play('M11 one file on the desktop', 'new', lambda: lay(DESKTOP / 'Liste.csv'), lambda: None, lambda p: p.shows(DESKTOP, DESKTOP / 'Liste.tsv') and not p.started, **look)
+
+
+def linux_rows():
+    """The same with a real file manager. A program does not run by itself here; a page starts what is registered for pages."""
+    apps, config = pathlib.Path(os.environ['XDG_DATA_HOME'], 'applications'), pathlib.Path(os.environ['XDG_CONFIG_HOME'])
+    apps.mkdir(parents=True, exist_ok=True)
+    config.mkdir(parents=True, exist_ok=True)
+    lay(HOME / 'browser', f'#!/bin/sh\necho "$0 $*" >> "{STARTED}"\n').chmod(0o755)
+    lay(apps / 'probe-browser.desktop', f'[Desktop Entry]\nType=Application\nName=browser\nExec={HOME}/browser %u\nMimeType=text/html;\n')
+    lay(apps / 'probe-files.desktop', '[Desktop Entry]\nType=Application\nName=files\nExec=thunar %U\nMimeType=inode/directory;\n')
+    lay(config / 'mimeapps.list', '[Default Applications]\ntext/html=probe-browser.desktop\ninode/directory=probe-files.desktop\n')
+    for call in ('bare', 'new'):
+        place = on('L3', call) / 'Kunden'
+
+        def change(place=place):
+            os.rename(place, place.with_name('weg'))
+            lay(place, '<!doctype html><title>a page</title>')
+        play('L3 P a page took the place of the folder', call, lambda place=place: lay(place / 'Liste.csv'), change, starts if call == 'bare' else nothing,
+             waits_for=starts if call == 'bare' else never, seconds=25 if call == 'bare' else 12)
+    folder = on('L1', 'new') / 'Müller & Söhne'
+    play('L1 one file in a folder', 'new', lambda: lay(folder / 'Liste.csv'), lambda: None, lambda p: p.shows(folder) and not p.started, seconds=25)
+    odd = on('L2', 'new') / 'Kunden\\Mai'
+    play('L2 a name with a backslash', 'new', lambda: lay(odd / 'Liste.csv'), lambda: None, lambda p: p.shows(odd) and not p.started, seconds=25)
+    behind = on('L4', 'new') / 'Kunden'
+
+    def swap():
+        os.rename(behind, behind.with_name('weg'))
+        lay(behind, '<!doctype html><title>a page</title>')
+    play('L4 a page takes the place of the folder behind the look', 'new', lambda: lay(behind / 'Liste.csv'), lambda: None,
+         lambda p: p.answers == 1 and not p.started and not p.windows, waits_for=never, swap=swap)
+    outer = on('L5', 'new') / 'Kunden'
+
+    def within():
+        lay(outer / 'Paket.app/Contents/Info.plist', '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict/></plist>\n')
+        shutil.copy('/bin/true', outer / 'Paket.app/Contents/Kunden')
+        lay(outer / 'Paket.app/Liste.csv')
+        return outer
+    play('L5 a dropped folder, its only file in what a Mac takes for a package', 'new', within, lambda: None, lambda p: p.shows(outer) and not p.started, seconds=25)
+
+
+def harmless(name):
+    """The program that lies in wait: made here, it writes its own path into the file STARTED and ends."""
+    source, out = HOME / 'harmless.rs', HOME / name
+    source.write_text(HARMLESS, encoding='utf-8')
+    subprocess.run(['rustc', '--edition', '2021', '-o', str(out), str(source)], check=True, env=dict(os.environ, PROBE_STARTED=str(STARTED)))
+    subprocess.run([str(out)], check=True)
+    if len(started()) != 1:
+        sys.exit('the harmless program does not write down that it was started')
+    return out
+
+
+HOME.mkdir(parents=True)  # a second run needs a new home: nothing is cleared away here
+app = program(sys.argv[1]).resolve()
+if not (WINDOWS or MAC):
+    os.environ.update(XDG_DATA_HOME=str(HOME / 'data'), XDG_CONFIG_HOME=str(HOME / 'config'))
+print(f'{platform.platform()}, the app is {app.name}')
+if WINDOWS:
+    print('Explorer runs:', run('tasklist', '/fi', 'imagename eq explorer.exe', '/nh')[0].split()[:2])
+screen = Explorer() if WINDOWS else Finder() if MAC else Thunar()
+(windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
+
+print()
+if WINDOWS and measured:
+    for row, call, _, boxes in measured:
+        print(f'what Windows says in {row}, {CALLS[call]}: {boxes or "nothing"}')
+    ended = [(row, good) for row, call, good, _ in measured if call in ('ended', 'look-ended')]
+    print('W6 and W7, a separator behind the folder: ' + ('ALL HOLD, Windows says itself that the folder is gone and starts nothing' if len(ended) == 5 and all(good for _, good in ended)
+          else 'does NOT hold: ' + '; '.join(row for row, good in ended if not good)))
+print(f'{platform.system()}: ' + ('RED, this does not hold: ' + '; '.join(wrong) if wrong else 'every judged row holds'))
+sys.exit(1 if wrong else 0)
