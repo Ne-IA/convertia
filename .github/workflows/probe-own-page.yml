@@ -1,0 +1,89 @@
+# The probe of P4.119, on a branch that never lands: nothing else in this repo starts the window on Windows or macOS yet. It
+# builds the app as users would get it, with a small driver inside (src-tauri/src/probe.rs). .github/probe-own-page.py starts
+# it twice and prints what it saw as text. The actions and the retries are those of compile-sanity in ci.yml.
+name: probe-own-page
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-own-page-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  own-page:
+    name: own-page
+    if: startsWith(github.head_ref, 'probe/')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26, windows-2022]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Node/pnpm toolchain via corepack
+        run: corepack enable pnpm
+      - name: Tauri v2 Linux compile deps and a virtual screen
+        if: runner.os == 'Linux'
+        run: |
+          apt_opts=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+          pkgs=(
+            libwebkit2gtk-4.1-dev
+            libgtk-3-dev
+            libsoup-3.0-dev
+            libjavascriptcoregtk-4.1-dev
+            libdbus-1-dev
+            dbus
+            xvfb
+          )
+          delay=2 deadline=
+          while :; do
+            rc=0
+            sudo timeout -k 10 120 apt-get "${apt_opts[@]}" update || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              sudo timeout -k 10 300 apt-get "${apt_opts[@]}" install -y --download-only "${pkgs[@]}" || rc=$?
+            fi
+            if [ "$rc" -eq 0 ]; then break; fi
+            deadline=${deadline:-$((SECONDS + 300))}
+            left=$((deadline - SECONDS))
+            if [ "$left" -le 0 ]; then echo "::error::apt failed with exit $rc through its retry window"; exit 1; fi
+            pause=$((delay / 2 + RANDOM % (delay / 2 + 1)))
+            if [ "$pause" -gt "$left" ]; then pause=$left; fi
+            echo "::warning::apt try failed with exit $rc (124 = a wall bound fired); retrying in ${pause}s"
+            sleep "$pause"
+            delay=$((delay * 2 < 60 ? delay * 2 : 60))
+          done
+          sudo apt-get install -y --no-download "${pkgs[@]}"
+      - name: Install JS deps (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Pre-fetch crates
+        shell: bash
+        run: |
+          delay=2 deadline=
+          until cargo fetch --locked; do
+            deadline=${deadline:-$((SECONDS + 300))}
+            left=$((deadline - SECONDS))
+            if [ "$left" -le 0 ]; then echo "::error::cargo fetch failed through its retry window"; exit 1; fi
+            pause=$((delay / 2 + RANDOM % (delay / 2 + 1)))
+            if [ "$pause" -gt "$left" ]; then pause=$left; fi
+            echo "::warning::cargo fetch failed; retrying in ${pause}s"
+            sleep "$pause"
+            delay=$((delay * 2 < 60 ? delay * 2 : 60))
+          done
+      - name: The release build
+        run: |
+          pnpm build
+          pnpm tauri build --no-bundle
+      - name: Start the app twice, with the rule and with every no overruled
+        run: python3 -P .github/probe-own-page.py target/release

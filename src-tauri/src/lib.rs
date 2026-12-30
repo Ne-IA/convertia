@@ -48,6 +48,7 @@ mod outcome;
 mod platform;
 mod pool;
 mod prefs;
+mod probe;
 // The MODULE `run` (tier-3 per-run scratch, §2.4/§2.6) shares its name with the FN `run()` below in a
 // different namespace; under `--cfg fuzzing` the fn is compiled out (its `cfg(not(fuzzing))` gate), so a
 // bin build forced into that cfg resolves `convertia_core::run` HERE and fails E0423/E0603 — fail-loud,
@@ -535,7 +536,10 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 /// call into a plugin. A refused address is not logged: it is the user's data (§7.5.3).
 fn own_page_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("own-page")
-        .on_navigation(|webview, url| is_own_page(own_page(webview.app_handle(), webview), url))
+        .on_navigation(|webview, url| {
+            let own = own_page(webview.app_handle(), webview);
+            crate::probe::asked(own.as_ref(), url, is_own_page(own.clone(), url))
+        })
         .build()
 }
 
@@ -1831,6 +1835,7 @@ pub fn run() -> tauri::Result<()> {
             launch_intake::on_second_instance,
         ))
         .plugin(own_page_plugin())
+        .plugin(crate::probe::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         // [Build-Session-Entscheidung: P2.89] §7.5.1/§7.5.2 logging — the configured plugin (local rotating
