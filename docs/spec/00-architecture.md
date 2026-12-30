@@ -63,7 +63,8 @@ offline (§3.3).
   the UI.
 - **Security model.** Tauri v2 ships an explicit **capabilities/permissions**
   system + CSP (§0.10) — exactly the WebView-side lockdown the SSOT *Security
-  posture* and *offline* promises need, declaratively, rather than hand-rolled.
+  posture* and *offline* promises need, declaratively, rather than hand-rolled. One
+  part it leaves to the app: where the window may go (§0.10, the own-page rule).
 - **Stack reuse.** React 19 / TS / Tailwind / Vite is the Ne-IA platform standard;
   the UI is "just a web app" with a typed IPC seam.
 
@@ -236,9 +237,10 @@ drag-and-drop does **not** expose real filesystem paths. Intake therefore uses
 payload carries real `PathBuf`s straight into the §7.8.1 `PendingIntake` funnel —
 never into the WebView `[DECIDED 2026-07-06]`) and the native **dialog** picker;
 **folder recursion runs in Rust** (§1.1), because the WebView cannot enumerate a
-directory. This constrains §1.1 (intake) and §5.4 (DnD UI). The frontend's DnD
-handler exists only to drive hover/visual affordance; the *paths* arrive over the
-native Rust-side event and stay core-side — the DOM drop carries nothing.
+directory. This constrains §1.1 (intake) and §5.4 (DnD UI). The page's own drag
+handlers light the drop area up and keep what is dropped from opening in the window
+(§0.10); the *paths* arrive over the native Rust-side event and stay core-side, and
+the page takes none from a drop.
 
 ### 0.4.1 Command enumeration (authoritative)
 
@@ -1833,11 +1835,11 @@ need:
     //   permissions for its own commands, the Tauri-encouraged production-hardening path,
     //   wired via build.rs `tauri_build` app-manifest/commands), or (3) the request comes from
     //   a REMOTE origin. v1 hits NONE: no app ACL manifest is defined (DEFAULT), and the
-    //   WebView is local-only (no remote origin, §0.10 CSP). So the §0.4.1 commands need NO per-command
+    //   window stays on its own page (the own-page rule below). So the §0.4.1 commands need NO per-command
     //   entry HERE as the implemented v1 path. **If a future build opts INTO the app ACL
     //   manifest, each §0.4.1 command then needs an `allow-<cmd-name>` entry or it is silently
-    //   DENIED** — do not add the opt-in without an allow-entry for every §0.4.1 command. (Remote
-    //   origin never applies: ConvertIA serves only the bundled local app.)
+    //   DENIED** — do not add the opt-in without an allow-entry for every §0.4.1 command. (A foreign
+    //   page is refused every command of ours and of the plugins: no capability here names a remote origin.)
     // C2a pick_for_intake / C2b pick_destination: BOTH native pickers are opened
     //   RUST-SIDE via DialogExt from their handlers `[DECIDED]` — so there is **NO
     //   `dialog:allow-open` grant**. BOTH pickers keep the picked paths CORE-SIDE
@@ -1884,8 +1886,9 @@ Notes / deliberate exclusions:
 - **No `fs:` scope is granted to the WebView.** All filesystem access is Rust-side
   through `guarantees-fs`; the UI never reads or writes files. This is stronger
   than the SSOT minimum and shrinks the threat surface (§0.11).
-- **No `http`/`fetch` permission, no updater plugin** → the WebView has **no
-  network capability** (reinforces *offline*; §2.11, §7.6).
+- **No `http`/`fetch` permission, no updater plugin** → no command lends the WebView
+  the network (reinforces *offline*; §2.11, §7.6). Its engine has a network stack of its
+  own: the CSP and the own-page rule below bind it, with the limits named there.
 - **No `shell:allow-execute` at all `[DECIDED]`.** Engines are spawned **only by the
   Rust core** via `tokio::process` (path resolved through the Tauri PathResolver,
   §3.3.3), never from the WebView. There is therefore **no** shell-execute grant on
@@ -1978,6 +1981,35 @@ no remote origins (reinforces "no network"):*
   the **no-WebView-FS-read model + §3.3.4 nothing-to-fetch + the §2.11.4 packet gate**,
   not the CSP directive; the residual is bounded to display/metadata strings and is not
   chased with a per-engine workaround.
+- **The window goes to no address but its own `[DECIDED]`.** The CSP binds what the page
+  loads, not where the window goes, and on Linux the WebView opens what is dropped on it
+  and the page does not take: a web link leads the window away. Two nets hold the window:
+  - **The page takes every drop that reaches it and opens nothing.** It prevents `dragenter`,
+    `dragover` and `drop` at the window, before any component hears them and from before React
+    mounts (`src/lib/dropNet.ts`); what it answers the program that drags stands in §5.4. A
+    real file reaches the core on its own way (§5.4). Not every drop reaches these listeners.
+    Three ways past them are known in WebKitGTK: the data of the drag comes late, the drop
+    falls on the page's own broad scrollbar, or it is held still over something that leaves
+    the page in that moment. Then the core alone holds the window, against every address but
+    two: one it cannot read still takes the window away, and the app's own starts the page
+    anew or, when it is very long, leaves the window without the app, with one line of error.
+  - **The core answers every navigation the engine asks about** (the `own-page` plugin,
+    §7.1.1), above all what the page or the engine starts by itself. It says yes to the page
+    alone, the scheme and authority Tauri serves this window from with the root as the path;
+    query and fragment are free. That is `tauri://localhost/` on Linux and macOS,
+    `http://tauri.localhost/` on Windows and, under `tauri dev`, the `devUrl` in its place.
+    Everything else is refused, and with it the download it would become: a page on the web or
+    on this computer, `data:`, the same host on another port, a file of the app itself, and
+    any address at all while the own one cannot be read.
+
+  Not put to the core are a `javascript:` address and, on Windows, frames, which the CSP stops
+  (`script-src`, `frame-src`), and an address it cannot parse, which Tauri lets pass. And a no
+  does not call back what the engine sends before it asks. WebView2 sends its GET first when
+  the page tries to leave by itself; no dropped link reaches it. WebKitGTK opens a connection,
+  without a request, for a `preconnect`, a download link and a click on a link that is left to
+  it; the page has none of the three. The comparison and the listeners have unit tests (G15);
+  that the engine asks, and which own address it is compared with, only a run of the built
+  app shows.
 - **No `asset:` protocol.** `asset:` is dropped from `img-src`/`media-src`: v1 renders
   **no** user file from disk in the WebView (there is no preview feature in §05), it
   would contradict the no-WebView-FS model, and the asset protocol would additionally
@@ -2053,7 +2085,8 @@ C2b stores the picked root in the §0.4.4 picked-roots registry and returns only
 `{ DestinationId, display }`). **Scope note — the "WebView never sees raw FS paths"
 claim is ABSOLUTE, in BOTH directions `[DECIDED 2026-07-06]`:** the native drop is
 handled by the Rust `WindowEvent::DragDrop` handler routing through the §7.8.1 funnel
-(§1.1/§5.4 — the WebView's DnD surface drives hover/visual affordance only),
+(§1.1/§5.4 — the page's own drag handlers light the drop area up and keep the
+window, and take no path),
 `app://intake` is a payload-less nudge, and every wire shape carries only IDs +
 core-produced lossy display strings (§2.10.1) — no `PathBuf`/`OsString`-derived bytes
 cross the IPC wire or an `app://` event in either direction. (SUPERSEDED `[DECIDED
@@ -2082,7 +2115,7 @@ The `SECURITY` policy (§6.8) references this map.
 | # | Threat class | Vector | Owner (mechanism) | Status |
 |---|---|---|---|---|
 | T1 | **Untrusted decoder input** | A crafted/corrupt/malicious file (image bomb, malformed MP4, hostile SVG, macro-laden DOCX) exploits or hangs a decoder | **§2.12** decoder isolation (separate subprocess for **every** engine including the image core — the image-worker process `[DECIDED]` §0.7/§3.5.5; contained crash/hang/exploit fails one item) + **§1.7** invocation lifecycle (timeout/kill) + **§0.9** pool bounds + **§1.2** detection security note (first code on untrusted bytes). **v1 ships no rely-on-OS decode path**; any future rely-on-OS untrusted-decode must pass the **§3.4.4** re-evaluation gate before counting as T1-covered. | covered |
-| T2 | **Malicious / compromised WebView content** | XSS-style injection or a supply-chained frontend dep tries to read the disk or call out | **§0.10** capability allowlist (no WebView `fs`, no network) + CSP (no remote origins, `object-src 'none'`) | covered |
+| T2 | **Malicious / compromised WebView content** | XSS-style injection or a supply-chained frontend dep tries to read the disk or call out, or the window is taken to a foreign page, which a dropped web link does too | **§0.10** capability allowlist (no WebView `fs`, no network) + CSP (no remote origins, `object-src 'none'`) + the window kept on its own page | covered |
 | T2a | **WebView steers writes to an attacker-chosen path** | A compromised WebView supplies a `DestinationChoice` to C5/C6 to steer where outputs land | **Bounded FURTHER by the 2026-07-06 owner ruling:** the destination vocabulary is core-picked — `ChosenRoot` carries a **`DestinationId`** resolved core-side against the §0.4.4 picked-roots registry (only a root the user picked via the Rust-opened C2b dialog this session resolves; an unknown id is refused), so the WebView **cannot NAME an arbitrary filesystem path at all** — it can only *select among* user-picked roots. The no-harm machinery stays the backstop (defence-in-depth): **§2.1** writes are always **non-destructive creates** (never overwrite) + **§2.3.3** write-target link-safety (a chosen destination that resolves onto / inside a frozen source is rejected and diverted) + **§2.7** divert rules — a maliciously-*selected* picked root is still only a *write* location that **cannot harm an original** and **cannot read anything** (a converted copy lands in a user-picked folder). (SUPERSEDED `[DECIDED 2026-07-06 owner ruling]`: the former posture — "C5/C6 accept a WebView-supplied `ChosenRoot(PathBuf)` string; the no-harm machinery, not path provenance, is the bound" — provenance is now ALSO enforced by construction, with no-harm as the backstop.) | covered |
 | T2b | **WebView re-submits an attacker-chosen SOURCE path** | The pre-ruling design echoed launch/Open-with source paths to the (untrusted) WebView via `app://intake { paths, origin }` for re-submission to C1 — a trust-boundary crossing in which a compromised WebView could substitute an arbitrary readable path before re-submission | **Eliminated by construction `[DECIDED 2026-07-06]`.** No FS path crosses the IPC wire or an `app://` event in either direction: `app://intake` is a payload-less nudge, paths live core-side in the §7.8.1 `PendingIntake` buffer, and C1 `drain_intake` consumes the buffer without taking a `paths` argument — the WebView cannot substitute a source path because it never holds one and has no wire field to supply one. **Residual: none.** The freeze-time §1.1 re-validation (canonicalise / resolve-identity / existence / detection at the §2.4 freeze) stays as **defence-in-depth for core-side sources** (drop / picker / launch-arg / second-instance — e.g. the T13 macOS socket leg). (The row is retained so the class stays named in the coverage map: named, closed, not orphaned.) | closed by construction (2026-07-06 ruling; row retained — no wire path in either direction) |
 | T2c | **WebView plugin-write surface (`log:default`)** | The WebView holds `log:default` (the §7.5.1 log bridge) — its ONE plugin-mediated write, named here so T2's "no WebView fs" claim has no orphan. (SUPERSEDED `[DECIDED 2026-09-29]`: it also held `store:default`, an arbitrary-file JSON write through the pinned plugin, §0.10.) | **Bounded to ConvertIA's own log file; no store surface `[DECIDED 2026-09-29]`.** The bridge appends WebView-supplied diagnostic text (level, message, record metadata) to the core-configured `app_log_dir()` file (§7.5.2); the WebView names no path, file or target. It holds **no `store:` permission** — prefs are core-owned (§7.4.2), so no `plugin:store` command is invocable — and **G47** asserts every capability permission is one of `{core:default, log:default}`. Worst case: noisy local log lines (rotation bounds size), never reading, exfiltrating or overwriting user data. | covered |
@@ -2094,7 +2127,7 @@ The `SECURITY` policy (§6.8) references this map.
 | T7 | **Path / link redirection** | A symlink/junction/alias makes an output resolve onto a source, or a TOCTOU race redirects the final write | **§2.3** resolved-identity & link safety + **§2.1** exclusive create-new-or-fail (the no-clobber guarantee is evaluated on the resolved real file) | covered |
 | T7a | **Windows reserved-name / trailing-dot-space output aliasing** `[DECIDED — the 2026-07-21 P3.73 P0 ruling]` | A source legally named `CON.csv` (Unix media / network shares) yields the §2.2.1 verbatim-stem candidate `CON.tsv`: a Win32-namespace open of that name aliases the **console/device**, while ConvertIA's own §2.1.2 NT dir-handle-relative publish (no Win32 name parsing) would create a **real** file the user's Win32 apps then cannot open/delete normally; a component ending in a dot/space is silently stripped by the Win32 layer — an alias onto a **different** name. Neither `output_name` (verbatim-stem by §2.2.1 design) nor `is_safe_output` (a pure §2.3.3 no-clobber verdict) owns the class — without a named owner it was an orphan gap | **§2.2.4** Windows-unopenable-name guard: the pre-publish validation seam (beside §2.2.3 `check_path_limit`) rejects — **Windows-only**, on every ConvertIA-**constructed** component (leaf + §2.7.1-recreated subtree dirs, never user-chosen existing ancestors) — a right-trimmed first dot-segment equal to a reserved DOS device name (`CON`/`PRN`/`AUX`/`NUL`/`COM1-9`/`LPT1-9`, case-insensitive) or a trailing dot/space, as a clear per-item §2.8 failure naming the token — never alias/sanitise/truncate; the divert path re-checks identically. Built by **P3.88** | covered (§2.2.4 owns it; the guard landed with **P3.88** — a would-be unopenable output now fails clearly per item, naming the token; before it landed the residual was only an unopenable-but-harmless real file, never a harmed original) |
 | T8 | **Self-feeding / batch expansion** | Outputs written into a watched source folder get re-ingested, or a second instance's files appear mid-run | **§2.4** frozen source set + **§7.1** instance/run identity (per-run temp ownership, no cross-instance ingestion) | covered |
-| T9a | **ConvertIA's own code exfiltrates user files** | The app itself (Rust core or WebView) tries to upload originals/results | **Structurally covered:** ConvertIA's own code **opens no socket** — no HTTP/updater plugin on the §0.10 allowlist, no `connect-src` to remote origins (CSP), `form-action 'self'`, no phone-home (**§7.6**). The only network is the user-initiated C10 open-project-page shell-out. Proven by the **§2.11.4** packet-monitor release gate (blocks release on any outbound packet) + **§2.11** offline invariant. | covered |
+| T9a | **ConvertIA's own code exfiltrates user files** | The app itself (Rust core or WebView) tries to upload originals/results | **Structurally covered:** ConvertIA's own code **opens no socket** — no HTTP/updater plugin on the §0.10 allowlist, no `connect-src` to remote origins (CSP), `form-action 'self'`, the window kept on its own page (§0.10), no phone-home (**§7.6**). The only network is the user-initiated C10 open-project-page shell-out. Proven by the **§2.11.4** packet-monitor release gate (blocks release on any outbound packet) + **§2.11** offline invariant. | covered |
 | T9b | **A bundled engine reaches out on hostile input** | A crafted dropped file makes a bundled engine (FFmpeg HLS/DASH/concat, pandoc include, LibreOffice remote/OLE link, **a crafted SVG's `<image href>`/XInclude**) open an outbound socket or read an out-of-input file at convert time (SSRF/LFR; e.g. CVE-2023-6605, librsvg CVE-2023-38633) | **Load-bearing argv/build controls (NOT the degradable OS sandbox), BOTH halves:** **§3.5.1** FFmpeg `-protocol_whitelist file,pipe` + network-disabled build (SSRF half) **and** a curated demuxer set without the `concat` and the playlist/manifest dereferencing demuxers (absolute-file LFR half; `-safe 1`, never `-safe 0`, stays as defence-in-depth) — both asserted at **§6.1.3** (`ffmpeg -protocols` + `-demuxers`); **§3.5.4** pandoc `--sandbox`; **§3.5.2** LibreOffice profile-hardening (no link/OLE auto-update); **§3.5.5** SVG/librsvg control — load the SVG via `rsvg::Loader` with **NO base URL/`base_file`** so librsvg refuses **all** local `<image href>`/XInclude resolution by construction (no base URL = nothing to resolve against) and remote schemes regardless; calls librsvg directly (libvips is built without `svgload`); **no base-URL confinement is used** (supplying any base URL is what re-enables the CVE-2023-38633-class surface). Closes the SVG absolute-file LFR half, the librsvg analogue of the FFmpeg LFR control. Backed by the **§6.4.2** adversarial-egress / network-trigger case (zero egress AND no out-of-input file read on a network-trigger input), the **§6.1.3** SVG external-`<image href>` corpus assertion (no out-of-input bytes embedded), and proven again by the **§2.11.4** packet-monitor gate. **Defence-in-depth only (no longer load-bearing for either half):** **§2.12.3** engine-side OS network/FS restriction — the **best-effort privilege-drop tier** `[DECIDED]` (present where it works without install-time elevation, **degrades silently to the cheap tier** otherwise), so it is **not** the structural guarantee; the per-engine argv/build controls are. | covered |
 | T10 | **Resource exhaustion / DoS-by-input** | A tiny SVG asked to render at 50 000 px, a 90-min→GIF, a thousands-file batch exhausting RAM/disk/handles | **§1.10** resource pre-flight & budgets + **§0.9** pool/handle bounds + the to-GIF guardrail (cross-category.md) | covered |
 | T11 | **macOS engine-as-first-TCC-accessor (silent-deny)** `[DECIDED — P0 review r3]` | On macOS the source frequently sits in a TCC-protected location (Desktop/Documents/Downloads/removable). If a spawned engine were the FIRST process to touch such a path, a TCC responsible-process chain-break triggers an **invisible denial / wrong-process prompt** that defeats the conversion — and it is **silent on CI** (which runs from `TMPDIR`, where no TCC prompt fires), so a P4/P5 refactor that drops the pre-copy passes CI yet fails for real users on Desktop. **§3.5.0/§7.2.6 call this load-bearing for every macOS engine read.** | **§3.5.0 / §7.2.6 macOS TCC source staging:** the Rust core (which holds the TCC grant, having read the path at §1.1 freeze) copies the source into a **per-job kind-2 scratch path** (§2.14.2) **before** spawning, and hands the sidecar the **scratch path** — so the engine is **never the first process to touch a protected path**. Verifying gate: **G31** macOS sub-test (the Rust core, not the engine PID, is the first accessor; the engine receives a kind-2 scratch path) **and** a **G29** leg with two halves (adjudicated 2026-08-30 — the P4.26 ruling, build-gates G29 (d)): the Semgrep rule (every `Command::new` in the macOS isolation module — the delivered `paths:`-scoped P4.85 form of the `cfg(target_os="macos")` quantifier — is preceded by the stage-for-TCC call), which since the P4.25 §3.2.2 `engine_input` seam has deliberately ZERO in-scope spawn sites and holds vacuously as the armed guard on the module a future mac-conditional spawn is homed into (for the `target_os`/`consts::OS` “macos” spellings the `misplaced_macos_cfg` homing scan matches; a literal-free OS predicate or an audited `nosemgrep` is the G31 leg's to catch); plus the non-vacuous check-sast `t11_seam_pin` (the seam's macOS arm must call the literal standalone `stage_for_tcc` — pinning the LIVE plumbing and the rename class). The behavioural burden sits on the G31 leg. | covered |

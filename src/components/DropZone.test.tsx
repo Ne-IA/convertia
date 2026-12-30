@@ -123,7 +123,7 @@ describe("DropZone — §5.4 DOM drag-over affordance (visual only, never a path
     expect(pickForIntake).not.toHaveBeenCalled();
   });
 
-  it("preventDefaults dragover and drop so the WebView never navigates to a dropped file (§5.4)", () => {
+  it("preventDefaults dragover and drop so the WebView opens nothing that is dropped on the area (§5.4)", () => {
     const { container } = render(<DropZone />);
     const zone = zoneOf(container);
     // fireEvent returns false when the handler called preventDefault on the cancelable event.
