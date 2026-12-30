@@ -15,7 +15,8 @@
 // handler below + the remaining C10/C11/C12 shells do no arithmetic; the deny bites the fill-bodies.
 #![deny(clippy::arithmetic_side_effects)]
 
-use std::path::PathBuf;
+use std::env::consts::OS;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
@@ -42,22 +43,22 @@ use crate::outcome::{ConversionErrorKind, IpcError};
 ///   an item's cleanup-residue location (reveal). The §7.7.3 resolution admits only what the run recorded.
 ///
 /// [Build-Session-Entscheidung: P3.51] **Live wire (the P2↔P3 §7.7 build-vs-wire split, Co-Pilot Option ①).**
-/// The wire re-key + the pure `resolve_open_target` id-resolution are P3.79; THIS box makes the handler live.
+/// The wire re-key + the `resolve_open_target` id-resolution are P3.79; THIS box makes the handler live.
 /// It is AppHandle-coupled boot-glue (§1.1a; G28 signature-exempt — this crate ships no `tauri::test` mock BY
 /// DECISION): it injects the `AppHandle` (to reach the §7.7.1 opener) + the §0.4.4 `State<RunResultStore>`,
-/// delegates the resolve/refuse DECISION to the pure [`resolve_open_request`] (fetch the current run's paths →
+/// delegates the resolve/refuse DECISION to [`resolve_open_request`] (fetch the current run's paths →
 /// `resolve_open_target` → `Ok(OpenerOp)`, or the §7.7.3-refused + §7.5-logged `Err`), and on a resolved
-/// `OpenerOp` invokes `OpenerExt` — `reveal_item_in_dir` (a `Residue` reveal) or `open_path` (a root
-/// folder-browse / an `Item` file-launch), §7.7.1. `Ok(())` on a successful shell-out; a genuine `OpenerExt`
-/// failure (no file manager / OS error) maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10
+/// `OpenerOp` invokes `OpenerExt` — `reveal_item_in_dir` (a `Residue` reveal), `open_path` (an `Item`
+/// file-launch) or one of the two (a root folder-browse), §7.7.1. `Ok(())` on a successful shell-out; a genuine
+/// `OpenerExt` failure (no file manager / OS error) maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10
 /// precedent). The refuse/log DECISION is unit-tested over a real `RunResultStore` (no mock, the C8
 /// `resolve_run_summary` precedent); the handler's `AppHandle`/`State` injection + the `OpenerExt` invoke are
 /// SOURCE-SCAN-pinned (the C10 pattern), and the runtime shell-out through the real window is the §1.6 E2E /
 /// §6.6 walkthrough. Two facts stay owned by their boxes: (a) the §2.8 catalog owns the FINAL messages — the
 /// strings below are PROVISIONAL neutral English; (b) `kind` is the CONCRETE `ConversionErrorKind`, not the
-/// `ErrorKind` alias (the P2.19 convention). `open_path` for an `Item`/root uses `to_string_lossy` because the
+/// `ErrorKind` alias (the P2.19 convention). `open_path` for an `Item` uses `to_string_lossy` because the
 /// §7.7.1 `OpenerExt::open_path` takes `impl Into<String>` (a plugin API constraint); `reveal_item_in_dir`
-/// keeps the exact `&Path` (a `Residue`'s recorded location, byte-preserving).
+/// keeps the exact `&Path` (byte-preserving), so a root whose path is no text is revealed.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_path(
@@ -75,12 +76,12 @@ pub async fn open_path(
     Ok(())
 }
 
-/// The pure C9 resolve/refuse DECISION (§7.7.2 / §7.7.3, P3.51) — fetch the CURRENT run's off-wire
+/// The C9 resolve/refuse DECISION (§7.7.2 / §7.7.3, P3.51) — fetch the CURRENT run's off-wire
 /// `RunResultPaths` from the §0.4.4 `RunResultStore` and resolve the `OpenTarget` id to a concrete §7.7.1
 /// `OpenerOp` on the core's OWN recorded path, or the §7.7.3 refusal. Separated from the AppHandle-coupled
 /// `#[tauri::command]` handler so the decision is directly unit-testable over a real `RunResultStore` (no
 /// `tauri::test` mock — the C8 `resolve_run_summary` precedent). Two refusal cases, each LOGGED at `warn`
-/// (§7.5): no terminal run retained, and a `target` that does not resolve against the recorded set. The log is
+/// (§7.5): no terminal run retained, and a `target` that does not resolve ([`resolve_open_target`]). The log is
 /// PATH-FREE by construction — it records only the `OpenTarget` (a variant tag + an `ItemId` u32 index), never
 /// a path, so the §7.5.3 default-level "structural facts only, never a full path" stance holds with NO
 /// redaction needed (the id-keyed wire carries no path to leak). [Build-Session-Entscheidung: P3.51]
@@ -96,7 +97,7 @@ pub(crate) fn resolve_open_request(
     };
     resolve_open_target(target, &paths).ok_or_else(|| {
         tauri_plugin_log::log::warn!(
-            "C9 open_path refused: {target:?} did not resolve against the current run's recorded set"
+            "C9 open_path refused: the current run recorded no {target:?}, or no folder lies there any more"
         );
         open_error("Could not open the requested location.")
     })
@@ -121,10 +122,10 @@ fn open_error(message: &str) -> IpcError {
 /// box; this box owns only the resolution.
 ///
 /// Two variants, because §7.7.1 has exactly two concrete methods: `reveal_item_in_dir` (reveal-with-select)
-/// and `open_path(_, None)` (open a file in its default app OR a directory in the file manager). A run ROOT
-/// (`CommonRoot`/`DivertRoot`, folder browse) and an OUTPUT file (`Item`, file launch) both map to `OpenPath`
-/// — the SAME `OpenerExt` call on a different subject; a `Residue` reveal maps to `RevealItemInDir` (reveal
-/// only, never a launch, §7.7.1). Both variants are constructed by `resolve_open_target` and consumed by the
+/// and `open_path(_, None)` (open a file in its default app OR a directory in the file manager). An OUTPUT file
+/// (`Item`, file launch) maps to `OpenPath`, a `Residue` reveal to `RevealItemInDir` (reveal only, never a
+/// launch, §7.7.1), and a run ROOT (`CommonRoot`/`DivertRoot`, folder browse) to the one of the two that starts
+/// nothing (`show_folder`). Both variants are constructed by `resolve_open_target` and consumed by the
 /// P3.51 live handler (`OpenPath` → `OpenerExt::open_path`, `RevealItemInDir` → `reveal_item_in_dir`).
 /// [Build-Session-Entscheidung: P3.79]
 #[derive(Debug, PartialEq, Eq)]
@@ -149,37 +150,34 @@ pub(crate) enum OpenerOp {
 /// mapping (P2.100) and the path-membership gate (P2.101–103) into ONE id-resolution — "membership IS
 /// successful resolution" (§7.7.2) — so the anti-TOCTOU / canonicalization surface of the old
 /// validate-a-given-path gate dissolves: no WebView path exists to validate, canonicalize or race, the only
-/// path in play is the core's own recorded one. PURE: no `AppHandle`, no filesystem touch, no `OpenerExt`
-/// invoke — the live wire (which fetches the paths from `State<RunResultStore>::current_paths` and calls the
-/// mapped `OpenerOp`) is P3.51 (`resolve_open_request` + the handler). The §7.7.3 resolution rules, one per variant:
+/// path in play is the core's own recorded one. No `AppHandle` and no `OpenerExt` invoke here — the live wire
+/// (which fetches the paths from `State<RunResultStore>::current_paths` and calls the mapped `OpenerOp`) is
+/// P3.51 (`resolve_open_request` + the handler); the disk is asked for a folder browse alone. The §7.7.3
+/// resolution rules, one per variant:
 /// - **File launch** (`Item(id)`) resolves ONLY into the run's recorded OUTPUT files (`item_outputs`, §1.12 /
 ///   §2.1) — never a source, never an engine intermediate (neither is in the recorded output set); an
 ///   unknown / output-less id does not resolve. Opens via `OpenPath` (launch in the OS default app).
-/// - **Folder browse** (`CommonRoot` / `DivertRoot`) resolves to a run ROOT — `common_root` (always) and,
-///   for a split-output batch, `divert_root` (§2.7.3 / §7.7.3); a `DivertRoot` on an undiverted run does not
-///   resolve. When a batch splits, BOTH roots resolve, so §5.3 `OpenActions` renders TWO open-folder buttons
-///   (§7.7.1). Opens the folder via `OpenPath`.
+/// - **Folder browse** (`CommonRoot` / `DivertRoot`) resolves to a run ROOT — `common_root` and, for a
+///   split-output batch, `divert_root` (§2.7.3 / §7.7.3) — while a folder lies there; a `DivertRoot` on an
+///   undiverted run does not resolve. When a batch splits, BOTH roots resolve, so §5.3 `OpenActions` renders TWO
+///   open-folder buttons (§7.7.1). `show_folder` picks the call.
 /// - **Reveal** (`Residue(id)`) resolves to the item's recorded §2.6.4 cleanup-residue location
 ///   (`item_residues`); a residue-free id does not resolve. Reveals (never launches) via `RevealItemInDir`.
 ///
 /// The `match` is wildcard-free, so a future `OpenTarget` variant fails to compile here until it is resolved
-/// (the §0.6 / §0.7 exhaustive-dispatch discipline). [Build-Session-Entscheidung: P3.79] The two folder-browse
-/// ROOTS map to the §7.7.1 GUARANTEED folder-open (`OpenPath(root)`) — the cross-platform base "Open folder"
-/// affordance; the §7.7.1 `[REC]` reveal-with-highlight-a-single-subject enhancement is platform-conditional
-/// and needs a subject output a ROOT target does not name, so the id-keyed resolution opens the folder
-/// (complete for the "Open folder" DoD action). `Residue` is the sole `RevealItemInDir` producer (its §7.7.1
-/// reveal-only mandate).
+/// (the §0.6 / §0.7 exhaustive-dispatch discipline). [Build-Session-Entscheidung: P3.79]
 // [Test-Change: P3.51 — old-obsolete+new-correct, §7.7.1] resolve_open_target is now PROD-LIVE — the P3.51
 // handler routes through resolve_open_request into here — so its dead-until-P3.51 not-test dead-code lint
 // attribute is removed: the fn is genuinely used in the production build now, so the dead-code lint no longer
 // fires and a leftover lint-expectation would be UNFULFILLED under -D warnings. The removed attribute line is
 // G70's token-scan FP over a production attribute removal, not a suppressed test assertion.
 pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -> Option<OpenerOp> {
+    let results = paths.item_outputs.values();
     match target {
-        // Folder browse: a run ROOT opened via OpenPath (§7.7.1). CommonRoot always resolves; DivertRoot
-        // resolves only on a split-output run (§2.7.3) — else the §7.7.3 refusal.
-        OpenTarget::CommonRoot => Some(OpenerOp::OpenPath(paths.common_root.clone())),
-        OpenTarget::DivertRoot => paths.divert_root.clone().map(OpenerOp::OpenPath),
+        // Folder browse: a run ROOT (§7.7.1). DivertRoot resolves only on a split-output run (§2.7.3) — else
+        // the §7.7.3 refusal.
+        OpenTarget::CommonRoot => show_folder(&paths.common_root, results, OS),
+        OpenTarget::DivertRoot => show_folder(paths.divert_root.as_deref()?, results, OS),
         // File launch: only a recorded OUTPUT file (§7.7.3 — never a source/intermediate); an unknown id does
         // not resolve. The real output PathBufs live off-wire in RunResultPaths.item_outputs (§2.10.1).
         OpenTarget::Item(id) => paths.item_outputs.get(id).cloned().map(OpenerOp::OpenPath),
@@ -191,6 +189,45 @@ pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -
             .cloned()
             .map(OpenerOp::RevealItemInDir),
     }
+}
+
+/// How a folder of the run comes to the screen without a program being started (§7.7.3), decided right before
+/// the call. `None` when no folder lies there any more: an opener would take whatever has that name now. The
+/// folder is opened where that shows a folder and nothing else. Elsewhere the file manager marks what in it leads
+/// to the first result, so that the folder's own window comes up; without a result in it the folder itself is
+/// marked, in the window above.
+fn show_folder<'a>(
+    folder: &Path,
+    results: impl IntoIterator<Item = &'a PathBuf>,
+    os: &str,
+) -> Option<OpenerOp> {
+    if !folder.is_absolute() || !folder.is_dir() {
+        return None;
+    }
+    if opens_only_as_a_folder(folder, os) {
+        return Some(OpenerOp::OpenPath(folder.to_path_buf()));
+    }
+    // Compared as the disk spells them: over a link, or with another form of an umlaut, no result would lie in
+    // the folder.
+    let folder = folder.canonicalize().ok()?;
+    let leads_to = |result: &PathBuf| {
+        let result = result.canonicalize().ok()?;
+        let first = result.strip_prefix(&folder).ok()?.components().next()?;
+        Some(folder.join(first))
+    };
+    let marked = results.into_iter().find_map(leads_to);
+    Some(OpenerOp::RevealItemInDir(marked.unwrap_or(folder)))
+}
+
+/// Not on macOS, where opening starts a folder that is a program package, and no name tells which one is. Not with
+/// a control character or a backslash in its path: an opener script may read such a name as something else.
+/// Windows asks no script.
+fn opens_only_as_a_folder(folder: &Path, os: &str) -> bool {
+    folder.to_str().is_some_and(|path| match os {
+        "macos" => false,
+        "windows" => true,
+        _ => !path.contains(|sign: char| sign.is_control() || sign == '\\'),
+    })
 }
 
 /// The compiled-in canonical Ne-IA GitHub Releases URL C10 opens in the default browser (§7.6.2 / §7.7.2) —
@@ -295,7 +332,7 @@ pub async fn get_engine_health() -> Result<EngineHealth, IpcError> {
 #[cfg(test)]
 mod c9_contract {
     //! §6.4.1 unit (G15): the P3.51 C9 `open_path` LIVE WIRE. The handler is AppHandle-coupled boot-glue (§1.1a;
-    //! no `tauri::test` mock BY DECISION), so its resolve/refuse DECISION lives in the pure `resolve_open_request`
+    //! no `tauri::test` mock BY DECISION), so its resolve/refuse DECISION lives in `resolve_open_request`
     //! — unit-tested here over a REAL `RunResultStore` (the C8 `resolve_run_summary` precedent) — while the
     //! handler's `AppHandle`/`State` injection + the §7.7.1 `OpenerExt` invoke are SOURCE-SCAN-pinned (the C10
     //! `open_project_page` pattern); the runtime shell-out is the §1.6 E2E / §6.6 walkthrough.
@@ -355,7 +392,7 @@ mod c9_contract {
 
     // §6.4.1 unit (G15): the P3.51 resolve/refuse DECISION over a real `RunResultStore` (no tauri::test mock, the
     // C8 precedent) — an EMPTY store (no terminal run) refuses (§7.7.3, InternalError); a retained run resolves
-    // CommonRoot to the folder-open OpenerOp and a recorded Item to its output launch; an unknown Item id
+    // CommonRoot while its folder is there and a recorded Item to its output launch; an unknown Item id
     // refuses. This is the RESOLVE leg the pre-wire shell never had. The refusal is also LOGGED (§7.5) — the
     // pathless `log::warn!` is structurally pinned by the handler source-scan below (§1.1a: the log runs under no
     // installed logger in this unit, so its effect, not its emission, is what the decision test asserts).
@@ -370,12 +407,21 @@ mod c9_contract {
             ConversionErrorKind::InternalError,
             "§7.7.3: with no terminal run retained, every target is refused (the InternalError catch-all)"
         );
+        let dir = tempfile::tempdir().expect("a folder");
+        retain_run(&store, dir.path().to_str().expect("text"), None);
+        assert!(
+            resolve_open_request(&store, &OpenTarget::CommonRoot).is_ok(),
+            "§7.7.3: a retained run resolves its common root"
+        );
         retain_run(&store, "/out", None);
+        // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] the old check wanted `/out` handed over as a
+        // folder, and none lies there: a root is looked up right before the call.
         assert_eq!(
             resolve_open_request(&store, &OpenTarget::CommonRoot)
-                .expect("a retained run resolves its common root"),
-            OpenerOp::OpenPath(PathBuf::from("/out")),
-            "§7.7.1/§7.7.3: CommonRoot resolves to the folder-open on the retained run's common root"
+                .expect_err("no folder lies there")
+                .kind,
+            ConversionErrorKind::InternalError,
+            "§7.7.3: a root where no folder lies is refused"
         );
         assert_eq!(
             resolve_open_request(&store, &OpenTarget::Item(ItemId::from_index(0)))
@@ -402,7 +448,7 @@ mod c9_contract {
 
     // §6.4.1 unit (G15): the C9 handler is AppHandle-coupled boot-glue (§1.1a) — a source-scan pins that it binds
     // an `AppHandle` + a `State<RunResultStore>`, delegates to `resolve_open_request`, and invokes BOTH §7.7.1
-    // `OpenerExt` methods (`reveal_item_in_dir` for a Residue reveal, `open_path` for a root/Item launch). The
+    // `OpenerExt` methods (`reveal_item_in_dir` for a Residue reveal, `open_path` for an Item launch). The
     // C10 pattern: the runtime shell-out is the §1.6 E2E; here the WIRING is structurally pinned. Needles
     // `concat!`-assembled (self-match avoidance — the tokens appear only in the handler body, never the prose).
     // [Build-Session-Entscheidung: P3.51]
@@ -595,8 +641,8 @@ mod c12_contract {
 
 #[cfg(test)]
 mod c9_resolution {
-    //! §6.4.1 unit (G15): the P3.79 C9 `resolve_open_target` id-resolution — pure resolution of an `OpenTarget`
-    //! id against the off-wire `&RunResultPaths` to a concrete §7.7.1 `OpenerExt` op (no AppHandle / FS /
+    //! §6.4.1 unit (G15): the P3.79 C9 `resolve_open_target` id-resolution — resolution of an `OpenTarget`
+    //! id against the off-wire `&RunResultPaths` to a concrete §7.7.1 `OpenerExt` op (no AppHandle /
     //! OpenerExt; the live wire is P3.51). It FOLDS the former P2.100 `OpenKind`→`OpenerOp` mapping and the
     //! P2.101–103 path-membership gate into ONE resolution — "membership IS successful resolution" (§7.7.2).
     //! Covers the §7.7.3 rules the old gate covered (output-file launch, root folder-browse incl. split-output,
@@ -631,41 +677,118 @@ mod c9_resolution {
         }
     }
 
-    // §6.4.1 unit (G15): the §7.7.3 folder-browse rule — CommonRoot ALWAYS resolves to the run's common root
-    // opened via `OpenPath` (the §7.7.1 guaranteed "Open folder"), the primary DoD affordance.
+    // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] the old checks wanted `/out` and `/dl` handed over
+    // as folders, and none lies there: a root is looked up right before the call, so the folders below are real.
     #[test]
-    fn common_root_resolves_to_the_folder_open() {
-        let paths = paths_with(&[(0, "/out/data.tsv")], "/out", None, &[]);
+    fn a_folder_of_the_run_is_opened_and_on_macos_what_leads_to_a_result_is_marked() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path().join("Dr. Müller 12.2026");
+        std::fs::create_dir_all(folder.join("deeper/still")).expect("folders");
+        for file in ["b.tsv", "deeper/still/c.tsv", "../elsewhere.tsv"] {
+            std::fs::write(folder.join(file), b"x").expect("a file");
+        }
+        let real = folder.canonicalize().expect("its own spelling");
+        for (names, marked) in [
+            (&["b.tsv"][..], "b.tsv"),
+            (&["gone.tsv", "b.tsv"], "b.tsv"),
+            (&["deeper/still/c.tsv", "b.tsv"], "deeper"),
+            (&["../elsewhere.tsv"], ""),
+            (&["gone.tsv"], ""),
+            (&[], ""),
+        ] {
+            let results: Vec<PathBuf> = names.iter().map(|name| folder.join(name)).collect();
+            let shown = |os| show_folder(&folder, &results, os).expect("the folder is there");
+            for os in ["linux", "windows"] {
+                assert_eq!(shown(os), OpenerOp::OpenPath(folder.clone()), "{names:?}");
+            }
+            let marked = OpenerOp::RevealItemInDir(real.join(marked));
+            assert_eq!(shown("macos"), marked, "{names:?}");
+        }
+    }
+
+    // A folder dropped over a link is named in other words than the results in it.
+    #[cfg(unix)]
+    #[test]
+    fn a_result_is_found_in_a_folder_that_is_a_link() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (real, link) = (dir.path().join("real"), dir.path().join("link"));
+        std::fs::create_dir(&real).expect("the folder");
+        std::fs::write(real.join("b.tsv"), b"x").expect("a file");
+        std::os::unix::fs::symlink(&real, &link).expect("the link");
+        let marked = real.canonicalize().expect("its own spelling").join("b.tsv");
         assert_eq!(
-            resolve_open_target(&OpenTarget::CommonRoot, &paths),
-            Some(OpenerOp::OpenPath(PathBuf::from("/out"))),
-            "§7.7.1/§7.7.3: CommonRoot resolves to OpenPath on the run's common root (folder browse)"
+            show_folder(&link, &[real.join("b.tsv")], "macos"),
+            Some(OpenerOp::RevealItemInDir(marked))
         );
     }
 
-    // §6.4.1 unit (G15): the §7.7.3 DivertRoot rule — resolves to the divert root (`OpenPath`) ONLY on a
-    // split-output run (§2.7.3); an undiverted run has no divert root, so the target is the §7.7.3 refusal
-    // (`None`). Also pins the split-output "two open-folder targets" (§7.7.1): BOTH roots resolve. This is the
+    #[test]
+    fn nothing_is_handed_over_where_no_folder_lies() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (gone, file) = (dir.path().join("gone"), dir.path().join("file"));
+        std::fs::write(&file, b"x").expect("a file in its place");
+        // The tests run in src-tauri, so a folder lies at the relative path `src`.
+        for nothing in [&gone, &file, Path::new("src"), Path::new("")] {
+            for os in ["linux", "windows", "macos"] {
+                assert_eq!(show_folder(nothing, &[], os), None, "{nothing:?} on {os}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_folder_whose_name_an_opener_could_misread_is_not_opened() {
+        for (path, os, opens) in [
+            ("/Dr. Müller 12.2026", "linux", true),
+            ("/50% #1?x=1 \"a\" $(id)", "linux", true),
+            ("/a\nb", "linux", false),
+            ("/a\n", "linux", false),
+            ("/a\tb", "linux", false),
+            ("/a\u{7f}", "linux", false),
+            ("/a\u{85}", "linux", false),
+            (r"/a\b", "linux", false),
+            (r"C:\a", "windows", true),
+            ("/a", "macos", false),
+        ] {
+            let opened = opens_only_as_a_folder(Path::new(path), os);
+            assert_eq!(opened, opens, "{path:?} on {os}");
+        }
+    }
+
+    // `open_path` takes text alone: the replaced name could be another one's.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_whose_name_is_no_text_is_not_opened() {
+        use std::os::unix::ffi::OsStrExt;
+        let path = Path::new(std::ffi::OsStr::from_bytes(b"/a\xff"));
+        for os in ["linux", "windows", "macos"] {
+            assert!(!opens_only_as_a_folder(path, os), "{os}");
+        }
+    }
+
+    // §6.4.1 unit (G15): the §7.7.3 DivertRoot rule — resolves to the divert root ONLY on a split-output run
+    // (§2.7.3); an undiverted run has no divert root, so the target is the §7.7.3 refusal (`None`). Also pins the
+    // split-output "two open-folder targets" (§7.7.1): BOTH roots resolve, each to its own folder. This is the
     // divert disjunct the old P2.103 test covered, re-cut to id-resolution.
     #[test]
     fn divert_root_resolves_only_on_a_split_output_run() {
-        let split = paths_with(
-            &[(0, "/out/data.tsv"), (1, "/dl/other.tsv")],
-            "/out",
-            Some("/dl"),
-            &[],
-        );
-        assert_eq!(
-            resolve_open_target(&OpenTarget::DivertRoot, &split),
-            Some(OpenerOp::OpenPath(PathBuf::from("/dl"))),
-            "§7.7.1/§7.7.3: a split-output run resolves DivertRoot to OpenPath on the divert root"
-        );
-        assert_eq!(
-            resolve_open_target(&OpenTarget::CommonRoot, &split),
-            Some(OpenerOp::OpenPath(PathBuf::from("/out"))),
-            "§7.7.1: a split-output run ALSO resolves the beside-source common root (two open-folder buttons)"
-        );
-        let undiverted = paths_with(&[(0, "/out/data.tsv")], "/out", None, &[]);
+        // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] `/out` and `/dl` were no folders on the disk, and
+        // a root is looked up right before the call: two real ones now, each for its own button.
+        let (out, dl) = (tempfile::tempdir(), tempfile::tempdir());
+        let (out, dl) = (out.expect("a folder"), dl.expect("a second one"));
+        let text = |dir: &tempfile::TempDir| dir.path().to_str().expect("text").to_owned();
+        let split = paths_with(&[], &text(&out), Some(&text(&dl)), &[]);
+        for (target, dir) in [
+            (OpenTarget::CommonRoot, &out),
+            (OpenTarget::DivertRoot, &dl),
+        ] {
+            let shown = if cfg!(target_os = "macos") {
+                OpenerOp::RevealItemInDir(dir.path().canonicalize().expect("its own spelling"))
+            } else {
+                OpenerOp::OpenPath(dir.path().to_path_buf())
+            };
+            assert_eq!(resolve_open_target(&target, &split), Some(shown));
+        }
+        let undiverted = paths_with(&[(0, "/out/data.tsv")], &text(&out), None, &[]);
         assert_eq!(
             resolve_open_target(&OpenTarget::DivertRoot, &undiverted),
             None,

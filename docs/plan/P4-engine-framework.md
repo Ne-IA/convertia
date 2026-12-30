@@ -213,8 +213,9 @@
   > On Windows and macOS the built app comes up with its first screen and stays there when its own page tries to leave.
   > On Linux under X11 the program that drags hears "copy" or "no" and never "moved" (§5.4).
   > Left to P4.114: a drop that does not reach the listeners of the page.
-- [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
-  > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
+- [x] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 §7.7.3 · G31
+  > Done when: in the release build one file, two files of one folder, a dropped folder (also with its only file two folders down), a chosen destination and a folder that cannot be written each bring the folder named above the button to the screen.
+  > No program but the file manager starts for an awkward name, a folder that is gone or a file in its place; then the button does nothing. A probe shows the same on Windows and macOS, with a harmless program in wait that the bare call starts.
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
   > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
@@ -253,6 +254,7 @@
   > On Windows and macOS the drop area does not light up while a file is dragged over the window: Tauri takes these events from the page (read in the sources, to be tried). On Linux it lights up under what the window refuses as well.
   > On Windows the release opens a console window beside the app, seen in the header of the built program (subsystem 3): `main.rs` names no `windows_subsystem`. Closing it ends the app with whatever is running (not tried).
   > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice.
+  > When nothing comes after "Open folder" (the folder is gone, or no file manager answers), the window does not say so.
   > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is).
   > `replanOutput` and `pickAndSetDestination` do not ask either: when the next files already stand on "Convert to", they get the folder of the ones given up, and after "Change destination" they are saved there too (tried in a test of the window).
   > On macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
@@ -784,6 +786,8 @@
   > The delivered screen-prefixed `strings/ui.ts` keys stand (`summary_open_folder`, `summary_open_source_folder`, `summary_open_saved_to_folder`, `summary_saved_to_connector`); this box adds `summary_open_file` for the single-output "Open file" button.
   > The Ctrl/⌘+Shift+F and Ctrl/⌘+Shift+Enter Summary chords are P4.70.3's state-keyed gate, which fires this box's C9 handlers.
   > In: a file skipped as already converted (§2.5) whose copy had gone to the divert folder. Today nothing says where that copy lies, and "Open folder" means the folder of the source.
+  > "Open file" looks right before the call, as "Open folder" does (P4.108): nothing is handed over that is gone, was replaced or has a name the opener could read as something else.
+  > On Windows the new file is to be marked in its folder (§7.7.1, not built): "Open folder" only opens it.
 - [ ] **P4.69** [UI,RUST] Build the error / edge-state copy framework (ResultSummary + CommandError + AppFaultNotice rendering §2.8/§2.13.3 strings verbatim, residue path) · §2.8 §2.13.3 §5.7 §5.3 §5.2 §5.8 §1.12 §0.6 · G57 G33a
   needs: P4.50, P2.12, P2.19, P3.56, P3.59, P3.60, P3.68, P4.72, P4.65
   > Delta over the P3.59 ResultSummary and the P3.60 fault screens: the §5.3 CommandError slot in every state its rule names (About's is P8.9's), the DestinationBar up-front-fail `Note`, `ItemResult.lossy` and its render, and the results-list windowing. Everything else carries forward, never re-authored.

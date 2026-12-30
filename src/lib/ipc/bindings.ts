@@ -378,22 +378,22 @@ export const commands = {
 	 *    an item's cleanup-residue location (reveal). The §7.7.3 resolution admits only what the run recorded.
 	 *
 	 *  [Build-Session-Entscheidung: P3.51] **Live wire (the P2↔P3 §7.7 build-vs-wire split, Co-Pilot Option ①).**
-	 *  The wire re-key + the pure `resolve_open_target` id-resolution are P3.79; THIS box makes the handler live.
+	 *  The wire re-key + the `resolve_open_target` id-resolution are P3.79; THIS box makes the handler live.
 	 *  It is AppHandle-coupled boot-glue (§1.1a; G28 signature-exempt — this crate ships no `tauri::test` mock BY
 	 *  DECISION): it injects the `AppHandle` (to reach the §7.7.1 opener) + the §0.4.4 `State<RunResultStore>`,
-	 *  delegates the resolve/refuse DECISION to the pure [`resolve_open_request`] (fetch the current run's paths →
+	 *  delegates the resolve/refuse DECISION to [`resolve_open_request`] (fetch the current run's paths →
 	 *  `resolve_open_target` → `Ok(OpenerOp)`, or the §7.7.3-refused + §7.5-logged `Err`), and on a resolved
-	 *  `OpenerOp` invokes `OpenerExt` — `reveal_item_in_dir` (a `Residue` reveal) or `open_path` (a root
-	 *  folder-browse / an `Item` file-launch), §7.7.1. `Ok(())` on a successful shell-out; a genuine `OpenerExt`
-	 *  failure (no file manager / OS error) maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10
+	 *  `OpenerOp` invokes `OpenerExt` — `reveal_item_in_dir` (a `Residue` reveal), `open_path` (an `Item`
+	 *  file-launch) or one of the two (a root folder-browse), §7.7.1. `Ok(())` on a successful shell-out; a genuine
+	 *  `OpenerExt` failure (no file manager / OS error) maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10
 	 *  precedent). The refuse/log DECISION is unit-tested over a real `RunResultStore` (no mock, the C8
 	 *  `resolve_run_summary` precedent); the handler's `AppHandle`/`State` injection + the `OpenerExt` invoke are
 	 *  SOURCE-SCAN-pinned (the C10 pattern), and the runtime shell-out through the real window is the §1.6 E2E /
 	 *  §6.6 walkthrough. Two facts stay owned by their boxes: (a) the §2.8 catalog owns the FINAL messages — the
 	 *  strings below are PROVISIONAL neutral English; (b) `kind` is the CONCRETE `ConversionErrorKind`, not the
-	 *  `ErrorKind` alias (the P2.19 convention). `open_path` for an `Item`/root uses `to_string_lossy` because the
+	 *  `ErrorKind` alias (the P2.19 convention). `open_path` for an `Item` uses `to_string_lossy` because the
 	 *  §7.7.1 `OpenerExt::open_path` takes `impl Into<String>` (a plugin API constraint); `reveal_item_in_dir`
-	 *  keeps the exact `&Path` (a `Residue`'s recorded location, byte-preserving).
+	 *  keeps the exact `&Path` (byte-preserving), so a root whose path is no text is revealed.
 	 */
 	openPath: (target: OpenTarget) => __TAURI_INVOKE<null>("open_path", { target }),
 	/**
@@ -1593,7 +1593,7 @@ export type LossyKind =
 export type OpenTarget =
 /**
  *  The run's recorded common root — the §2.7 beside-source folder; the primary "Open folder" folder-browse
- *  (§7.7.1). Always resolves (every retained run records a common root).
+ *  (§7.7.1). Resolves while a folder lies there (§7.7.3).
  */
 "commonRoot" |
 /**

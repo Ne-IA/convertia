@@ -1012,7 +1012,7 @@ pub enum PickKind {
 #[serde(rename_all = "camelCase")]
 pub enum OpenTarget {
     /// The run's recorded common root — the §2.7 beside-source folder; the primary "Open folder" folder-browse
-    /// (§7.7.1). Always resolves (every retained run records a common root).
+    /// (§7.7.1). Resolves while a folder lies there (§7.7.3).
     CommonRoot,
     /// The run's recorded divert root, present ONLY for a split-output batch (§2.7.3) — the second "Open
     /// saved-to folder" folder-browse target (§7.7.1). Resolves only on a diverted run; an undiverted run has

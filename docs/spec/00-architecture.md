@@ -1418,7 +1418,7 @@ Tier 2 is now FINAL, not provisional. [Build-Session-Entscheidung: P2.10 — own
   (`Batch`/`ConversionJob`/`JobState`, `PreflightVerdict` + the `OutputPlanPreview`/`DestinationResolved`
   DTOs that transitively embed it, `RunResult`/`ItemResult`/
   `ItemOutcome`) are homed in `orchestrator`, NOT here (the ‡ note), so `domain` stays pure.
-- **`platform`** — paths, volume detection (§2.14), OS shims (§7.7 reveal-in-folder).
+- **`platform`** — paths, volume detection (§2.14), OS shims.
 - **`pool`** — §0.9; the concurrency-degree owner and the per-engine parallelism
   rules (LibreOffice serialised).
 
@@ -1449,7 +1449,7 @@ convertia/
 │     ├─ isolation/                # tier 2 — `crate::isolation` (§2.0): the §2.12 decoder-isolation wrapper every engine spawn routes through (§1.7 calls it; §3.5 builds args inside it)
 │     ├─ pool/                     # tier 3 — subprocess pool, concurrency degree (§0.9)
 │     ├─ domain/                   # tier 3 — the PURE §0.6 types (identity/intake/detection/Target/destination/plan/JobStage), derive specta::Type; the outcome-referencing lifecycle/result types live in orchestrator (§0.7 ‡)
-│     └─ platform/                 # tier 3 — path/volume/OS shims (§2.14, §7.7 reveal-in-folder)
+│     └─ platform/                 # tier 3 — path/volume/OS shims (§2.14)
 │
 ├─ crates/                         # additional first-party Rust workspace members (non-core)
 │  └─ imgworker/                   # pkg `convertia-imgworker` — the libvips/libheif/librsvg image-worker (§0.9/§2.12/§3.5.5); the isolated externalBin linking the §3.6.1 copyleft C libs by aggregation (NEVER into the MIT core, G53); its one allow-listed unsafe surface is `src/ffi.rs` (G29)

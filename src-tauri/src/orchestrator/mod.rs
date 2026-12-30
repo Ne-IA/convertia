@@ -1817,19 +1817,28 @@ fn failure_message(kind: ConversionErrorKind, arg: &str) -> String {
 }
 
 /// The §1.12 `RunResult.common_root` — the "open folder" target's real root (§2.7.4 / §7.7.3). For a
-/// chosen-root batch it is the chosen root; for the beside-source default it is the DEEPEST directory
-/// containing every §2.4 frozen dropped root (so "open folder" lands on the enclosing folder the outputs sit
-/// beside). An empty root set (a defensive degenerate) yields an empty path. [Build-Session-Entscheidung: P3.48]
-fn common_ancestor(roots: &[PathBuf], destination: &ResolvedDestination) -> PathBuf {
+/// chosen-root batch it is the chosen root; for the beside-source default it is the §2.7.1 common root. An
+/// empty root set (a defensive degenerate) yields an empty path. [Build-Session-Entscheidung: P3.48]
+fn common_ancestor(frozen: &FrozenCollectedSet, destination: &ResolvedDestination) -> PathBuf {
     match destination {
         ResolvedDestination::ChosenRoot(root) => root.clone(),
-        ResolvedDestination::BesideSource => source_common_root(roots),
+        ResolvedDestination::BesideSource => {
+            let mut root = source_common_root(&frozen.roots);
+            // A file counts as the folder it lies in. Only the files to convert are asked: on disk one may be
+            // gone, and what was skipped can be a folder.
+            let files = frozen.items.iter();
+            let mut paths = files.filter_map(|file| frozen.item_paths.get(&file.item));
+            if paths.any(|path| path.raw_path == root) {
+                root.pop();
+            }
+            root
+        }
     }
 }
 
-/// The §2.7.1 SOURCE freeze common root — the deepest directory containing every §2.4 frozen dropped root. It
-/// is the base a chosen-root subtree is taken against (`fs_guard::prepare_output_dir` does
-/// `source.strip_prefix(source_common_root)` to re-create the relative subtree under the chosen root, §2.7.1).
+/// The base a chosen-root subtree is taken against (§2.7.1): the deepest path every §2.4 frozen dropped root
+/// shares, for a lone dropped file the file itself (`fs_guard::prepare_output_dir` does
+/// `source.strip_prefix(source_common_root)`).
 /// **Destination-INDEPENDENT** — unlike [`common_ancestor`], whose `ChosenRoot` arm returns the open-folder
 /// target D (the chosen root itself): feeding D as the strip base would fail `strip_prefix` for every source
 /// (sources are never under the destination), so the two values MUST NOT be conflated. Empty root set → empty
@@ -2511,9 +2520,10 @@ pub(crate) async fn run_conversion(
     // Two DISTINCT roots (do NOT conflate — the P3.48 G1-review fix): `common_root` is the §1.12/§2.7.4
     // open-folder target (for `ChosenRoot` it is the chosen root D), while `source_root` is the §2.7.1 SOURCE
     // freeze common root the chosen-root subtree is stripped against (`fs_guard::prepare_output_dir` does
-    // `source.strip_prefix(source_root)`). They coincide for `BesideSource` but DIFFER for `ChosenRoot` (D vs
-    // the source side); `convert_item` needs the source side, `finish_run` the open-folder side.
-    let common_root = common_ancestor(&frozen.frozen.roots, &destination);
+    // `source.strip_prefix(source_root)`). They DIFFER for `ChosenRoot` (D vs the source side) and for a lone
+    // dropped file (its folder vs the file itself); `convert_item` needs the source side, `finish_run` the
+    // open-folder side.
+    let common_root = common_ancestor(&frozen.frozen, &destination);
     let source_root = source_common_root(&frozen.frozen.roots);
     let probe_name = move || crate::run::PublishTemp::probe_name(instance);
     let mut cache = LocationCache::new();
@@ -11826,6 +11836,163 @@ mod run_conversion_tests {
             result.totals.succeeded, 1,
             "§1.12: the ChosenRoot item succeeded (not WriteFailed on a mis-fed strip base)"
         );
+    }
+
+    // ─── What the "Open folder" buttons open (§2.7.1 common root, §7.7.3 folder browse) ──
+
+    /// A CSV at `dir/name`, with the folders above it.
+    fn csv_at(dir: &Path, name: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap_or(dir)).expect("create the source folder");
+        std::fs::write(&path, b"a,b\n1,2\n").expect("write the source");
+        path
+    }
+
+    /// The set that dropping `paths` freezes, through the real intake: [`registered`] always names a folder as
+    /// the dropped root.
+    fn dropped(paths: Vec<PathBuf>) -> RegisteredSet {
+        let (cancel, on_scan) = (CancellationToken::new(), Channel::new(|_| Ok(())));
+        let instance = InstanceId::mint();
+        ingest(paths, IntakeOrigin::Drop, &cancel, &on_scan, instance)
+            .registrable
+            .expect("§1.3: the dropped CSV files are one set")
+    }
+
+    /// Converts `set` and checks that "Open folder" opens `folder`: the path C9 hands the system, the line the
+    /// summary shows for it, and a folder on disk. Returns the run's summary and its real paths.
+    async fn run_and_expect_folder(
+        set: &RegisteredSet,
+        destination: ResolvedDestination,
+        divert_root: &Path,
+        folder: &Path,
+    ) -> (RunResult, RunResultPaths) {
+        let d = deps();
+        let (channel, _events) = capture_channel();
+        let run_id = run_with_token(
+            &d,
+            set,
+            RerunDecision::FreshCopy,
+            divert_root,
+            &channel,
+            CancellationToken::new(),
+            destination,
+        )
+        .await;
+        let result = d.results.get(run_id).expect("the summary is retained");
+        let paths = d.results.current_paths().expect("the paths are retained");
+        assert_eq!(paths.common_root, folder, "the path C9 hands the system");
+        assert_eq!(result.common_root_display, folder.to_string_lossy());
+        assert!(folder.is_dir(), "a folder browse opens a folder");
+        (result, paths)
+    }
+
+    #[tokio::test]
+    async fn open_folder_opens_the_common_root_of_what_was_dropped() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return; // the crate root lies in the OS temp folder, where every result diverts
+        };
+        let file = |name: &str| csv_at(dir.path(), name);
+        let folder = |name: &str| dir.path().join(name);
+        file("folder/a.csv");
+        file("deep/x/a.csv");
+        for (drop, name, converted) in [
+            (vec![file("one/a.csv")], "one", 1),
+            (vec![file("twice/a.csv"), file("twice/a.csv")], "twice", 1),
+            (vec![file("two/a.csv"), file("two/b.csv")], "two", 2),
+            (vec![file("far/x/a.csv"), file("far/y/b.csv")], "far", 2),
+            (vec![folder("folder")], "folder", 1),
+            (vec![folder("deep")], "deep", 1),
+        ] {
+            let (set, opened) = (dropped(drop), folder(name));
+            let beside = ResolvedDestination::BesideSource;
+            let (result, _) = run_and_expect_folder(&set, beside, dir.path(), &opened).await;
+            assert_eq!(result.totals.succeeded, converted, "{name}");
+        }
+    }
+
+    // The walk then names the folder itself as what it could not read.
+    #[tokio::test]
+    async fn open_folder_opens_a_dropped_folder_whose_listing_broke_off() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let source = csv_at(dir.path(), "folder/a.csv");
+        let folder = dir.path().join("folder");
+        let (detected, _, size_bytes) = detect_candidate(&source);
+        let candidate = DetectedCandidate {
+            raw_path: source,
+            detected,
+            size_bytes,
+            rel_path_display: Some("a.csv".to_owned()),
+        };
+        let unread = WalkSkip {
+            path: folder.clone(),
+            reason: SkipReason::Unreadable,
+        };
+        let snapshot = freeze_snapshot(vec![candidate], vec![unread], vec![folder.clone()])
+            .expect("no exhaustion");
+        let set = group(snapshot, InstanceId::mint(), SliceHints::default())
+            .registrable
+            .expect("one CSV is one set");
+        let beside = ResolvedDestination::BesideSource;
+        let (result, _) = run_and_expect_folder(&set, beside, dir.path(), &folder).await;
+        assert_eq!((result.totals.succeeded, result.totals.skipped), (1, 1));
+    }
+
+    // Nothing on disk says any more that what was dropped is a file.
+    #[tokio::test]
+    async fn open_folder_opens_the_folder_of_a_file_that_is_gone_by_its_turn() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let file = csv_at(dir.path(), "a.csv");
+        let set = dropped(vec![file.clone()]);
+        std::fs::remove_file(file).expect("the source goes away after the drop");
+        let beside = ResolvedDestination::BesideSource;
+        let (result, _) = run_and_expect_folder(&set, beside, dir.path(), dir.path()).await;
+        assert_eq!(result.totals.failed, 1);
+    }
+
+    // The chosen folder gets the sub-folders below the common root: a lone file must not bring its own along.
+    #[tokio::test]
+    async fn open_folder_opens_the_chosen_folder_with_a_lone_files_result_directly_in_it() {
+        let (Some(dir), Some(chosen)) = (non_ephemeral_source_dir(), non_ephemeral_source_dir())
+        else {
+            return;
+        };
+        let set = dropped(vec![csv_at(dir.path(), "x/a.csv")]);
+        let destination = ResolvedDestination::ChosenRoot(chosen.path().to_path_buf());
+        run_and_expect_folder(&set, destination, dir.path(), chosen.path()).await;
+        assert!(chosen.path().join("a.tsv").is_file());
+    }
+
+    // §2.7.2: a source in the OS temp folder diverts on every system, like one in a write-protected folder.
+    #[tokio::test]
+    async fn a_diverted_lone_file_opens_its_own_folder_and_the_saved_to_folder() {
+        let Some(saved_to) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let dir = tempfile::tempdir().expect("a folder the OS may purge");
+        let set = dropped(vec![csv_at(dir.path(), "a.csv")]);
+        let beside = ResolvedDestination::BesideSource;
+        let (_, paths) = run_and_expect_folder(&set, beside, saved_to.path(), dir.path()).await;
+        assert_eq!(paths.divert_root.as_deref(), Some(saved_to.path()));
+        assert!(saved_to.path().join("a.tsv").is_file());
+    }
+
+    // Not the resolved folder: on a Windows network drive that would be a `\\?\UNC\` path.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn open_folder_opens_the_linked_folder_a_lone_file_was_dropped_from() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        csv_at(dir.path(), "real/a.csv");
+        let linked = dir.path().join("linked");
+        std::os::unix::fs::symlink(dir.path().join("real"), &linked).expect("link the folder");
+        let set = dropped(vec![linked.join("a.csv")]);
+        let beside = ResolvedDestination::BesideSource;
+        run_and_expect_folder(&set, beside, dir.path(), &linked).await;
     }
 
     // ─── P4.9: the §3.2.1 two-shape plan resolution (encode_invocation_from_plan) ──
