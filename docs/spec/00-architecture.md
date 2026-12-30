@@ -237,9 +237,10 @@ drag-and-drop does **not** expose real filesystem paths. Intake therefore uses
 payload carries real `PathBuf`s straight into the §7.8.1 `PendingIntake` funnel —
 never into the WebView `[DECIDED 2026-07-06]`) and the native **dialog** picker;
 **folder recursion runs in Rust** (§1.1), because the WebView cannot enumerate a
-directory. This constrains §1.1 (intake) and §5.4 (DnD UI). The frontend's DnD
-handler exists only to drive hover/visual affordance; the *paths* arrive over the
-native Rust-side event and stay core-side — the DOM drop carries nothing.
+directory. This constrains §1.1 (intake) and §5.4 (DnD UI). The page's own drag
+handlers light the drop area up and keep what is dropped from opening in the window
+(§0.10); the *paths* arrive over the native Rust-side event and stay core-side, and
+the page takes none from a drop.
 
 ### 0.4.1 Command enumeration (authoritative)
 
@@ -1838,7 +1839,8 @@ need:
     //   entry HERE as the implemented v1 path. **If a future build opts INTO the app ACL
     //   manifest, each §0.4.1 command then needs an `allow-<cmd-name>` entry or it is silently
     //   DENIED** — do not add the opt-in without an allow-entry for every §0.4.1 command. (A page from
-    //   any other address is refused every command: no capability here names a remote origin.)
+    //   any other address is refused every command of ours and of the plugins: no capability here names a
+    //   remote origin.)
     // C2a pick_for_intake / C2b pick_destination: BOTH native pickers are opened
     //   RUST-SIDE via DialogExt from their handlers `[DECIDED]` — so there is **NO
     //   `dialog:allow-open` grant**. BOTH pickers keep the picked paths CORE-SIDE
@@ -2084,7 +2086,8 @@ C2b stores the picked root in the §0.4.4 picked-roots registry and returns only
 `{ DestinationId, display }`). **Scope note — the "WebView never sees raw FS paths"
 claim is ABSOLUTE, in BOTH directions `[DECIDED 2026-07-06]`:** the native drop is
 handled by the Rust `WindowEvent::DragDrop` handler routing through the §7.8.1 funnel
-(§1.1/§5.4 — the WebView's DnD surface drives hover/visual affordance only),
+(§1.1/§5.4 — the page's own drag handlers light the drop area up and keep the
+window, and take no path),
 `app://intake` is a payload-less nudge, and every wire shape carries only IDs +
 core-produced lossy display strings (§2.10.1) — no `PathBuf`/`OsString`-derived bytes
 cross the IPC wire or an `app://` event in either direction. (SUPERSEDED `[DECIDED
