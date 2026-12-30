@@ -348,9 +348,10 @@ export interface ConversionRunHandlers {
  * **unexpectedly**"). A structured §0.4.3 `IpcError` (Throw-mode surfaces a business `Err(IpcError)` as a
  * rejection — a documented, EXPECTED error, e.g. a stale `CollectedSetId`) is **not** app-level: it re-throws
  * unsignalled for the caller to route (the §5.3 `CommandError`, P3.53). An OPAQUE (non-`IpcError`) rejection is
- * the "core panic / IPC drop" case → `onRunFault` (→ AppFault, state 12). Either way the rejection is
- * **re-thrown** — the seam NOTIFIES, it never swallows the failure. The CALLER (the §5.2 Convert transition) is
- * live from P3.56/P3.57 ({@link runConversion}), which invokes this once the batch/target/destination are chosen;
+ * the "core panic / IPC drop" case → `onRunFault` (→ AppFault, state 12, but only until `RunStarted`, §5.8).
+ * Either way the rejection is **re-thrown** — the seam NOTIFIES, it never swallows the failure. The CALLER (the
+ * §5.2 Convert transition) is live from P3.56/P3.57 ({@link runConversion}), which invokes this once the
+ * batch/target/destination are chosen;
  * `onRunFault` itself is supplied by **P4.50**, not the caller ([Build-Session-Entscheidung: P3.60] — re-cut from
  * "the §5.2 Convert transition, P3.53" per the 2026-07-16 P3.60 ruling; see {@link ConversionRunHandlers}).
  */
@@ -365,6 +366,10 @@ export async function startConversionRun(
   const onProgress = new Channel<ConversionEvent>();
   onProgress.onmessage = (event) => {
     useAppStore.getState().applyConvertEvent(event);
+    if (event.type === "runStarted") {
+      // Never with the answer of C6: it is not ordered with the Channel and can arrive after the run's end (§5.8).
+      useAppStore.getState().dispatch({ type: "runStarted", runId: event.data.runId });
+    }
     if (event.type === "runFinished") {
       // [Build-Session-Entscheidung: P3.58] §5.8: the run reached its terminal §1.12 `RunResult` (a partial run
       // on cancel included) → drive the machine Converting (7/7a) → Summary (8). The store reducer holds no
@@ -386,7 +391,8 @@ export async function startConversionRun(
     // §5.8: only an UNEXPECTED rejection is an app-level fault. A structured §0.4.3 `IpcError` (Throw-mode
     // surfaces a business `Err(IpcError)` as a rejection) is the DOCUMENTED error contract, NOT a disconnect,
     // so it re-throws unsignalled for the caller to route (the §5.3 `CommandError`, P3.53). An OPAQUE
-    // (non-`IpcError`) rejection is the "core panic / IPC drop" case → `onRunFault` (AppFault, state 12).
+    // (non-`IpcError`) rejection is the "core panic / IPC drop" case → `onRunFault` (AppFault, state 12, but only until
+    // `RunStarted`, §5.8).
     if (!isIpcError(fault)) {
       handlers.onRunFault?.();
     }
@@ -413,16 +419,17 @@ function isIpcError(value: unknown): boolean {
 
 /**
  * [Build-Session-Entscheidung: P3.56] The §5.2/§5.8 Convert transition: fire C6 `start_conversion` (via
- * {@link startConversionRun} — the run-scoped `Channel<ConversionEvent>` lifecycle) and dispatch `runStarted`
- * with the minted `RunId`, entering `Converting` (state 7). Called by the DestinationBar's Convert button on the
+ * {@link startConversionRun} — the run-scoped `Channel<ConversionEvent>` lifecycle, whose first event enters
+ * `Converting`, state 7). Called by the DestinationBar's Convert button on the
  * **no-rerun** path (`rerunDecision = "skip"` — no equivalent prior run exists, so the decision is moot; §2.5),
  * and by the §2.5 RerunPrompt (P3.57) with the user's `Skip`/`FreshCopy` choice on the rerun path.
  *
  * Fault handling follows the `advanceToTargets` precedent — no `onRunFault` handler is supplied here, so a C6
  * rejection (an opaque core/IPC drop OR a structured §0.4.3 `IpcError`) RE-THROWS to the §7.5.1 global
- * frontend-error bridge and leaves the machine in Targets (the user retries). The §5.2 fault routing rides the
- * boxes that build those surfaces: the `appFault` wildcard for an opaque pre-run C6 drop is **P4.50**'s, which
- * supplies `onRunFault` ([Build-Session-Entscheidung: P3.60] — re-cut from "P3.60 AppFault" per the 2026-07-16
+ * frontend-error bridge and moves nothing: before `RunStarted` the machine stays in Targets or RerunPrompt,
+ * after it the run's own events go on. The §5.2 fault routing rides the boxes that build those surfaces: the
+ * way to AppFault for an opaque pre-run C6 drop is **P4.50**'s, which supplies `onRunFault`
+ * ([Build-Session-Entscheidung: P3.60] — re-cut from "P3.60 AppFault" per the 2026-07-16
  * P3.60 ruling, which leaves this DTO-less leg to P4.50; see {@link ConversionRunHandlers}), and the §5.3
  * `CommandError` slot for a structured reject is P4.69's. The SEAM is already live
  * ({@link ConversionRunHandlers}).
@@ -434,14 +441,7 @@ export async function runConversion(
   destination: DestinationChoice,
   rerunDecision: RerunDecision,
 ): Promise<void> {
-  const runId = await startConversionRun(
-    collectedSetId,
-    target,
-    options,
-    destination,
-    rerunDecision,
-  );
-  useAppStore.getState().dispatch({ type: "runStarted", runId });
+  await startConversionRun(collectedSetId, target, options, destination, rerunDecision);
 }
 
 /**

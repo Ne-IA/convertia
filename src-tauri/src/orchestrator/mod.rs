@@ -1629,12 +1629,12 @@ pub enum ConversionEvent {
 
 /// `RunStarted` (§0.4.2) — the batch was accepted and the §1.9 queue built.
 ///
-/// [Build-Session-Entscheidung: P2.37.1] **`total_items` = QUEUED (eligible) items only.** It equals the §1.3
+/// [Build-Session-Entscheidung: P2.37.1] **`total_items` = QUEUED items only.** It equals the §1.3
 /// `CollectedSet::Single.count` (i.e. `items.len()` — NOT the internal `Grouping::Single.members`, never on the
-/// §0.6 wire), EXCLUDING pre-flight-skipped items (§1.1/§1.3, which never enter the §1.9 queue). It is the
-/// `BatchProgress.total` denominator (P2.37.3), so a skipped item never holds the bar below 100% — skips are
-/// reconciled only at the §1.12 Summary. The "= count" equality is a §1.9 RUNTIME emission rule the P3.48
-/// conductor enforces when it builds the queue; P2.37.1 fixes the FIELD + its documented denominator contract.
+/// §0.6 wire) less the items a §2.5 "Skip" leaves out, EXCLUDING pre-flight-skipped items (§1.1/§1.3, which never
+/// enter the §1.9 queue). It is the `BatchProgress.total` denominator (P2.37.3), so a skipped item never holds the
+/// bar below 100% — skips are reconciled only at the §1.12 Summary. That count is a §1.9 RUNTIME emission rule the
+/// P3.48 conductor enforces when it builds the queue; P2.37.1 fixes the FIELD + its documented denominator contract.
 ///
 /// [Build-Session-Entscheidung: P2.37.2] **`will_reencode` is a non-optional `bool`, always definite.** A
 /// conservative source-container→target worst-case flag (§2.9.2 — re-encode *possible* ⇒ `true`), decided from
@@ -1648,7 +1648,7 @@ pub enum ConversionEvent {
 pub struct RunStarted {
     /// The run this telemetry belongs to (§0.4.4).
     pub run_id: RunId,
-    /// QUEUED (eligible) items only — the P2.37.1 denominator (see the struct doc).
+    /// QUEUED items only — the P2.37.1 denominator (see the struct doc).
     pub total_items: u32,
     /// The conservative worst-case re-encode flag — always a definite `bool` (P2.37.2).
     pub will_reencode: bool,
@@ -1714,7 +1714,7 @@ pub struct ItemFinished {
 /// `RunStarted.total_items` (P2.37.1), EXCLUDING pre-flight-skipped items. If `total` counted dropped-but-
 /// skipped items the bar could never reach 100%; skips are reconciled only at the §1.12 Summary. The equality
 /// `BatchProgress.total == RunStarted.total_items` is a §1.11 RUNTIME emission invariant the P3.48 conductor
-/// holds (both read the same `CollectedSet::Single.count`); P2.37.3 fixes the shared-`u32`-denominator field +
+/// holds (both send the same count of the queue); P2.37.3 fixes the shared-`u32`-denominator field +
 /// its documented invariant. `done` is the completed-item numerator (also queued-only).
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -1722,7 +1722,7 @@ pub struct BatchProgress {
     pub run_id: RunId,
     /// Completed queued items (the numerator) — pre-flight skips excluded.
     pub done: u32,
-    /// QUEUED (eligible) items only — equals `RunStarted.total_items` (P2.37.3).
+    /// QUEUED items only — equals `RunStarted.total_items` (P2.37.3).
     pub total: u32,
 }
 
@@ -2493,7 +2493,7 @@ pub(crate) async fn run_conversion(
         }
     }
 
-    // §0.4.2 `RunStarted` — `total_items` = QUEUED (eligible) count only (excludes pre-flight skips); the
+    // §0.4.2 `RunStarted` — `total_items` = QUEUED count only (excludes pre-flight skips); the
     // `BatchProgress.total` denominator. CSV/TSV is never re-encode → `will_reencode: false` (§2.9.2).
     let total = u32::try_from(queue_order(&batch).count()).unwrap_or(u32::MAX);
     on_progress
@@ -11297,6 +11297,41 @@ mod run_conversion_tests {
                 .succeeded,
             1,
             "§2.5: FreshCopy converts the seen item"
+        );
+    }
+
+    // §6.4.1 (G15) / §0.4.2: the window enters Converting with `RunStarted` and leaves it with `RunFinished`
+    // (§5.8), so a run in which Skip leaves nothing to convert must still send both.
+    #[tokio::test]
+    async fn a_run_that_only_skips_streams_run_started_run_finished_and_nothing_else() {
+        let Some(src_dir) = non_ephemeral_source_dir() else {
+            return; // the crate root is itself ephemeral — no realistic non-ephemeral source dir to test.
+        };
+        let d = deps();
+        let files = vec![
+            eligible(src_dir.path(), "a.csv", 0, b"a,b\n1,2\n"),
+            eligible(src_dir.path(), "b.csv", 1, b"a,b\n3,4\n"),
+        ];
+        let set = registered(src_dir.path(), files, Vec::new());
+        // The first run converts both files, so the same decision leaves the second one nothing to do.
+        let (first, _) = capture_channel();
+        run(&d, &set, RerunDecision::Skip, src_dir.path(), &first).await;
+        let (second, events) = capture_channel();
+        run(&d, &set, RerunDecision::Skip, src_dir.path(), &second).await;
+
+        let types: Vec<serde_json::Value> = events
+            .lock()
+            .expect("event sink lock")
+            .iter()
+            .map(|event| {
+                let event: serde_json::Value = serde_json::from_str(event).expect("a JSON event");
+                event["type"].clone()
+            })
+            .collect();
+        assert_eq!(
+            types,
+            ["runStarted", "runFinished"],
+            "§0.4.2: a run in which every item is skipped says that it started and that it ended"
         );
     }
 

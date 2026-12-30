@@ -236,7 +236,7 @@
   > the cross-decoder re-validation property for the headline audio formats — re-decode each output with `ffprobe` (and the P0.5.6 cross-library convention) to confirm codec compatibility, distinct from the per-pair structural reader; the `ffmpeg-allowed-decoders.lock`-golden skip evaluation (a golden-listed decoder absent from the live binary is a G38 hard-fail). Orthogonal to the determinism floor (P6.42).
 - [ ] **P6.44** [TEST] Add the per-push adversarial-egress + T9b-sentinel PULL-FORWARD leg for FFmpeg audio · §6.4.2 §2.11.4 §0.11 · G42 G42b
   needs: P6.32, P6.33, P6.34, P6.35, P6.36, P6.37, P6.38, P6.39, P6.40, P6.41, P0.7.12
-  > the §6.4.2 per-push adversarial-egress + T9b-sentinel corpus run inside G42's egress-deny window (the P0.7.12 "per-push pull-forward" leg activating from P6 as the first egressing engine is staged): a crafted network-trigger A/V input must show ZERO egress (incl. zero DNS) AND no out-of-input file read, so a T9b regression is caught on the push that introduces it. (Full per-OS deny window + release-confirmation leg are P9.)
+  > the §6.4.2 per-push adversarial-egress + T9b-sentinel corpus run inside G42's egress-deny window (the P0.7.12 "per-push pull-forward" leg, here for FFmpeg audio): a crafted network-trigger A/V input must show ZERO egress (incl. zero DNS) AND no out-of-input file read, so a T9b regression is caught on the push that introduces it. (Full per-OS deny window + release-confirmation leg are P9.)
 
 ---
 

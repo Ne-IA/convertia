@@ -42,9 +42,9 @@
 > Each phase's boxes are audited against the as-built codebase at the preceding phase's
 > sweep (test-strategy §11). P4 does **not** re-implement `crate::fs_guard` (built in
 > P3); it fills the `crate::isolation` + pool shells P3 established. Per-engine SSRF/LFR
-> hardening (FFmpeg/pandoc/LibreOffice/librsvg) lives in P5/P6/P7, not here; per-engine
+> hardening (FFmpeg/pandoc/LibreOffice/librsvg) lives in P5/P6/P7, and per-engine
 > SBOM rows / §6.1.3 assertion lists / §7.2.3 availability rows are populated by P5–P7
-> against the generic frameworks built here.
+> against the generic frameworks built here, except what P4.112 to P4.118 need of them.
 >
 > Condensed at 7f091bc: `git show 7f091bc:docs/plan/P4-engine-framework.md` holds every pre-diet note.
 
@@ -192,11 +192,79 @@
 - [x] **P4.32** [RUST] Build the runtime program-path resolution (`current_exe().parent()` sidecars · `BaseDirectory::Resource` for resource-tree binaries) + the `EngineId→binary-name` table · §3.3.3 · G29
   needs: P4.2
   > Delivered: c6568b7
+
+## The app runs, then each of the four large programs once through every station
+
+> Each box ends with the built app doing it on Windows, macOS and Linux; one that is ticked before P4.106 did it on
+> Linux, and P4.106 takes its run over to all three. What a box needs of a later one it builds here, no more; the
+> later box then keeps the rest. Nearly all conversions hang on these four programs, so none of them is widened
+> before it has run once.
+
+- [ ] **P4.106** [TEST] Drive the built app on all three OS — file in, real buttons, output read back, one picture · §6.4.6 · G30
+  > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
+  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
+  > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
+  > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
+- [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
+  > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
+- [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
+  > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
+- [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
+  > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
+  > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
+- [ ] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
+  > Done when: both themes have no contrast error, measured with the real colours.
+- [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
+  > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
+  > It changes §2.5.1 in the open: the key there sees neither of the two.
+- [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
+  needs: P4.106
+  > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
+  > To settle here, in the open: §04/documents.md#md-markdown embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
+  > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs`, `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
+  > `check-sast` asks for pandoc's `--sandbox` only once P7.25 is ticked: that row wakes with this box (protected file).
+- [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
+  needs: P4.112
+  > Done when: the multiset of items is the same before and after, every test is green, and a further program adds one line where the programs meet. Only a test that reads a source file by its name changes: it is pointed to the new one.
+- [ ] **P4.114** [RUST,UI] Repair the other defects listed under this box in bundles, each with its path in the window run · §2.6.3 §2.7.1 §2.8.2 §5.2 · G31 G33a
+  needs: P4.106, P4.113
+  > Done when: none of them is left; what a crash left is gone after the next conversion in that folder, and the running file of a second computer in the same folder stays.
+  > The file of the second computer changes §2.6.3, §2.7.2, §2.14.1 and §2.14.3 in the open: a lock that is absent here does not mean dead.
+  > Listed so far, each seen in the built app unless its line says otherwise:
+  > Sentences that do not fit the number of files: "All 0 files converted." after "Skip", "All 1 files converted.", "None of the 1 files could be converted.", "You already converted these" when that holds for two of four, and "the rest were not started" when the one file had been started. They change §2.8.2, §5.2 row 6 and §5.6(f) in the open.
+  > A start that is refused takes the files with it, so a second "Convert" is refused too.
+  > The window is told of the end of a run before the core has kept its result and let go of the run (read in the sources).
+  > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
+  > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen. On Windows F5 and Ctrl+R may do the same (read in the sources).
+  > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice.
+  > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is).
+  > `replanOutput` and `pickAndSetDestination` do not ask either: when the next files already stand on "Convert to", they get the folder of the ones given up, and after "Change destination" they are saved there too (tried in a test of the window).
+  > On macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
+- [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
+  needs: P4.114
+  > Done when: a full pass over the finished part of P1 to P4 finds nothing wrong any more.
+- [ ] **P4.116** [BUILD,RUST] Convert XLSX to PDF in the built app with LibreOffice — the largest program · §3.5.2 §3.3.3 §3.9.2 §6.5.1 · G31 G37
+  needs: P4.113
+  > Done when: the values of a real workbook stand in the PDF, LibreOffice reaches neither the network nor another file, twenty files run in a row, size and start time are measured on the three OS, and its three cells are `reliable`.
+  > Same commit: the comments in `pool/mod.rs` and `orchestrator/mod.rs` that call P7.10 the first box with a `serialised_only` engine.
+  > `check-sast` asks for LibreOffice's own profile only once P7.8 is ticked: that row wakes with this box (protected file).
+- [ ] **P4.117** [BUILD,RUST] Convert WAV to MP3 in the built app with FFmpeg — the first program built from source · §3.5.1 §3.3.3 §6.1.3 §6.5.1 · G31 G37
+  needs: P4.116
+  > Done when: ffprobe reads the length back, a cancel in the middle leaves nothing, the build has no network protocol, and its three cells are `reliable`.
+  > Same commit: the comments that call P4.89 the first compile (`engines.lock`, `engine-configure.toml`, `scripts/compile-engine-asset` with its self-test, `ci.yml`).
+  > `check-sast` asks for FFmpeg's `-protocol_whitelist` only once P6.9 is ticked: that row wakes with this box (protected file).
+- [ ] **P4.118** [BUILD,RUST] Convert PNG to JPG in the built app — the first engine that is a program of our own · §3.5.5 §2.12.3 §2.12.4 §6.5.1 · G29 G31 G37
+  needs: P4.116, P4.89
+  > Done when: size, colour profile and white ground under transparency are read back by a foreign reader, a broken PNG ends one item and never the app, the worker reaches neither the network nor another file, and its three cells are `reliable`.
+  > P4.89 brings libvips for PNG only; the library that writes JPG comes with this box.
+
+## Per-OS sidecar packaging & bundling, continued (§3.3)
+
 - [ ] **P4.33** [RUST] Wire the §7.2.4 executable-permission setup — fill the P2.106.4 `ensure_engine_permissions` step-4 slot over the P1.17 `ensure_executable` helper · §7.2.4 §7.2.1 · G29
   needs: P4.32, P1.17, P2.106.4
   > Scope: the §7.2.1 step-4 body over the delivered P1.17 `crate::platform::ensure_executable` (never re-authored), in the `ensure_engine_permissions` slot P2.106.4 put on the live `readiness_checks` spine; its verdict and the absent-sidecar rule are §7.2.1 step 4. The macOS quarantine path is P4.46.1's.
   > (1) The one engine-program table `[(EngineId, EngineProgram)]` in `crate::engines::program`, with the five `Sidecar` rows (FFmpeg, FFprobe, Poppler, Pandoc and ImageCore), and a handle-free walk over `&ProgramRoots` (fed from `program_roots()`) resolving each row through `resolve_program`.
-  > P4.42 reuses the table, and P7.4 adds the LibreOffice `ResourceBin` row (the §3.3.3 per-OS path) once P7.1 stages the tree and runs its realizability probe.
+  > P4.42 reuses the table. The LibreOffice `ResourceBin` row (the §3.3.3 per-OS path) belongs in it as soon as P4.116 has put LibreOffice into the app; the later of the two boxes adds it.
   > (2) The helper on each resolved path, with the call-site `NotFound` skip of §7.2.1 step 4.
   > (3) The helper has no non-test caller today and goes live through `readiness_checks` ← `run()`, so its two `expect(dead_code)` attributes are removed, not flipped, with the adjacent G70 `[Test-Change: P4.33 …]` tag; the P1/P2-era futurity comments in `platform/mod.rs` and `lib.rs` get `[Corrected by P4.33]` (plan-lint check 29).
   > Tests: a Unix temp exe-dir walk (a `0o644` fake sidecar becomes `+x`, an already-`+x` one is untouched, an absent one is skipped), the Windows no-op leg, and the §1.1a source-scan pin that step 4 calls the P1.17 helper.
@@ -239,13 +307,13 @@
   needs: P4.94
   l-neg1: sweep-tail
   > `crate::engines::lock`: `from_source` carries the §3.8 `from_source.anchor` enum (its four variants, preference order and independence rule are §3.8's); `VerificationTool` gains `Minisign`; `validate()` checks each variant's mandatory fields and rejects, as a `LockViolation`, a corroborating record §3.8's independence rule refuses (the P4.94 hostname parse); `deny_unknown_fields` stays.
-  > `scripts/fetch-engine-assets --source`: one verify leg per variant at acquisition, with an explicit keyring or `GNUPGHOME`, never the ambient one; `--selftest` planted-mismatch legs per variant over fixtures (a committed attestation bundle; no network in tests). The real pins land with P4.89.
+  > `scripts/fetch-engine-assets --source`: one verify leg per variant at acquisition, with an explicit keyring or `GNUPGHOME`, never the ambient one; `--selftest` planted-mismatch legs per variant over fixtures (a committed attestation bundle; no network in tests). The real pins land with P4.117 and P4.89; the rows P4.117 has committed are re-cut in the same push.
   > Realizability probe at this box: a verifier absent on an OS (gpg, sq, minisign, `gh attestation`) runs its leg on Linux only, pinned as a sweep tail, without escalation. Fixtures live under `tests/` (a new directory takes its §0.7 row in the same commit), never under the caged `scripts/`.
   > Sweep tail: the verify legs' planted positives from outside the tool in `g24-fetch-engine-assets.py` (the P4.81 list).
 - [ ] **P4.56** [BUILD] Build the `engines.lock` schema + the `cargo xtask sbom` two-layer merge scaffold + the engine-source allow-list gate (CycloneDX 1.5, purl+SHA-256 rows) · §3.7.2 §6.3.1 §3.7.1 §3.8 · G35 G35a G35b G37
   needs: P0.7.1
   l-neg1: none
-  > Scope: the §3.7.2/§6.3.1 scaffold, tooling and schema only (per-engine rows land in P5–P7, finalized in P10), as three independently failing sub-boxes: the schema (P4.56.1), the `xtask sbom` tool (P4.56.2) and the allow-list gate (P4.56.3, an owner act whose uncaged `lock.rs` half is P4.94).
+  > Scope: the §3.7.2/§6.3.1 scaffold, tooling and schema only (per-engine rows land from P4.112 on, finalized in P10), as three independently failing sub-boxes: the schema (P4.56.1), the `xtask sbom` tool (P4.56.2) and the allow-list gate (P4.56.3, an owner act whose uncaged `lock.rs` half is P4.94).
   - [x] **P4.56.1** [BUILD] Build the `engines.lock` schema (mandatory `purl`+CPE-where-one-exists + per-artifact SHA-256, one row per staged `.so`/`.dll`/`.dylib`, T3a) · §3.7.2 §6.3.1 · G35
     needs: P0.7.1
     > Delivered: 5c24664
@@ -257,7 +325,7 @@
     > G35a's real input is the native worker P4.34 builds over the P4.89 closure (in the P4.89 (d) native job; the worker is staged only at P10.9): the leg skips with a warning while no native build exists and fails closed once one does (an input interface, not a `needs:` edge).
     > Reader: `xtask sbom` reads `engines.lock` through the read-only `gate_api` façade (§0.7 `lib.rs` row), never a second hand-written §3.7.2 reader; first in build order, this box builds the façade, the `gate-api` feature and the xtask path-dependency (the P4.60 core-access door).
     > Realizability probe first: an xtask binary linking the core starts on Windows; on `STATUS_ENTRYPOINT_NOT_FOUND` the P3.87 fix applies without escalation (the `src-tauri/build.rs` link args do not reach xtask, so xtask's own `build.rs` embeds the committed Common-Controls-v6 manifest: `/MANIFEST:EMBED`, `/MANIFESTUAC:NO`, `/MANIFESTINPUT`).
-    > Field map: `EngineRow` gains the mandatory `supplier` of §3.7.2 item 1 (validator and fixtures; the committed manifest has no rows, so no migration); the rest of the component map (`purl`, `cpe`, `sha256`, `licence`, `source_ref` + `upstream_url`, `triples`) is the fill's. Invocation: `cargo run -p xtask -- sbom`.
+    > Field map: `EngineRow` gains the mandatory `supplier` of §3.7.2 item 1 (validator, fixtures and, in the same push, the rows already committed); the rest of the component map (`purl`, `cpe`, `sha256`, `licence`, `source_ref` + `upstream_url`, `triples`) is the fill's. Invocation: `cargo run -p xtask -- sbom`.
     > The "bundled as a resource" leg is the §6.1.3 build-generated-resource placeholder rule's (P4.41; its ordering against P10.9's compile is P10.18's): this scaffold writes an untracked build-output path and never edits `tauri.conf.json`.
     > Pin tail (the P4.81 list): the `cargo-cyclonedx` and `cdxgen` rows in `scripts/gate-tools.toml`, their only pin home (§6.3.1). The tests run over committed fixture layer SBOMs, so the pins red nothing until P10.14 and close with the P4.81 sweep beside P4.58's Syft pin; a P4 lane that must run either tool live makes that pin its own `[!extern]` precondition box.
     > Pin facts (measured): cargo-cyclonedx 0.5.9 ships linux/macOS as `.tar.xz`, which `scripts/install-gate-tools` does not extract, so the pin act adds a `tarxz` `asset_kind` with its `g24-install-gate-tools` extract leg (corroboration: the GitHub attestation) or uses `cargo install --locked` with a re-blessed G35 row naming `cargo-cyclonedx@<ver>`.
@@ -274,7 +342,7 @@
     > Out of scope: the G37 signing-key half (key material, home, verifier binding, cross-check leg) is P4.89 (a)'s; this act adds no placeholder for it, does not duplicate `verified_with`, and leaves the G37 keyring clause untouched. Today each row carries `from_source.signing_key_fingerprint`, and `scripts/compile-engine-asset` verifies against the runner's ambient keyring.
     > Until it lands, the fetch hop check admits only the row-named hosts (fail-closed).
 
-## The image-worker `convertia-imgworker` (the first real sidecar)
+## The image-worker `convertia-imgworker`
 
 - [ ] **P4.83** [RUST] Split `convertia-imgworker` into lib + thin bin (`crates/imgworker/src/lib.rs`; the P3.87 minimal-pub pattern) — the P4.35.1 fuzz lib-target precondition · §3.5.5 §0.7
   > The P3.87 minimal-pub pattern on the worker crate: the crate-root module declarations (the single G29-allow-listed `ffi` module included) move to a new `crates/imgworker/src/lib.rs`; `main.rs` becomes the thin entry calling the lib's run/dispatch fn; modules stay `pub(crate)` except the narrow pub surface the entry needs; the fuzz-entry module is P4.35.1's.
@@ -304,11 +372,11 @@
   > RECONCILE: folded into P4.35 — the worker emits the `VipsStdout` wire with its FFI surface.
 - [ ] **P4.37** [RUST] Wire the image-worker through the §2.12 isolation boundary + the §0.9 image-core pool (one short-lived worker per item) · §3.5.5 §2.12.4 §0.9 · G29 G31
   needs: P4.35, P4.13, P4.20
-  > The `ImageCoreEngine` `impl Engine` in the per-engine module `engines/image.rs` (a new file, no §0.7 row), registered in `registry.rs` `registered_engines()` as the first subprocess engine, which gives the P4.32 `Sidecar` dispatch arm its producer and `subprocess_target` its registry handle.
+  > The `ImageCoreEngine` `impl Engine` in the per-engine module `engines/image.rs` (a new file, no §0.7 row), registered in `registry.rs` `registered_engines()`.
   > `parallelism()` answers the §0.9 image-core row; `plan()` builds the `Sidecar(ImageCore)` `Invocation` from the P4.35 wire contract (cwd the per-run scratch, the §3.5 minimal env; resource roots arrive as named argv keys, §3.5.5, never env); `classify_failure()` reads P4.35's `Exit/stderr` bullet.
   > One capability row, `PNG→PNG`, `Direction::Encode`, registry-only: `Direction::Both` on a diagonal inserts the `(Png, Format(Png))` key twice (`RegistryBuildError::DuplicatePair`, so the whole startup registry fails). §1.5 rule 5 keeps image diagonals out of the P4.92 offer (C3/C6); P4.38 and P4.26 enter below C6.
   > The row confirms the forward-key reading (only `Both` registers the reverse cell) against §04 images.md.
-  > Options seam: widen `Engine::plan` and `plan_encode` with the batch `&OptionValues` (the P4.35 argv carries them; §3.2.2 names an out-of-range option a planning failure) and sync the §3.2.2 signature in the same commit. Same commit (plan-lint check 29): every "no subprocess engine registers until P5–P7" comment in `registry.rs` and `engines/mod.rs` flips; engine-staging claims stay.
+  > Options seam: widen `Engine::plan` and `plan_encode` with the batch `&OptionValues` (the P4.35 argv carries them; §3.2.2 names an out-of-range option a planning failure) and sync the §3.2.2 signature in the same commit.
   > Additive input grants (§2.12.3 `[DEFER: tuning]` grant-set completeness; `run_confined` has no structured input path, §3.5 flattens it into `plan.args`): (a) the Linux Landlock `{input ro}` grant.
   > (b) The Windows Leg-A input check: skip the token lowering when the input carries an explicit mandatory label at or above the confined level with `NO_READ_UP`/`NO_EXECUTE_UP` (`crate::platform::label_blocks_lowered_access` takes the level; its engine-binary half is live).
   > Landlock `.part` sink: the realized Linux leg grants the working directory but not the `out_tmp` beside `final` (§2.14.1) that §2.12.3's scratch grant names, so add its file rule or the first output write is denied wherever Landlock enforces. Test: a `run_confined` Linux leg writes a real `out_tmp` outside the working directory under an applied ruleset.
@@ -361,7 +429,7 @@
   > Scope: the §7.2.3 out-of-band presence loop over the §3.3.1 expected bundled-binary list, filling the P2.106.3 `verify_engine_presence` slot (§7.2.1 step 3).
   > It iterates P4.33's typed engine-program table, never a second enumeration, resolving every row through `crate::engines::program::resolve_program` over the published `program_roots` (the one resolver the §1.7 spawn uses), never a bare-name `sidecar_path` pass.
   > §3.3.3 owns the name table and the Windows `.exe` rule (P4.32's `sidecar_binary_name`); §7.2.3 owns the FFprobe→FFmpeg roll-in (surfaced by P4.45); the in-bundle manifest is P4.43's input. Table rows the build does not declare are skipped (§7.2.3 *Build-window posture*).
-  > The LibreOffice row is the §3.3.3 per-OS `ResourceBin` (no `soffice` sidecar exists); P7.4 adds it once P7.1 stages the tree and runs its realizability probe. The P7.1 commit re-points the code still naming the bare `soffice` sidecar: `program.rs` (with a `[Test-Change: P7.1 …]`) and `stage-engines`. This box does not re-cut `program.rs`.
+  > The LibreOffice row is the §3.3.3 per-OS `ResourceBin` (no `soffice` sidecar exists); it stands in the table from P4.116 on. The P7.1 commit re-points the code still naming the bare `soffice` sidecar: `program.rs` (with a `[Test-Change: P7.1 …]`) and `stage-engines`. This box does not re-cut `program.rs`.
   > Class-closer: a structural test binds the table to the §3.2.3 registry: for every registered engine whose representative `plan()` yields a `Sidecar` or `ResourceBin` program (in-process engines have no row), that program equals the table row keyed on its own `EngineId` and is declared in the compiled `bundle` config.
 - [ ] **P4.43** [RUST] Build the integrity verifier — hash-on-first-launch + `engine-integrity.json` warm marker + cheap warm size/header check · §7.2.3 · G46 G29
   needs: P4.42, P4.41
@@ -457,7 +525,10 @@
     > Re-cut the P3.53 `runFault { fault: AppFault }` typing for the DTO-less run fault (a nullable or class-split carrier is this fill's decision), never by synthesizing a wire `AppFault` in the frontend.
     > Render the §5.8 run-path line (§5.2 row 12); P4.69's supersede carries the verbatim-`message` model forward.
     > Watchdog per §5.2 row 12 (a) and the §5.8 silence bullet: on silence past a named interval it calls C16 (P4.50.2); `Running` keeps waiting, `Finished` re-fetches C8, and `Unknown`, a rejected call or a call that does not settle within its own named bound fires `onRunFault`. Every threshold is a named constant tagged `[Build-Session-Entscheidung: P4.50.3]`.
-    > Tests: a quiet-but-alive run never reaches state 12; a panicking run task, a rejected C16 call and a C16 call that never settles (after its bound) each do; a `Finished` answer re-fetches C8.
+    > The watch starts with the C6 call (§5.8), and its `RunId` until `RunStarted` is C6's answer; with neither there is none to ask with, and `onRunFault` fires. For a C6 that rejects, `onRunFault` counts only until `RunStarted`.
+    > A `Finished` before any `RunStarted` finds the machine in Targets or RerunPrompt: dispatch `runStarted`, then `runFinished`.
+    > A C6 that was only slow can still send its `RunStarted` when the fault screen already stands. That run must not go on unseen; this box decides what the event does there.
+    > Tests: a quiet run that C16 calls `running` never reaches state 12; a panicking run task, a rejected C16 call and a C16 call that never settles (after its bound) each do; a `Finished` answer re-fetches C8.
 
 ## Generic bundle-time build assertions (§6.1.3)
 
@@ -504,8 +575,8 @@
 - [ ] **P4.57** [BUILD] Build the THIRD-PARTY-LICENSES.txt / NOTICE generation scaffold (full licence text + corresponding-source pointer per component) · §3.7.1 §3.7.2 §6.3.2 · G36 G35
   needs: P4.56.1, P4.56.2
   l-neg1: none
-  > The §3.7.1/§3.7.2/§6.3.2 generation scaffold: `THIRD-PARTY-LICENSES.txt` per the §3.7.1 row (its "corresponding source: <url>@<ref>" literal) and §3.7.2 steps 2–3, the repo `NOTICE` per the §3.7.1 NOTICE row with §6.3.2, and the G35 generated-vs-committed NOTICE and corresponding-source-pointer parity hook. Scaffold; rows land in P5–P7.
-  > The edge names P4.56.1 and P4.56.2 (the schema and the SBOM it reads), never the P4.56.3 origin gate. The committed placeholder pair (651d4bf) exists: this box builds its producer, the §3.7.2 step-2 `cargo xtask sbom` build step (P4.56.2), not a second tool, and regenerates both in its own commit so the zero-row output and the committed pair agree.
+  > The §3.7.1/§3.7.2/§6.3.2 generation scaffold: `THIRD-PARTY-LICENSES.txt` per the §3.7.1 row (its "corresponding source: <url>@<ref>" literal) and §3.7.2 steps 2–3, the repo `NOTICE` per the §3.7.1 NOTICE row with §6.3.2, and the G35 generated-vs-committed NOTICE and corresponding-source-pointer parity hook. Scaffold; the first rows stand there from P4.112 on, the rest land in P5–P7.
+  > The edge names P4.56.1 and P4.56.2 (the schema and the SBOM it reads), never the P4.56.3 origin gate. The committed placeholder pair (651d4bf) exists: this box builds its producer, the §3.7.2 step-2 `cargo xtask sbom` build step (P4.56.2), not a second tool, and regenerates both in its own commit so its output over the committed rows and the committed pair agree.
   > `THIRD-PARTY-LICENSES.txt` is compile-time-embedded (P2.98) and a bundle resource (P4.31); the generator reads only `engines.lock` and the SBOM inputs, so it can run before the release compile (the ordering fix is P10.18's). It overwrites the repo-root pair in place.
   > Licence texts: the §3.7.2 item 2 vendored tree `third-party-licenses/` (its §0.7 row exists, so no owner act). A new dependency for the SPDX cross-check adds its floor row to `Cargo.toml` `[workspace.metadata.convertia.pinned-floors]` in the dep-add commit (§0.8).
   > The tree stays uncaged: the `engines.lock` rows are caged, the §6.1.3 licence-text assertion reads the pinned source's own text (P5.4's COPYRIGHT leg, at the location its acquisition records), and the vendored tree only feeds the generated `THIRD-PARTY-LICENSES.txt`.
@@ -513,7 +584,7 @@
   needs: P4.56.1, P4.56.2, P4.41
   l-neg1: sweep-tail
   > The §3.7.3/§6.3.3 items 1 + 3 release-blocking completeness gate scaffold: the G35 row's Syft + stage-tree file-manifest-diff leg (T3a; an attribution check, never a post-staging byte re-verify) and its SPDX-expression validation leg (the §6.3.3 `LicenseRef` carve-out).
-  > The NOTICE and source-pointer parity legs are P4.57's; the whole-bundle runs are P10.15 / P10.19 / P10.20; it activates per engine as P5–P7 rows land.
+  > The NOTICE and source-pointer parity legs are P4.57's; the whole-bundle runs are P10.15 / P10.19 / P10.20; it activates per engine as its rows land.
   > The edge names the two sub-boxes it reads, never the P4.56.3 origin gate.
   > Wire target: a `cargo xtask` leg (never a `scripts/check-*` name: that glob is L(-1)), exercised in P4 only by its own `xtask` tests under Lane A's `cargo llvm-cov --workspace` step, over scratch stage trees and fixture `engines.lock`/SBOM inputs; no `.github/**` wiring in P4 (`release.yml` is the P0.2.5 fail-closed skeleton; its §6.7.2 stage-3 slot is P10.4's).
   > Tests: a clean mapped tree passes; a planted unmapped `.so`/`.dll`/`.dylib` fails (item 1); a planted `UNKNOWN`/`NOASSERTION` licence fails (item 3); a planted `LicenseRef-AOMPL-1.0` passes with its text in `THIRD-PARTY-LICENSES.txt` and fails without it (the item-3 carve-out).
@@ -533,9 +604,9 @@
   > It expands, never rebuilds, the P3.63 walking-skeleton runner (`orchestrator::run_conversion_e2e_tests` and its `run_conversion_tests` `pub(super)` conductor harness, the G23 `start_conversion` partner suite).
   > The drive generalises to manifest-enumerated `(source→target)` pairs with per-category reader dispatch; CSV↔TSV is its first live pair (the P3.62 `covers` row); the P3.62/P3.63 assertions stand (no green-by-rewrite, test-strategy §8), and the G23-keyed `*_tests.rs` partner file keeps referencing `start_conversion`.
   > It authors the serde manifest types in a crate-root module compiled under `#[cfg(any(test, feature = "gate-api"))]`, which the P4.60 `gate_api` façade re-exports. It emits the §6.5.2 *Runner record* P4.61 folds; the cross-job hand-off is P10.61's Lane-B stage 2, so no caged tail.
-  > Readers are test-side tools, never shipped: `ffprobe` and `pdftotext` come from the staged P5–P7 sidecars (§3.3), CSV/TSV reads through the in-workspace `csv` crate, and P4.89 (e) acquires the image reader and names the box for each other non-bundled reader; the fill never picks a route.
+  > Readers are test-side tools, never shipped: `ffprobe` and `pdftotext` come from the staged sidecars (§3.3), CSV/TSV reads through the in-workspace `csv` crate, and P4.89 (e) acquires the image reader and names the box for each other non-bundled reader; the fill never picks a route.
   > A category's reader runs only for a listed pair of it; a missing reader tool for a listed pair is a hard FAIL, never a skip (§6.4.3, test-strategy §0.2).
-  > Reader conventions (P0.5.6): the §6.4.3 dispatch plus test-strategy §0.2 sub-assertions 1–3. The cross-library decode ("Break the circular decode") is a per-pair hook not run in P4 (no FFmpeg staged); its assertions land in P5.51, P5.56, P5.57 and P6.43.
+  > Reader conventions (P0.5.6): the §6.4.3 dispatch plus test-strategy §0.2 sub-assertions 1–3. The cross-library decode ("Break the circular decode") is a per-pair hook not run in this box; its assertions land in P5.51, P5.56, P5.57 and P6.43.
   > No OCR arm and no `tesseract` pin: no §04 matrix offers a document- or presentation-to-image pair (§04/documents.md#out-of-scope-parked-honestly-surfaced, §04/presentations.md#decisions-parked-resolved), so test-strategy §0.2 item 4 has no v1 subject; a future such pair re-opens it.
 - [ ] **P4.60** [TEST] Build the §6.4.3a corpus↔pair bijection guard's cage-free half — shared parsers, required-pair enumeration, fixtures (the caged bin is P4.95) · §6.4.3a · G22 G24
   needs: P4.59, P0.4.11, P4.56.1, P4.92
@@ -553,7 +624,7 @@
   > The façade exports read-only types and pure lookups (the P4.92 registry-level offer before health marking, the `UserFacingFormat` roster), never a `toml` parse; the serde manifest types (P4.59, re-exported) are the one manifest reader.
   > The door serves P4.60.1/.2/.4/.5, P4.56.2 and P4.58; P4.56.2, first in build order, builds the façade, the feature and the xtask dependency, and later readers extend its exports.
   > Matrix reading per the §04 README *Matrix cell grammar*: a category matrix is the first pipe table under `## Source → target matrix` of the six category files; a label drops `**` and any footnote mark and resolves through one label table shared with the `covers` reader (e.g. `MPG/MPEG`→`Mpeg`, `3GP`→`ThreeGp`); an unresolvable label or a cell outside the grammar FAILS.
-  > A diagonal cell is excluded whatever it holds (the video matrix is not square); cross-category pairs encode per §6.4.5 *Two pair encodings*; the all-platform-`unavailable` exclusion reads §3.4.4a `EngineRow::available` (no rows in P4, so the set is empty).
+  > A diagonal cell is excluded whatever it holds (the video matrix is not square); cross-category pairs encode per §6.4.5 *Two pair encodings*; the all-platform-`unavailable` exclusion reads §3.4.4a `EngineRow::available` (no such row in P4, so the set is empty).
   > Caged half (G71): the P4.95 owner act, which P4.80 needs, lands `scripts/check-corpus-coverage.rs`, every sub-box's G24 self-test under `scripts/gate-selftests/`, each gate's Lane-A `ci.yml` wiring, and the xtask `[[bin]]` entry (cargo rejects a `[[bin]]` whose `path` is absent).
   > The Loop builds everything cage-free (the parsers, the guard modules, `xtask/src/lib.rs`, `tests/` fixtures); P4.60 and its sub-boxes flip `[x]` on their Loop halves.
   > The caged bin reaches the parsers as `pub` items of the xtask library and keeps the bijection logic (the union of `covers`, both directions, the `harness_fixture` exception).
@@ -592,7 +663,7 @@
     > A Lane-A xtask guard (the §0.6/§04 parser plus a `tests/detect-kat.toml` reader) FAILS if a §04 format has no `detect-kat.toml` entry pinning a real, manifest-tracked fixture to its exact `FormatId` (the per-format ≥ 1 floor the P5.47/P6.15/P6.46/P7.30/P7.31 KAT-entry notes register against).
     > G24 self-test legs (P4.95 lands them): deleting the only entry for one format fails; a complete KAT passes; one fail leg per arm (b), (c) and (d) below.
     > Posture: no wired-signature accessor exists, so the gate carries a declared map `KAT_PENDING` (variant → the §1.2 signature box that wires it): image variants → P5.47, audio → P6.15, video → P6.46, `Docx`/`Xlsx`/`Pptx`/`Odt`/`Ods`/`Odp` → P7.30, `Doc`/`Xls`/`Ppt` → P7.31.1, `Rtf`/`Html`/`Pdf`/`Md`/`Txt` → P7.31.2.
-    > It starts with the 44 variants that have no KAT pin, so `Csv`/`Tsv` are fail-closed from P4.
+    > It starts with the variants that have no KAT pin by then, so `Csv`/`Tsv` are fail-closed from P4.
     > It FAILS if (a) a variant outside `KAT_PENDING` has no `[[case]]` whose `expect` names it on a manifest-tracked `file`; (b) a `KAT_PENDING` variant already has one (the pinning box removes its variants in the same commit); (c) a `KAT_PENDING` variant's owning box is `[x]`; (d) a key is not a variant or its box id does not resolve.
     > Pending variants are reported on every run; once every signature box is `[x]`, arm (c) forces the map empty (the §6.4.1 steady state).
     > The posture and the map are the gate's gate-status.md row, landed by P4.95 with the wiring, beside the P4.60 G22 row. Engine-free; it shares P4.60's parser (its P4.59 edge is the parent's); core access is the P4.60 `gate_api` door.
@@ -653,6 +724,7 @@
 - [ ] **P4.65** [UI] Build the lossy/fidelity-note surfacing in FormatPicker (passive inline `Note` keyed by `LossyKind`, incl. the video worst-case note) · §2.9 §5.7 §5.3 §5.8 · G57 G33a
   needs: P2.20, P1.27, P3.56, P3.69, P3.58, P4.92
   > Scope: the §2.9/§5.7 lossy-note surfacing (§5.7's *Predictable lossy* and *Worst-case lossy* rows, the §2.9.2 layers and render order) on the §5.3 `Note` primitive this box builds, with the P3.69 §2.9.1 catalog as the verbatim string source. It supersedes the P3.56 slice FormatPicker.
+  > The first tile lies under "Continue" today. Once there is a second target format, a press meant for it within half a second would be taken for the double click on "Continue" (§5.2) and be lost, so the tiles stand elsewhere.
   > Carrier: add the §0.6 `OutputPlanPreview.lossy_notes` with the `bindings.ts` regen, computed core-side from the C4 `options`. `Target.lossy` stays the untouched §1.5 single offer marker, and the frontend never mirrors the `crate::outcome` catalog (§2.9).
   > Same commit (DoD 2): the `LossyKind`/`Target` `///` docs that call the set "a SEPARATE render-time computation" are re-pointed to `lossy_notes` (`xtask codegen`).
   > The set rides C4, never the C3 `Target`: C3 is option-blind (the WEBP `lossless` toggle removes `image_lossy_codec`), and `Target` is a tier-3 pure `crate::domain` type that may name no `crate::outcome` type (§0.7) and derives `Deserialize`, which the outbound-only `OutcomeMsg` cannot satisfy.
@@ -668,12 +740,19 @@
   > Same commit: rewrite the slice comments in `src/components/ProgressList.tsx` and `src/components/ConvertingScreen.tsx` that home virtualisation, per-row selectors and the staged bar on P4.70.3; only the per-element ARIA is P4.70.3's.
   > Store extension (over P1.31.2/P3.58, no new seam; today `ItemRow` has no `stage` and the `itemProgress` arm keeps only `fraction`): `ItemRow` gains `stage: JobStage | null`, `null` from `itemStarted` (none is synthesised), set from `ItemProgress.stage`, kept across the `itemFinished` merge.
   > A `null`-fraction row with a stage renders the staged bar; one with a `null` stage is the pre-first-tick running row.
-  > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`; each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70). The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
+  > It gathers every event of a run but its first and its last, not only the `itemProgress` ticks, into animation-frame updates (§5.8 *Throttling for large batches*). Those two move the screen and go through at once: a window out of sight gets no frames.
+  > Today each event is a store write that draws the whole list anew, and with 2,000 small files the window is frozen for 11 to 14 s after the end of the run (measured, release build).
+  > Same commit: the sentence in §5.8 *Throttling for large batches*, which names the `itemProgress` ticks alone.
+  > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`, and the two there that give the batch bar to the machine (`batchProgress` lies in this store); each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70).
+  > The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
 - [ ] **P4.67** [UI] Build the cancel surface + the optimistic→confirmed round-trip + the 7a Cancelling sub-state · §1.11 §5.8 §5.3 §5.2 · G33a
   needs: P4.66, P4.10, P4.78
   > Scope: the §1.11/§5.8 cancel surface over the delivered chain, never rebuilt: the C7 wiring (`cancelConversionRun` in `src/lib/ipc/events.ts`: optimistic `cancelRun`, then C7 → `RunRegistry::cancel` → `GroupKillGuard`), the confirmed `RunFinished`→Summary transition and the 7a arm in `src/state/machine.ts` `fromConverting`, which P4.78 extends in place.
   > `ConvertingScreen`'s disabled "Cancelling…" label, `cancellingRef` double-C7 guard and document-level Esc carry forward too; only the Cancel button renderer follows the P4.66 supersede, and this box adds no reducer cell.
   > Builds: (1) §5.6 focus-on-entry to the Cancel button on entering Converting (7); (2) the §5.6(d) 7a rule: the winding-down item's `role="progressbar"` keeps its last `aria-valuenow` until its terminal row, held across the P4.66 staged-bar rebuild.
+  > For (1): the Enter that pressed "Convert" can still be down then, and its repeat must not press "Cancel".
+  > Cancel keeps its place while files finish: today it stands below the growing list, moves down with every file and leaves the window, so a mouse cannot stop a run of many quick files.
+  > Cancel also stands more than 16 px from where "Convert", "Skip" and "Make a fresh copy" stood: a press there within half a second counts as the second click on that button (§5.2), and whoever goes on without half a second of rest is never heard (20 presses in the built app, the file converted).
   > (3) A machine test pinning the delivered 7a arm on the P4.78-completed reducer (no new arm; the 7a↔11 cells are P4.78's (i)). G33a jsdom legs for (1) and (2).
   > Same commit (DoD 2): the ownership comments in `src/components/ConvertingScreen.tsx` (focus-on-entry is P4.67's, not P4.70.3's) and `src/components/ProgressList.tsx` (the §5.6(d) valuenow retention is P4.67's).
   - [ ] **P4.67.1** [UI,RUST] Build the QuitConfirm component (state 11, `app://close-requested`) — a focus-trapped `role="alertdialog"` over Converting, dispatching onto the P4.78 cells · §5.2 §5.3 §7.3.3 §7.3.2 §5.10 §5.6 §5.6.1 §0.4.1 · G29 G33a G57
@@ -688,6 +767,7 @@
   > Scope: the §7.7/§5.3 OpenActions per its §5.3 row (C9 `open_path { target: OpenTarget }` resolved against `State<RunResultStore>`, the split-divert two buttons and connector line), Summary-only (state 8): the §7.7.3 `RunResult` membership is final only at terminal. It supersedes the P3.59 slice Summary OpenActions.
   > The delivered screen-prefixed `strings/ui.ts` keys stand (`summary_open_folder`, `summary_open_source_folder`, `summary_open_saved_to_folder`, `summary_saved_to_connector`); this box adds `summary_open_file` for the single-output "Open file" button.
   > The Ctrl/⌘+Shift+F and Ctrl/⌘+Shift+Enter Summary chords are P4.70.3's state-keyed gate, which fires this box's C9 handlers.
+  > In: a file skipped as already converted (§2.5) whose copy had gone to the divert folder. Today nothing says where that copy lies, and "Open folder" means the folder of the source.
 - [ ] **P4.69** [UI,RUST] Build the error / edge-state copy framework (ResultSummary + CommandError + AppFaultNotice rendering §2.8/§2.13.3 strings verbatim, residue path) · §2.8 §2.13.3 §5.7 §5.3 §5.2 §5.8 §1.12 §0.6 · G57 G33a
   needs: P4.50, P2.12, P2.19, P3.56, P3.59, P3.60, P3.68, P4.72, P4.65
   > Delta over the P3.59 ResultSummary and the P3.60 fault screens: the §5.3 CommandError slot in every state its rule names (About's is P8.9's), the DestinationBar up-front-fail `Note`, `ItemResult.lossy` and its render, and the results-list windowing. Everything else carries forward, never re-authored.
@@ -718,12 +798,16 @@
     > ProgressList per its §5.6.1(1) row and the §5.6 terminal-transition rule (each item and the aggregate bar; the indeterminate row's `aria-busy` cleared on terminal). P4.66's staged bar is visual only and exposes no implicit value (never a native `<progress value>`); the 7a last-value freeze is P4.67's.
     > DestinationBar Convert/Change labelled and keyboard-operable, focus moved to Convert only the first time it appears for the batch, never on a debounced C4 re-call (§5.6); OpenActions' split-divert two buttons keyboard-operable.
     > The §5.6 Summary focus order on entering state 8 (§5.6.1(3) row 8) over P4.69's windowed list: a row target is scrolled into the window and rendered before focus is set.
+    > The Enter that pressed "Skip" or "Convert" can still be down then, as a run can be over in milliseconds: its repeat must not press the button that has just got the focus. The same holds for the Enter that pressed "Continue" when the focus goes to Convert.
+    > After a double click on "Skip" the second press still moves the focus to the button under it (seen in the built app, with two files to "Convert more"). It must leave the focus where §5.6 puts it.
     > §5.10 workflow chords (the leg `TargetsScreen`, `SummaryScreen`, `OpenActions` and `strings/ui.ts` assign here): bind the P1.40 `a11y/keymap.ts` entries via `matchesAccelerator`, each firing its button's handler, never a second path.
     > Bindings: `startOver` → `cancel` in 4/5 and `convertMore` in 8; `backToConfirm` → `back` in 4/5; `changeDestination` → the C2b→C5 path in 4/5; `convert` → the Convert handler in 4/5 once the destination shows, never while disabled; `openOutputFolder` → the common-root C9 in 8; `openOutputFile` → P4.68's "Open file" C9 in 8 when exactly one output exists.
     > Every binding keys on the active §5.2 state per the §5.10 *Available in* column, never on mount (Targets/Destination stay mounted-but-inert under RerunPrompt (6), §5.3). P4.70.4's §5.6(c) suppression and P4.74's Toggle-Advanced chord use this one gate, never a per-component guard.
     > Tests: each chord fires in its active state and asserts its handler (the C9 call or the Msg); a state-6 leg asserts the 4/5 chords stay inert. Out of scope: AppFault's Ctrl/⌘+N (P3.60), Idle's Ctrl/⌘+O and Ctrl/⌘+Shift+O (P3.54/P3.60), Ctrl/⌘+. (P4.74), F1/? (P8.18).
   - [ ] **P4.70.4** [UI] Build the decision-modal (RerunPrompt) structural a11y (focus-restore-to-trigger on close + §5.6(c) global-accelerator suppression while a modal is open) · §5.6 §5.10 · G33a
     > the §5.6 modal focus-management the P3.57 slice defers: on RerunPrompt (6) close (Cancel/Esc), restore focus to the **Convert button that opened it** (§5.6's "Focus-restore-on-close is scoped to the modals that HAVE a UI trigger" [DECIDED] rule / §5.10's "Close a focus-trapped dialog (restore focus to trigger)" row) — the P3.57 slice returns to Targets landing on the FormatPicker's default-tile focus, not the trigger; and the **§5.6(c)** reducer/keymap suppression of the global accelerators (Ctrl/⌘+N/O/Backspace) while state 6 is open, through the P4.70.3 state-keyed chord gate. EXTENDS the P3.57 slice RerunPrompt (which ships the focus-trap + default-focus-on-Skip + Esc-cancel + the commit-final Cancel guard); QuitConfirm (11, P4.67.1) / AboutDialog join the same modal-a11y contract as they land (the `needs: P3.57` edge sits on the parent P4.70).
+    > The Enter that pressed "Convert" can still be down when the question opens, and "Skip" has the focus: its repeat answers the question before anybody can read it (seen in the built app). It must not.
+    > A press beside the question takes the focus out of it, and Escape and Enter are dead then (seen in the built app). They must not be.
 - [x] **P4.71** [TEST] Wire the §6.4.6a `vitest-axe` jsdom a11y assertions over the P4 harness component tree (ARIA/role validity + focus-order) · §6.4.6a §5.6 · G33a
   > RECONCILE: folded into P4.70 — each P4.70 sub-box lands its components' `vitest-axe` jsdom assertions.
 
@@ -818,6 +902,7 @@
   > (i) State 11 `AppCloseRequested`: an overlay variant carrying the underlying Converting state with its cancelling bit. Cells: 7/7a + close-requested → 11; Stay → the underlying 7 or 7a (§5.6(a)); Quit → stays 11 (the backend exit ends the process, §7.3.3).
   > The cells §5.2 leaves undefined (11 × run-finished, run-fault, a repeated close-requested) derive from §7.3.3 ("batch continues") under a decision tag, or escalate. The same box adds the `App.tsx` `screenFor` arm for 11 rendering the underlying Converting screen (P4.67.1 overlays QuitConfirm); the Msg names are a `[Build-Session-Entscheidung: P4.78]`.
   > (ii) The §5.4/§5.8 fresh-intake arms: Confirm (3), Targets/Destination (4/5), Summary (8), Unsupported (10) and AppFault (12) → Collecting on an intake nudge, discarding the left state, via `intakeEntryMsg` in `src/lib/ipc/events.ts` extended to the full §5.4 set; a non-intake state drains with C1's `discard` flag (§5.4; the BusyNotice is P8.1.1's).
+  > A nudge between the C6 call and `RunStarted` is taken the non-intake way: in Collecting and Confirm that run would go on unseen, in the next Targets it would join the wrong batch. A test holds `RunStarted` back. §5.4 counts Targets among the fresh-intake states (`[DECIDED]`), so this box changes §5.4 there as well.
   > (iii) Same commit: the slice comments in `machine.ts`, `store.ts`, `App.tsx`, `App.test.tsx` and `events.ts` that home these cells here, with the `events.test.ts` state-10-not-drainable leg replaced under `[Test-Change: P4.78 — old-obsolete+new-correct, §5.4]`.
   > (iv) The §5.4 *Launch-time intake* entry and the §0.6 `NothingPending` arm: the Rust variant and C1's `discard` flag with the empty-buffer return (their docs, tests and `xtask codegen` move with them), the machine arm, and the mount drain's first-`onScan`-tick entry into Collecting under the nudge path's stale-walk guard; `launchCollectingState` retires.
   > While the mount drain is in flight, `Idle` takes a nudge the non-intake way (a `discard` drain, §5.4 *Launch-time intake*).
@@ -828,14 +913,14 @@
 - [ ] **P4.79** [TEST] Drive a representative in-P4 image round-trip to a first ledger cell (engine half) and render that run through the P4-built UI under jsdom (UI half) · §6.5 §6.4.3 §5.7 · G31 G33a
   needs: P4.38, P4.59, P4.61, P4.64, P4.65, P4.66, P4.67, P4.68, P4.92
   > The P4 UX-harness exit leg, self-contained in P4 (it stages its own input and never reaches into P5): a minimal synthetic image fixture (e.g. a few-pixel PNG) under `tests/corpus/` with its SHA-256 in the manifest (G24a), its `covers [PNG,PNG]` entry registered against the P4.37 PNG→PNG harness row (`EngineId::ImageCore`, `Direction::Encode`, registry-only).
-  > PNG→PNG is the one round-trip the P4 worker does with no P5 saver wiring: libvips' native `pngload`/`pngsave` over libspng, which the P4.89 closure enables in `libvips.configure.flags`. A non-diagonal pair would pull a P5 saver into P4.
+  > PNG→PNG is the one round-trip the P4 worker does with no P5 saver wiring: libvips' native `pngload`/`pngsave` over libspng, which the P4.89 closure enables in `libvips.configure.flags`.
   > The fixture's `[[file]]` entry carries `harness_fixture = true`: the §6.4.3a exception exempts its diagonal from P4.60's stale-coupling leg, and P4.61 emits it as the §6.5.2 informational row outside the release-gate set.
   > Engine half: below C6 through the P3.63 `run_conversion_tests` harness to a §6.4.3 structural-reader pass (`vipsheader` decode with nonzero dims and the G31 (4) `vips stats` has-content check; the reader is P4.89 (e)'s) and a first §6.5.2 ledger cell over the fixture. No harness-scoped C6 door exists.
-  > UI half: the P4-built options panel, lossy note, progress/cancel and result actions render that run's events under jsdom, the IPC façade `vi.mock`'ed to offer the harness target; the real-WebView E2E is P9's.
+  > UI half: the P4-built options panel, lossy note, progress/cancel and result actions render that run's events under jsdom, the IPC façade `vi.mock`'ed to offer the harness target; P4.106 drives the real window, and the rest of the real-WebView E2E is P9's.
 - [ ] **P4.80** [TEST] Verify the P4 proof-of-life exit criterion (imgworker boots + isolated round-trip + populated EngineHealth + first reliability report) · §3.5.5 §2.12 §7.2.3 §6.4.3 · G46 G31
-  needs: P4.38, P4.45, P4.60, P4.61, P4.79, P4.95
+  needs: P4.38, P4.45, P4.60, P4.61, P4.79, P4.95, P4.117, P4.118
   > The consolidated P4 exit gate (the header's proof-of-life criterion): `convertia-imgworker` boots, a round-trip succeeds through the §2.12 boundary (P4.38), the §7.2.3 startup verifier reports a populated `EngineHealth` (P4.45), and P4.79 passes in both halves.
-  > The §6.4.3 runner, the §6.5.2 ledger and the §6.4.3a bijection guard (the P4.95 bin) execute and produce their first report over the P4-era corpus (the P3 CSV↔TSV pairs and the flagged P4.79 fixture), every in-force leg green (P4.59–P4.61).
+  > The §6.4.3 runner, the §6.5.2 ledger and the §6.4.3a bijection guard (the P4.95 bin) execute and produce their first report over the P4-era corpus (the CSV↔TSV pairs, the pairs of P4.112 and P4.116 to P4.118 and the flagged P4.79 fixture), every in-force leg green (P4.59–P4.61).
   > The §6.4.3a required-pair leg runs per §6.4.3a *Phase-in*; its full-§04 green is the P11 release check (§6.10 row 3), not this gate.
 
 ## The §7.2.5 orphan-reclaim slot body — sweep_stale at startup (deferred from P2.106.5)
@@ -890,12 +975,12 @@
 > mechanically rather than re-learned (the CLAUDE §10 root-cause rule).
 
 - [ ] **P4.86** [RUST] Re-cut the sequential tier-1 conductor to concurrent dispatch over the §0.9 bounded pool · §0.9 §1.9 §1.7 · G29
-  needs: P4.20, P4.21, P4.22, P4.23, P3.48
+  needs: P4.20, P4.21, P4.22, P4.23, P3.48, P4.116
   > Scope: `orchestrator::run_conversion`'s sequential loop becomes N-way dispatch bounded by the live P4.20 pool (`effective = min(global_degree, per_engine_cap, memory_based_cap)`; the P4.21 caps and the P4.22 `serialised_only` permit bind by construction). Its "the §0.9 concurrency degree is P4" doc is reconciled in this commit.
   > Constraints: items start in the frozen `Batch.jobs` order (never re-sorted; completions may interleave, §1.9) with the §1.11/§1.12 event and summary semantics intact. The P4.20 cancel-aware gate composes (a cancel stops new dispatch; in-flight items finish or are killed per §1.7), and the §1.10 watermark gate stays at the `engines::dispatch` entry (`Pool::await_dispatch_headroom`).
   > Acquire outside the timeout on both lanes: move the weighted permit acquisition out of the §1.7 wall-clock window on the in-core lane (`bounded_lane` wraps the whole `run_in_core` future, P3.45) and pin the subprocess lane's acquire-first order with a regression. The clock starts at permit grant, so a queued item never reports `Failed(EngineHang)` unspawned.
   > The macOS staging call (`crate::isolation::macos::engine_input` in `convert_item`) runs before any §0.9 permit, so coexisting §2.14.2 staged copies are bounded by in-flight items, not the degree. Keep the in-flight set at the degree or move the staging inside the permit (§2.14.2, and §1.10 counts from that bound); the call site records it too.
-  > The serialised-engine lane acquire (`SerialisedLanes::acquire`, held across `dispatch`) is not cancel-aware: build it as the same `biased;` `select!` on the job token as the dispatch gate. Its test is P7.10's, because no `serialised_only` engine registers before P7.10, which also carries the end-to-end serialisation assertion.
+  > The serialised-engine lane acquire (`SerialisedLanes::acquire`, held across `dispatch`) is not cancel-aware: build it as the same `biased;` `select!` on the job token as the dispatch gate. Its test runs over LibreOffice, which registers at P4.116; P7.10 carries the end-to-end serialisation assertion.
   > The per-engine cap is enforced by weight (`Pool::slot_weight`: a capped job holds `ceil(degree / cap)` global permits other engines cannot use, under-admitting where `degree` is not a multiple of the cap). If this box's mixed batch shows it biting, the alternative is a per-engine semaphore (the `serialised_only` lane shape).
   > Tests: items > degree (max concurrent in-flight == the effective degree, start order == `Batch.jobs`, the batch completes, totals correct); the acquire-outside-the-timeout red-green (a slot-starved item never ticks its engine timeout); the cancel-under-contention drain; the P4.16 `many_concurrent_cheap_tier_spawns_all_complete_under_timeout` precedent extends to the conductor path.
   > Run the full suite repeatedly after adding any `select!`/cancel arm (the P4.20 `biased;` class).
@@ -946,7 +1031,7 @@
   > (c) The §6.1.1 builds and fallbacks in order (an MSYS2 row brings its LGPL corresponding source in the same act, §3.6.2); the toolchain pins with the container's signature verifiers, and the `from_source.toolchain_digest` binding.
   > (d) Linking jobs set `CONVERTIA_IMGWORKER_PREFIX` (§3.5.5) only after the consumer verify (§6.3.4); a native job per triple runs clippy and the tests with `imgworker_native`, P4.38 included. Windows uses the cross-built worker only through an (a′)(i) anchor, else the one the (c) fallback builds natively.
   > (e) Reader: the pinned libvips build's `vipsheader`/`vips` restored into `gate-tooling`, never bundled; the act names the box for each other non-bundled reader (`pdfimages` for G31 (3), `unzip` on the Windows leg).
-  > The `engine-asset-populate`/`engine-asset-compile` jobs have never run live (an empty manifest gives `[]` matrices), so this act's first row is their first live run; the matrix derivation was probed locally against a non-empty inline manifest.
+  > The `engine-asset-populate`/`engine-asset-compile` jobs first run live with the rows of P4.112 and P4.117 (an empty manifest gives `[]` matrices); the matrix derivation was probed locally against a non-empty inline manifest.
 
 ## The P4 owner rulings (the P4 pre-fill audit)
 

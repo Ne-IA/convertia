@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 
 // §6.4.6 unit (G15) — §7.2.1 step 8 (P2.106.8): App is the terminal "hand to UI empty/idle state (§5.2)" step
 // of the ordered startup sequence (the src-tauri `main()` spine, P2.106). After the Rust core reveals the
@@ -23,6 +23,7 @@ import { render, cleanup } from "@testing-library/react";
 // only assertable if the spy sees what App passed.
 const consumeMountDrain = vi.fn<() => Promise<void>>();
 const subscribeAppEvents = vi.fn<(handlers?: AppEventHandlers) => Promise<() => void>>();
+const cancelOrOpen = vi.fn<() => Promise<void>>();
 vi.mock("./lib/ipc/events", () => ({
   consumeMountDrain: () => consumeMountDrain(),
   subscribeAppEvents: (handlers?: AppEventHandlers) => subscribeAppEvents(handlers),
@@ -30,20 +31,20 @@ vi.mock("./lib/ipc/events", () => ({
   // so this suite stays hermetic; its dispatch contract is `lib/ipc/events.test.ts`'s.
   consumeAppFault: () => undefined,
   // The §5.2 Idle screen (the P3.54 DropZone, rendered by App) imports the C2a `pickForIntake` façade; stub it
-  // so the Idle render stays hermetic (it fires only on a user action, which this suite does not exercise).
+  // so the Idle render stays hermetic (it fires only when somebody uses the DropZone, which no test here does).
   pickForIntake: () => Promise.resolve(),
   // The P3.55 Collecting (2) / Confirm (3) router arms are statically imported by App; stub their façade calls
   // (unused in the Idle render this suite exercises).
   advanceToTargets: () => Promise.resolve(),
   cancelIntakeCollect: () => Promise.resolve(),
   // The P3.56 Targets (4/5) router arm (TargetsScreen) is statically imported by App; stub its façade calls
-  // (fired only on a user action, so unused in these render-only router legs).
+  // (fired only on a user action, so unused in the render-only router legs).
   replanOutput: () => Promise.resolve(),
   pickAndSetDestination: () => Promise.resolve(),
   runConversion: () => Promise.resolve(),
-  // The P3.58 Converting (7/7a) router arm (ConvertingScreen) is statically imported by App; stub its C7 façade
-  // (fired only on Cancel, unused in these render-only router legs).
-  cancelConversionRun: () => Promise.resolve(),
+  // The C7 façade behind Cancel (Converting) and the C9 one behind "Open folder" (Summary).
+  cancelConversionRun: () => cancelOrOpen(),
+  openResultTarget: () => cancelOrOpen(),
 }));
 // The Confirm (3) router arm renders the ConfirmScreen → BatchSummary, which announces on mount; stub the
 // announcer so the router render stays hermetic (its own announce contract is BatchSummary.test.tsx's).
@@ -51,7 +52,8 @@ vi.mock("./a11y/announcer", () => ({ announce: () => undefined }));
 
 import { App } from "./App";
 import { useAppStore } from "./state/store";
-import type { Planned, SingleSet } from "./state/machine";
+import type { Planned, SingleSet, State } from "./state/machine";
+import type { RunResult, Target } from "./lib/ipc/commands";
 // Type-only: erased at runtime, so it reads the REAL module's types while `vi.mock` replaces its runtime.
 import type { AppEventHandlers } from "./lib/ipc/events";
 
@@ -150,6 +152,29 @@ describe("App — §5.2 screen router (P3.55)", () => {
     notes: [],
   };
 
+  const id = { format: "tsv" } as const;
+  const tsv: Target = { id, label: "TSV", lossy: null, availability: "available", options: [] };
+  const preflight = { estTotalOutputBytes: 0, estTotalScratchBytes: 0, upFrontFail: null };
+  const plan: Planned = {
+    set: singleSet,
+    offer: { set: "cs1", targets: [tsv], defaultTarget: id },
+    selected: id,
+    options: {},
+    destination: "besideSource",
+    preview: { set: "cs1", finalDirDisplay: "/drop", diverted: null, rerun: null, preflight },
+    persistedFallback: false,
+  };
+  const result: RunResult = {
+    collectedSetId: "cs-1",
+    runId: "run-1",
+    items: [{ item: 0, outputDisplay: "a.tsv", state: "succeeded", reason: null }],
+    totals: { succeeded: 1, failed: 0, cancelled: 0, skipped: 0 },
+    cleanupIncomplete: [],
+    commonRootDisplay: "/drop",
+    divertRootDisplay: null,
+    summaryLineDisplay: "All 1 files converted.",
+  };
+
   afterEach(() => {
     useAppStore.setState({ machine: { tag: "idle" } });
   });
@@ -167,33 +192,6 @@ describe("App — §5.2 screen router (P3.55)", () => {
   });
 
   it("routes Targets (4/5) → the TargetsScreen (P3.56)", () => {
-    const plan: Planned = {
-      set: singleSet,
-      offer: {
-        set: "cs1",
-        targets: [
-          {
-            id: { format: "tsv" },
-            label: "TSV",
-            lossy: null,
-            availability: "available",
-            options: [],
-          },
-        ],
-        defaultTarget: { format: "tsv" },
-      },
-      selected: { format: "tsv" },
-      options: {},
-      destination: "besideSource",
-      preview: {
-        set: "cs1",
-        finalDirDisplay: "/drop",
-        diverted: null,
-        rerun: null,
-        preflight: { estTotalOutputBytes: 0, estTotalScratchBytes: 0, upFrontFail: null },
-      },
-      persistedFallback: false,
-    };
     useAppStore.setState({ machine: { tag: "targets", plan } });
     const { getByRole } = render(<App />);
     expect(getByRole("button", { name: "Convert" })).not.toBeNull();
@@ -249,22 +247,7 @@ describe("App — §5.2 screen router (P3.55)", () => {
   });
 
   it("routes Summary (8) → the SummaryScreen (P3.59)", () => {
-    useAppStore.setState({
-      machine: {
-        tag: "summary",
-        set: singleSet,
-        result: {
-          collectedSetId: "cs-1",
-          runId: "run-1",
-          items: [{ item: 0, outputDisplay: "a.tsv", state: "succeeded", reason: null }],
-          totals: { succeeded: 1, failed: 0, cancelled: 0, skipped: 0 },
-          cleanupIncomplete: [],
-          commonRootDisplay: "/drop",
-          divertRootDisplay: null,
-          summaryLineDisplay: "All 1 files converted.",
-        },
-      },
-    });
+    useAppStore.setState({ machine: { tag: "summary", set: singleSet, result } });
     const { getByRole, getByText } = render(<App />);
     expect(getByRole("heading", { name: "Results" })).not.toBeNull();
     // The §1.12 batch line + the §7.7 OpenActions + the §5.2 row-8 exit all reach the router arm.
@@ -313,6 +296,86 @@ describe("App — §5.2 screen router (P3.55)", () => {
     expect(getByRole("heading", { name: "Something went wrong" })).not.toBeNull();
     expect(getByText(message)).not.toBeNull();
     expect(getByRole("button", { name: "Start over" })).not.toBeNull();
+  });
+
+  // A run can be over between the two clicks of a double click, so the second one can land on the next screen (§5.2).
+  describe("a series of presses", () => {
+    const screens = {
+      confirm: { tag: "confirm", set: singleSet },
+      targets: { tag: "targets", plan },
+      rerunPrompt: { tag: "rerunPrompt", plan, rerun: { equivalentCount: 2 } },
+      converting: { tag: "converting", runId: "run-1", cancelling: false, set: singleSet },
+      cancelling: { tag: "converting", runId: "run-1", cancelling: true, set: singleSet },
+      summary: { tag: "summary", result, set: singleSet },
+    } satisfies Record<string, State>;
+
+    const show = (name: keyof typeof screens) =>
+      act(() => useAppStore.setState({ machine: screens[name] }));
+    // The browser tells of the pointer at this time (ms). What lies there keeps it for itself, the window sees it anyway.
+    const tell = (to: Element, event: Event, at: number) => {
+      to.addEventListener(event.type, (own) => own.stopPropagation(), { once: true });
+      fireEvent(to, Object.defineProperty(event, "timeStamp", { value: at }));
+    };
+    // A press on a button, held for so many ms while the hand slides as many px; a disabled button gets no `click`.
+    // `detail` 0 is a key: it has no press. Returns whether the click may act.
+    const press = (name: string, at: number, x = 100, y = 100, detail = 1, held = 0): boolean => {
+      const button = screen.getByRole<HTMLButtonElement>("button", { name });
+      if (detail) {
+        tell(button, createEvent.pointerDown(button, { clientX: x - held, clientY: y }), at);
+        tell(button, createEvent.pointerUp(button, { clientX: x, clientY: y }), at + held);
+      }
+      return !button.disabled && fireEvent.click(button, { detail });
+    };
+    // What lies under the pointer beside and below the content.
+    const ground = document.documentElement;
+    const done = () => [useAppStore.getState().machine.tag, cancelOrOpen.mock.calls.length];
+
+    // The first button is held for 0.6 s while the hand slides, so that only the release is near enough. Each row ends
+    // with the press that works at once: a later one, one that lies elsewhere, a key.
+    it.each([
+      ["rerunPrompt", "Skip", "summary", "Convert more", 7001, 127, 139, 1],
+      ["rerunPrompt", "Skip", "summary", "Open folder", 6501, 143, 140, 1],
+      ["targets", "Convert", "converting", "Cancel", 6501, 127, 139, 0],
+      ["cancelling", "Cancelling…", "summary", "Open folder", 7001, 127, 139, 1],
+    ] as const)(
+      "begun on %s by %s, on %s does not press %s",
+      (from, first, to, next, at, x, y, detail) => {
+        render(<App />);
+        show(from);
+        // Nothing was pressed yet, and this click has no press of its own.
+        expect(fireEvent.click(screen.getByText(first), { detail: 1 })).toBe(true);
+        [3400, 4400].forEach((time) => press(first, time, 100, 100, 1, 600));
+        show(to);
+        const before = done();
+        for (const n of [1, 2, 3]) {
+          expect(press(next, 5000 + n * 500, 100 + n * 9, 100 + n * 13)).toBe(false);
+          // For the browser a hand that moves makes single clicks, and one that rests goes on counting.
+          expect(press(next, 5000 + n * 500, 100 + n * 9, 100 + n * 13, n + 1)).toBe(false);
+          expect(done()).toEqual(before);
+        }
+        // Let go over the window, but pressed outside.
+        tell(ground, createEvent.pointerUp(ground, { clientX: 127, clientY: 139 }), 6501);
+        expect(press(next, at, x, y, detail)).toBe(true);
+        expect(done()).not.toEqual(before);
+      },
+    );
+
+    it("works on the screen it began on, a key and a click without a press on the next one too", () => {
+      render(<App />);
+      show("confirm");
+      press("Show 0 files", 10, 0, 0);
+      press("Hide 0 files", 150, 0, 0);
+      press("Show 0 files", 300, 0, 0);
+      expect(screen.getByRole("button", { name: "Hide 0 files" })).not.toBeNull();
+      show("cancelling");
+      press("Cancelling…", 5000);
+      // The right button, whose menu takes the release. No click has used up either of the two.
+      tell(ground, createEvent.pointerDown(ground, { clientX: 109, clientY: 113 }), 5400);
+      show("summary");
+      expect(press("Open folder", 5401, 100, 100, 0)).toBe(true);
+      expect(fireEvent.click(screen.getByText("Open folder"), { detail: 1 })).toBe(true);
+      expect(press("Open folder", 5800, 118, 126)).toBe(false);
+    });
   });
 });
 

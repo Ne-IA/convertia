@@ -49,6 +49,7 @@ import { TargetsScreen } from "./components/TargetsScreen";
 import { UnsupportedNotice } from "./components/UnsupportedNotice";
 import { useAppEvents } from "./hooks/useAppEvents";
 import { useLaunchDrain } from "./hooks/useLaunchDrain";
+import { usePressSeries } from "./hooks/usePressSeries";
 import { consumeAppFault, type AppEventHandlers } from "./lib/ipc/events";
 import { useAppStore, type Msg, type State } from "./state/store";
 
@@ -117,5 +118,8 @@ export function App() {
   // callback (AppFaultNotice's `onStartOver`, §5.3) — its two sibling state screens declare none and
   // dispatch internally, per their own §5.3 rows.
   const dispatch = useAppStore((state) => state.dispatch);
+
+  // The second click of a double click stays with the screen it began on (§5.2).
+  usePressSeries(machine.tag);
   return <main>{screenFor(machine, dispatch)}</main>;
 }
