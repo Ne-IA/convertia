@@ -53,7 +53,8 @@
 //! transform ("the first code touching untrusted bytes" is the section's own scope sentence). The platform
 //! WebView host toolkit the §0.4/§0.8 Tauri mandate links — WebKitGTK/GTK (incl. its `gdk-pixbuf` image
 //! loader) on Linux, the WebView2 COM shim on Windows, WKWebView on macOS — is the UI HOST, never on that
-//! path: the §0.4 IPC carries paths, not file bytes, and the locked §0.10 CSP has no `asset:` protocol, so no
+//! path: the §0.4 IPC carries paths, not file bytes, the locked §0.10 CSP has no `asset:` protocol, and the
+//! window goes to no address but its own (§0.10; on Linux a dropped link to a file would open in it), so no
 //! dropped file's bytes ever reach the WebView or its loaders. Those bindings are therefore CLASSIFIED (leg 1)
 //! rather than forbidden; the §2.12.4 clarification recorded with this box states the same scope in the
 //! spec.] The §2.13 `catch_unwind` boundary is deliberately NOT cited by any leg — it catches Rust panics, and

@@ -202,14 +202,15 @@
 
 - [ ] **P4.106** [TEST] Drive the built app on all three OS — file in, real buttons, output read back, one picture · §6.4.6 · G30
   > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
-  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; the window let go to another address; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
+  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; a dropped link opened; the window let go elsewhere when its own page tries to leave; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
   > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
   > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
-- [x] **P4.119** [RUST] Keep the window on its own page, whatever is dropped on it · §0.10 §0.11 §2.11.1 §5.4 · G15
-  > Done when: in the release build a web link, a link to a file, a page on the disk and links to this computer or to nowhere, let go beside the drop area on the empty window, on a result and in the middle of a run, leave the app standing; no server is asked, nothing new lies in Downloads, and a real file still arrives.
+- [x] **P4.119** [RUST,UI] Keep the window on its own page, whatever is dropped on it · §0.10 §0.11 §2.11.1 §5.4 · G15
+  > Done when: in the release build nothing let go beside the drop area takes the window anywhere, on the empty window, on a result and in the middle of a run: a web link, a link to a file, a page on the disk, links to this computer, to the app itself or to nowhere. The page has not started anew, no server is asked, nothing new lies in Downloads, and a real file still arrives.
   > On Windows and macOS the built app comes up with its first screen and stays there when its own page tries to leave.
+  > Left to P4.114: the two cases in which WebKitGTK does not offer a drop to the page.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
@@ -238,8 +239,14 @@
   > A start that is refused takes the files with it, so a second "Convert" is refused too.
   > The window is told of the end of a run before the core has kept its result and let go of the run (read in the sources).
   > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
-  > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen. A dropped link to the app's own address does the same. On Windows F5 and Ctrl+R may do the same (read in the sources).
-  > What is dropped beside the area and is no file does nothing and says nothing. A drop area over the whole window that says so would also stop an address the core cannot read, which the own-page rule lets pass (§0.10).
+  > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen. On Windows F5 and Ctrl+R may do the same (read in the sources).
+  > A link let go in the first half second after the start leaves the window white for good: the window has to be shown together with its page (§7.2.1), on all three systems.
+  > A broken drag from another program can end the app on Linux while it only passes over the window (in WebKitGTK), and a run with it.
+  > The drop area stays lit when the program that drags dies, and a file whose name comes only after it was let go turns up with the next link.
+  > On Linux an address the core cannot read still takes the window away when the data of the drag comes late or the link is let go on the page's own broad scrollbar, and the app's own address then starts the page anew (§0.10).
+  > To be tried for it: Tauri's `proxyUrl` for the window, pointed at nothing, so that the web view has no way to the net on any system; that would also end the GET WebView2 sends before the no. It stands in `tauri.conf.json` (protected). And a page that never scrolls as a whole, only a part of it, has no such scrollbar.
+  > What is no file and is dropped beside the area does nothing and says nothing.
+  > On Windows the release opens a console window beside the app, seen in the header of the built program (subsystem 3): `main.rs` names no `windows_subsystem`. Closing it ends the app with whatever is running (not tried).
   > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice.
   > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is).
   > `replanOutput` and `pickAndSetDestination` do not ask either: when the next files already stand on "Convert to", they get the folder of the ones given up, and after "Change destination" they are saved there too (tried in a test of the window).
@@ -906,6 +913,7 @@
   > (i) State 11 `AppCloseRequested`: an overlay variant carrying the underlying Converting state with its cancelling bit. Cells: 7/7a + close-requested → 11; Stay → the underlying 7 or 7a (§5.6(a)); Quit → stays 11 (the backend exit ends the process, §7.3.3).
   > The cells §5.2 leaves undefined (11 × run-finished, run-fault, a repeated close-requested) derive from §7.3.3 ("batch continues") under a decision tag, or escalate. The same box adds the `App.tsx` `screenFor` arm for 11 rendering the underlying Converting screen (P4.67.1 overlays QuitConfirm); the Msg names are a `[Build-Session-Entscheidung: P4.78]`.
   > (ii) The §5.4/§5.8 fresh-intake arms: Confirm (3), Targets/Destination (4/5), Summary (8), Unsupported (10) and AppFault (12) → Collecting on an intake nudge, discarding the left state, via `intakeEntryMsg` in `src/lib/ipc/events.ts` extended to the full §5.4 set; a non-intake state drains with C1's `discard` flag (§5.4; the BusyNotice is P8.1.1's).
+  > A web link that comes as a list of files (a picture out of Firefox, several bookmarks) counts as a file that nobody can read: it waits unseen and spoils the next drop, and with these arms it would take a result off the screen. It is no intake.
   > A nudge between the C6 call and `RunStarted` is taken the non-intake way: in Collecting and Confirm that run would go on unseen, in the next Targets it would join the wrong batch. A test holds `RunStarted` back. §5.4 counts Targets among the fresh-intake states (`[DECIDED]`), so this box changes §5.4 there as well.
   > (iii) Same commit: the slice comments in `machine.ts`, `store.ts`, `App.tsx`, `App.test.tsx` and `events.ts` that home these cells here, with the `events.test.ts` state-10-not-drainable leg replaced under `[Test-Change: P4.78 — old-obsolete+new-correct, §5.4]`.
   > (iv) The §5.4 *Launch-time intake* entry and the §0.6 `NothingPending` arm: the Rust variant and C1's `discard` flag with the empty-buffer return (their docs, tests and `xtask codegen` move with them), the machine arm, and the mount drain's first-`onScan`-tick entry into Collecting under the nudge path's stale-walk guard; `launchCollectingState` retires.

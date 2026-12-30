@@ -345,8 +345,9 @@ WebView at all:
   detection (§1.2) and grouping (§1.3) all happen Rust-side. The UI transitions
   `Idle → Collecting` when its nudge-triggered C1 drain is issued and waits for the
   backend's collected summary.
-- **A web link let go on the window,** on any screen and in the middle of a run, leaves the
-  app standing, and no server is asked (§0.10, the own-page rule).
+- **What is dropped on the window and is no file opens nothing,** on any screen and in the
+  middle of a run, once the page is there: the page takes every drop (§0.10, with its limits),
+  the app stands as it did, and no server is asked.
 
 > **Supersede-note `[DECIDED — the 2026-07-06 owner ruling (core-owned paths)]`.**
 > The pre-revision §5.4 wired the drop in the WebView: an `events.ts`

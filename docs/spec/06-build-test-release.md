@@ -781,9 +781,10 @@ being updated in the same change):
   `updater` bundle block / an updater pubkey. This is the **per-push** verifying gate
   for what §0.11 T2/T2a/T2c/T9a rest on in the configuration and the structural assertion
   of the §7.6.1 updater-absence claim (the §6.7.1 Lane-A blind-spot note's "verified by the
-  type/config checks" is this gate); where the window may go stands in no configuration,
-  the unit test of the own-page rule (G15, §0.10) holds that. Paired with a `cargo-deny
-  [bans]` deny-list for `tauri-plugin-updater` and the common HTTP-client crates
+  type/config checks" is this gate). Where the window may go stands in no configuration: the
+  unit tests of §0.10's two nets (G15) hold the comparison and the listeners, the built app
+  shows the rest (§6.4.6). Paired with a `cargo-deny [bans]` deny-list for
+  `tauri-plugin-updater` and the common HTTP-client crates
   (`reqwest`/`ureq`/`hyper`/`isahc`/`curl`).
 - **Static-security / unsafe policy** (build-gates **G29**): `#![deny(unsafe_code)]`
   at the crate root of **every** first-party Rust crate (the core AND

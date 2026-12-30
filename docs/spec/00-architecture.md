@@ -1887,7 +1887,7 @@ Notes / deliberate exclusions:
   than the SSOT minimum and shrinks the threat surface (§0.11).
 - **No `http`/`fetch` permission, no updater plugin** → no command lends the WebView
   the network (reinforces *offline*; §2.11, §7.6). Its engine has a network stack of its
-  own, which the CSP and the own-page rule below keep idle.
+  own: the CSP and the own-page rule below bind it, with the limits named there.
 - **No `shell:allow-execute` at all `[DECIDED]`.** Engines are spawned **only by the
   Rust core** via `tokio::process` (path resolved through the Tauri PathResolver,
   §3.3.3), never from the WebView. There is therefore **no** shell-execute grant on
@@ -1981,19 +1981,30 @@ no remote origins (reinforces "no network"):*
   not the CSP directive; the residual is bounded to display/metadata strings and is not
   chased with a per-engine workaround.
 - **The window goes to no address but its own `[DECIDED]`.** The CSP binds what the page
-  loads, not where the window goes, and on Linux a web link dropped on the window is a
-  navigation. So the core answers each navigation the engine asks about (the `own-page`
-  plugin, §7.1.1) and says yes to one address alone: the scheme and authority Tauri serves
-  this window from, with any path, query or fragment. That is `tauri://localhost` on Linux
-  and macOS, `http://tauri.localhost` on Windows and, under `tauri dev`, the `devUrl` in its
-  place. Everything else is refused, and with it the download it would become: a page on the
-  web or on this computer, `data:`, the same host on another port, and any address at all
-  while the own one cannot be read. Not put to the rule are a `javascript:` address and, on
-  Windows, frames, which the CSP stops (`script-src`, `frame-src`), and an address the core
-  cannot parse, which Tauri lets pass. On Linux the no comes before a server or a name
-  server is asked; WebView2 may send a GET before it. The table of the rule is a unit test
-  (G15); that the engine asks, and which own address it is compared with, only the built app
-  shows (§6.4.6).
+  loads, not where the window goes, and on Linux the WebView opens what is dropped on it
+  and the page does not take: a web link leads the window away. Two nets hold the window:
+  - **The page takes every drop it is offered and opens nothing.** It prevents `dragenter`,
+    `dragover` and `drop` at the window, before any component hears them and from before React
+    mounts (`src/lib/dropNet.ts`). A real file reaches the core on its own way (§5.4).
+    WebKitGTK does not offer the page a drop whose data comes late, nor one on the page's own
+    broad scrollbar. There the core alone holds the window: an address it cannot read still
+    takes the window away, and the app's own address starts the page anew.
+  - **The core answers every navigation the engine asks about** (the `own-page` plugin,
+    §7.1.1), above all what the page or the engine starts by itself. It says yes to the page
+    alone, the scheme and authority Tauri serves this window from with the root as the path;
+    query and fragment are free. That is `tauri://localhost/` on Linux and macOS,
+    `http://tauri.localhost/` on Windows and, under `tauri dev`, the `devUrl` in its place.
+    Everything else is refused, and with it the download it would become: a page on the web or
+    on this computer, `data:`, the same host on another port, a file of the app itself, and
+    any address at all while the own one cannot be read.
+
+  Not put to the core are a `javascript:` address and, on Windows, frames, which the CSP stops
+  (`script-src`, `frame-src`), and an address it cannot parse, which Tauri lets pass. And a no
+  does not call back what the engine sends before it asks. WebView2 sends its GET first when
+  the page tries to leave by itself; no dropped link reaches it. WebKitGTK opens a connection,
+  without a request, for a `preconnect`, a download link and a mouse press on a link; the page
+  has none of the three. The comparison and the listeners have unit tests (G15); that the
+  engine asks, and which own address it is compared with, only the built app shows (§6.4.6).
 - **No `asset:` protocol.** `asset:` is dropped from `img-src`/`media-src`: v1 renders
   **no** user file from disk in the WebView (there is no preview feature in §05), it
   would contradict the no-WebView-FS model, and the asset protocol would additionally
@@ -2098,7 +2109,7 @@ The `SECURITY` policy (§6.8) references this map.
 | # | Threat class | Vector | Owner (mechanism) | Status |
 |---|---|---|---|---|
 | T1 | **Untrusted decoder input** | A crafted/corrupt/malicious file (image bomb, malformed MP4, hostile SVG, macro-laden DOCX) exploits or hangs a decoder | **§2.12** decoder isolation (separate subprocess for **every** engine including the image core — the image-worker process `[DECIDED]` §0.7/§3.5.5; contained crash/hang/exploit fails one item) + **§1.7** invocation lifecycle (timeout/kill) + **§0.9** pool bounds + **§1.2** detection security note (first code on untrusted bytes). **v1 ships no rely-on-OS decode path**; any future rely-on-OS untrusted-decode must pass the **§3.4.4** re-evaluation gate before counting as T1-covered. | covered |
-| T2 | **Malicious / compromised WebView content** | XSS-style injection or a supply-chained frontend dep tries to read the disk or call out, or the window is taken to a foreign page, which a dropped web link does too | **§0.10** capability allowlist (no WebView `fs`, no network) + CSP (no remote origins, `object-src 'none'`) + the own-page rule | covered |
+| T2 | **Malicious / compromised WebView content** | XSS-style injection or a supply-chained frontend dep tries to read the disk or call out, or the window is taken to a foreign page, which a dropped web link does too | **§0.10** capability allowlist (no WebView `fs`, no network) + CSP (no remote origins, `object-src 'none'`) + the window kept on its own page | covered |
 | T2a | **WebView steers writes to an attacker-chosen path** | A compromised WebView supplies a `DestinationChoice` to C5/C6 to steer where outputs land | **Bounded FURTHER by the 2026-07-06 owner ruling:** the destination vocabulary is core-picked — `ChosenRoot` carries a **`DestinationId`** resolved core-side against the §0.4.4 picked-roots registry (only a root the user picked via the Rust-opened C2b dialog this session resolves; an unknown id is refused), so the WebView **cannot NAME an arbitrary filesystem path at all** — it can only *select among* user-picked roots. The no-harm machinery stays the backstop (defence-in-depth): **§2.1** writes are always **non-destructive creates** (never overwrite) + **§2.3.3** write-target link-safety (a chosen destination that resolves onto / inside a frozen source is rejected and diverted) + **§2.7** divert rules — a maliciously-*selected* picked root is still only a *write* location that **cannot harm an original** and **cannot read anything** (a converted copy lands in a user-picked folder). (SUPERSEDED `[DECIDED 2026-07-06 owner ruling]`: the former posture — "C5/C6 accept a WebView-supplied `ChosenRoot(PathBuf)` string; the no-harm machinery, not path provenance, is the bound" — provenance is now ALSO enforced by construction, with no-harm as the backstop.) | covered |
 | T2b | **WebView re-submits an attacker-chosen SOURCE path** | The pre-ruling design echoed launch/Open-with source paths to the (untrusted) WebView via `app://intake { paths, origin }` for re-submission to C1 — a trust-boundary crossing in which a compromised WebView could substitute an arbitrary readable path before re-submission | **Eliminated by construction `[DECIDED 2026-07-06]`.** No FS path crosses the IPC wire or an `app://` event in either direction: `app://intake` is a payload-less nudge, paths live core-side in the §7.8.1 `PendingIntake` buffer, and C1 `drain_intake` consumes the buffer without taking a `paths` argument — the WebView cannot substitute a source path because it never holds one and has no wire field to supply one. **Residual: none.** The freeze-time §1.1 re-validation (canonicalise / resolve-identity / existence / detection at the §2.4 freeze) stays as **defence-in-depth for core-side sources** (drop / picker / launch-arg / second-instance — e.g. the T13 macOS socket leg). (The row is retained so the class stays named in the coverage map: named, closed, not orphaned.) | closed by construction (2026-07-06 ruling; row retained — no wire path in either direction) |
 | T2c | **WebView plugin-write surface (`log:default`)** | The WebView holds `log:default` (the §7.5.1 log bridge) — its ONE plugin-mediated write, named here so T2's "no WebView fs" claim has no orphan. (SUPERSEDED `[DECIDED 2026-09-29]`: it also held `store:default`, an arbitrary-file JSON write through the pinned plugin, §0.10.) | **Bounded to ConvertIA's own log file; no store surface `[DECIDED 2026-09-29]`.** The bridge appends WebView-supplied diagnostic text (level, message, record metadata) to the core-configured `app_log_dir()` file (§7.5.2); the WebView names no path, file or target. It holds **no `store:` permission** — prefs are core-owned (§7.4.2), so no `plugin:store` command is invocable — and **G47** asserts every capability permission is one of `{core:default, log:default}`. Worst case: noisy local log lines (rotation bounds size), never reading, exfiltrating or overwriting user data. | covered |

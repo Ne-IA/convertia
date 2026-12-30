@@ -530,9 +530,10 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// §0.10 the own-page rule: Tauri asks this plugin before the window navigates, and a no also ends the download
-/// the navigation would become. It holds the lock of its plugin list while it asks, so nothing here may panic or
-/// call into a plugin. A refused address is not logged: it is the user's data (§7.5.3).
+/// §0.10 the own-page rule, for what the page or the engine starts by itself: Tauri asks this plugin before the window
+/// navigates, and a no also ends the download the navigation would become. It holds the lock of its plugin list while
+/// it asks, so nothing here may panic or call into a plugin. A refused address is not logged: it is the user's data
+/// (§7.5.3).
 fn own_page_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("own-page")
         .on_navigation(|webview, url| is_own_page(own_page(webview.app_handle(), webview), url))
@@ -554,11 +555,16 @@ fn own_page(app: &AppHandle, webview: &tauri::Webview) -> Option<tauri::Url> {
     }
 }
 
-/// Yes to the own page alone: the same scheme and the same authority, that is host and port with no user name in front.
-/// The path is free, for Tauri answers every path with the page of the app. Without an own address the answer is no: a
-/// wrong rule shall be an empty window at the first start and never a silent hole.
+/// Yes to the page alone. Scheme and authority have to be the own ones to the letter, so an address with a user name in
+/// front is another one, and the path has to be the root, because Tauri answers the path of one of its files with that
+/// file. Without an own address the answer is no: a wrong rule shall be an empty window at the first start and never a
+/// silent hole.
 fn is_own_page(own: Option<tauri::Url>, url: &tauri::Url) -> bool {
-    own.is_some_and(|own| url.scheme() == own.scheme() && url.authority() == own.authority())
+    own.is_some_and(|own| {
+        url.scheme() == own.scheme()
+            && url.authority() == own.authority()
+            && matches!(url.path(), "" | "/")
+    })
 }
 
 /// [Build-Session-Entscheidung: P2.94] §7.5.3 the `--verbose` launch-switch predicate — `true` iff argv
@@ -3221,12 +3227,22 @@ mod own_page_rule {
     }
 
     #[test]
-    fn the_window_goes_to_any_path_of_its_own_page() {
+    fn the_window_goes_to_its_own_page() {
         for own in OWN {
             let origin = own.trim_end_matches('/');
-            for rest in ["", "?c=d", "#f", "/", "/index.html", "/a/b?c=d#f"] {
+            for rest in ["", "/", "?c=d", "/?c=d", "#f", "/#f", "/?c=d#f"] {
                 let to = format!("{origin}{rest}");
                 assert!(goes(own, &to), "§0.10: {own} may go to {to}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_window_goes_to_no_file_of_the_app() {
+        for own in OWN {
+            for path in ["index.html", "a/b", "assets/x.js", "a.csv", "/"] {
+                let to = format!("{own}{path}");
+                assert!(!goes(own, &to), "§0.10: {own} must not go to {to}");
             }
         }
     }

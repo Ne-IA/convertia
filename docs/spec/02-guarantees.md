@@ -1607,10 +1607,9 @@ Offline is enforced **structurally**, not by policy, on two complementary halves
 - **WebView half (owned by §0.10).** The Tauri v2 **CSP** forbids all remote
   origins (`default-src 'self'`; `connect-src 'self' ipc:` only; no `http(s):`
   origins), the **capabilities/permissions allowlist** grants the WebView no
-  HTTP/fetch capability, and the window goes to no address but its own (the own-page
-  rule). §2.11 *requires* this; §0.10 *implements* it. Result: the UI gets **neither a
-  request nor a navigation** out, even if a dependency tried to; the limits of each part
-  stand in §0.10.
+  HTTP/fetch capability, and the window goes to no address but its own. §2.11 *requires*
+  this; §0.10 *implements* it. Result: the UI **cannot** fetch anything, and a dependency
+  that tries to leave the page is refused; the limits of both stand in §0.10.
 - **Engine/core half (this section + §3.3).** **Every engine is bundled** (§3.3 —
   decided "bundle everything"), so no engine is fetched at runtime. ConvertIA's Rust
   core makes **no outbound network calls** of any kind for a conversion — there is no
@@ -1885,8 +1884,9 @@ billion-laughs member ends the peek and is never fetched or expanded.
 > section's own scope sentence: detection is "the first code touching untrusted bytes"). The
 > **platform WebView host toolkit** the §0.4/§0.8 Tauri mandate links — WebKitGTK/GTK with its
 > GLib/Pango/Cairo/`gdk-pixbuf` stack on Linux, the WebView2 COM shim on Windows, WKWebView on
-> macOS — is the **UI host**, never on that path: the §0.4 IPC carries paths, not file bytes, and the
-> locked §0.10 CSP has no `asset:` protocol, so no dropped file's bytes ever reach the WebView or its
+> macOS — is the **UI host**, never on that path: the §0.4 IPC carries paths, not file bytes, the
+> locked §0.10 CSP has no `asset:` protocol, and the window goes to no address but its own (§0.10; on
+> Linux a dropped link to a file would open in it), so no dropped file's bytes ever reach the WebView or its
 > loaders; those host bindings are therefore **classified, not forbidden**. The absolute's two halves
 > are asserted **in-crate on every `cargo test`** by `crate::untrusted_byte_boundary` — the
 > cargo-test-plane companion of the live L(-1) enforcers G53 (`check-core-deps`) + G29
