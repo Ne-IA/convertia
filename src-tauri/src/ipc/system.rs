@@ -698,9 +698,10 @@ mod c9_resolution {
         ] {
             let results: Vec<PathBuf> = names.iter().map(|name| folder.join(name)).collect();
             let shown = |os| show_folder(&folder, &results, os).expect("the folder is there");
-            for os in ["linux", "windows"] {
-                assert_eq!(shown(os), OpenerOp::OpenPath(folder.clone()), "{names:?}");
-            }
+            // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] Linux is not asked here any more: it opens
+            // no path with a backslash, and a real one on Windows has them. The table of names below holds Linux.
+            let opened = OpenerOp::OpenPath(folder.clone());
+            assert_eq!(shown("windows"), opened, "{names:?}");
             let marked = OpenerOp::RevealItemInDir(real.join(marked));
             assert_eq!(shown("macos"), marked, "{names:?}");
         }
