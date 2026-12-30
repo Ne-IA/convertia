@@ -1838,9 +1838,8 @@ need:
     //   window stays on its own page (the own-page rule below). So the §0.4.1 commands need NO per-command
     //   entry HERE as the implemented v1 path. **If a future build opts INTO the app ACL
     //   manifest, each §0.4.1 command then needs an `allow-<cmd-name>` entry or it is silently
-    //   DENIED** — do not add the opt-in without an allow-entry for every §0.4.1 command. (A page from
-    //   any other address is refused every command of ours and of the plugins: no capability here names a
-    //   remote origin.)
+    //   DENIED** — do not add the opt-in without an allow-entry for every §0.4.1 command. (A foreign
+    //   page is refused every command of ours and of the plugins: no capability here names a remote origin.)
     // C2a pick_for_intake / C2b pick_destination: BOTH native pickers are opened
     //   RUST-SIDE via DialogExt from their handlers `[DECIDED]` — so there is **NO
     //   `dialog:allow-open` grant**. BOTH pickers keep the picked paths CORE-SIDE
@@ -1993,7 +1992,7 @@ no remote origins (reinforces "no network"):*
     falls on the page's own broad scrollbar, or it is held still over something that leaves
     the page in that moment. Then the core alone holds the window, against every address but
     two: one it cannot read still takes the window away, and the app's own starts the page
-    anew or, when it is very long, leaves the window empty.
+    anew or, when it is very long, leaves the window without the app, with one line of error.
   - **The core answers every navigation the engine asks about** (the `own-page` plugin,
     §7.1.1), above all what the page or the engine starts by itself. It says yes to the page
     alone, the scheme and authority Tauri serves this window from with the root as the path;
