@@ -237,9 +237,10 @@ drag-and-drop does **not** expose real filesystem paths. Intake therefore uses
 payload carries real `PathBuf`s straight into the §7.8.1 `PendingIntake` funnel —
 never into the WebView `[DECIDED 2026-07-06]`) and the native **dialog** picker;
 **folder recursion runs in Rust** (§1.1), because the WebView cannot enumerate a
-directory. This constrains §1.1 (intake) and §5.4 (DnD UI). The frontend's DnD
-handler exists only to drive hover/visual affordance; the *paths* arrive over the
-native Rust-side event and stay core-side — the DOM drop carries nothing.
+directory. This constrains §1.1 (intake) and §5.4 (DnD UI). The page's own drag
+handlers light the drop area up and keep what is dropped from opening in the window
+(§0.10); the *paths* arrive over the native Rust-side event and stay core-side, and
+the page takes none from a drop.
 
 ### 0.4.1 Command enumeration (authoritative)
 
@@ -1837,8 +1838,8 @@ need:
     //   window stays on its own page (the own-page rule below). So the §0.4.1 commands need NO per-command
     //   entry HERE as the implemented v1 path. **If a future build opts INTO the app ACL
     //   manifest, each §0.4.1 command then needs an `allow-<cmd-name>` entry or it is silently
-    //   DENIED** — do not add the opt-in without an allow-entry for every §0.4.1 command. (A page from
-    //   any other address is refused every command: no capability here names a remote origin.)
+    //   DENIED** — do not add the opt-in without an allow-entry for every §0.4.1 command. (A foreign
+    //   page is refused every command of ours and of the plugins: no capability here names a remote origin.)
     // C2a pick_for_intake / C2b pick_destination: BOTH native pickers are opened
     //   RUST-SIDE via DialogExt from their handlers `[DECIDED]` — so there is **NO
     //   `dialog:allow-open` grant**. BOTH pickers keep the picked paths CORE-SIDE
@@ -1991,7 +1992,7 @@ no remote origins (reinforces "no network"):*
     falls on the page's own broad scrollbar, or it is held still over something that leaves
     the page in that moment. Then the core alone holds the window, against every address but
     two: one it cannot read still takes the window away, and the app's own starts the page
-    anew.
+    anew or, when it is very long, leaves the window without the app, with one line of error.
   - **The core answers every navigation the engine asks about** (the `own-page` plugin,
     §7.1.1), above all what the page or the engine starts by itself. It says yes to the page
     alone, the scheme and authority Tauri serves this window from with the root as the path;
@@ -2007,8 +2008,8 @@ no remote origins (reinforces "no network"):*
   the page tries to leave by itself; no dropped link reaches it. WebKitGTK opens a connection,
   without a request, for a `preconnect`, a download link and a click on a link that is left to
   it; the page has none of the three. The comparison and the listeners have unit tests (G15);
-  that the engine asks, and which own address it is compared with, only the built app shows
-  (§6.4.6).
+  that the engine asks, and which own address it is compared with, only a run of the built
+  app shows.
 - **No `asset:` protocol.** `asset:` is dropped from `img-src`/`media-src`: v1 renders
   **no** user file from disk in the WebView (there is no preview feature in §05), it
   would contradict the no-WebView-FS model, and the asset protocol would additionally
@@ -2084,7 +2085,8 @@ C2b stores the picked root in the §0.4.4 picked-roots registry and returns only
 `{ DestinationId, display }`). **Scope note — the "WebView never sees raw FS paths"
 claim is ABSOLUTE, in BOTH directions `[DECIDED 2026-07-06]`:** the native drop is
 handled by the Rust `WindowEvent::DragDrop` handler routing through the §7.8.1 funnel
-(§1.1/§5.4 — the WebView's DnD surface drives hover/visual affordance only),
+(§1.1/§5.4 — the page's own drag handlers light the drop area up and keep the
+window, and take no path),
 `app://intake` is a payload-less nudge, and every wire shape carries only IDs +
 core-produced lossy display strings (§2.10.1) — no `PathBuf`/`OsString`-derived bytes
 cross the IPC wire or an `app://` event in either direction. (SUPERSEDED `[DECIDED
