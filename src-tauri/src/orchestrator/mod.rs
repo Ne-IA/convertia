@@ -4407,7 +4407,7 @@ fn entry_is_hidden_or_system(entry: &walkdir::DirEntry) -> bool {
 
 /// The Windows hidden/system file-ATTRIBUTE leg of [`entry_is_hidden_or_system`] (§1.1, P2.65) — reads the
 /// entry's own `file_attributes()` (`walkdir` honours `follow_links(false)`, so it is the entry's word, not a
-/// target's) and tests the HIDDEN/SYSTEM bits. Thin platform glue (cf. the §2.14/§7.7 platform shims); a
+/// target's) and tests the HIDDEN/SYSTEM bits. Thin platform glue (cf. the §2.14 platform shims); a
 /// metadata error is treated as not-attribute-hidden (the entry is still classified by name above).
 #[cfg(windows)]
 fn windows_attr_hidden(entry: &walkdir::DirEntry) -> bool {

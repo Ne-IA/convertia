@@ -380,14 +380,15 @@ export const commands = {
 	 *  [Build-Session-Entscheidung: P3.51] **Live wire (the P2↔P3 §7.7 build-vs-wire split, Co-Pilot Option ①).**
 	 *  The wire re-key + the `resolve_open_target` id-resolution are P3.79; THIS box makes the handler live.
 	 *  It is AppHandle-coupled boot-glue (§1.1a; G28 signature-exempt — this crate ships no `tauri::test` mock BY
-	 *  DECISION): it injects the `AppHandle` (to reach the §7.7.1 opener) + the §0.4.4 `State<RunResultStore>`,
+	 *  DECISION): it injects the `AppHandle`, which reaches the §7.7.1 opener and the §0.4.4 `RunResultStore`,
 	 *  delegates the resolve/refuse DECISION to [`resolve_open_request`] (fetch the current run's paths →
 	 *  `resolve_open_target` → `Ok(OpenerOp)`, or the §7.7.3-refused + §7.5-logged `Err`), and on a resolved
 	 *  `OpenerOp` invokes `OpenerExt` — `reveal_item_in_dir` (a `Residue` reveal), `open_path` (an `Item`
-	 *  file-launch) or one of the two (a root folder-browse), §7.7.1. `Ok(())` on a successful shell-out; a genuine
-	 *  `OpenerExt` failure (no file manager / OS error) maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10
-	 *  precedent). The refuse/log DECISION is unit-tested over a real `RunResultStore` (no mock, the C8
-	 *  `resolve_run_summary` precedent); the handler's `AppHandle`/`State` injection + the `OpenerExt` invoke are
+	 *  file-launch) or one of the two (a root folder-browse), §7.7.1; both steps run in `off_the_runtime`. A failure the
+	 *  opener reports maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10 precedent), else `Ok(())`: on
+	 *  Linux a plain open reports none once its launcher has started, a missing file manager included. The refuse/log
+	 *  DECISION is unit-tested over a real `RunResultStore` (no mock, the C8 `resolve_run_summary` precedent); the
+	 *  handler's `AppHandle` injection, its way to the store and the `OpenerExt` invoke are
 	 *  SOURCE-SCAN-pinned (the C10 pattern), and the runtime shell-out through the real window is the §1.6 E2E /
 	 *  §6.6 walkthrough. Two facts stay owned by their boxes: (a) the §2.8 catalog owns the FINAL messages — the
 	 *  strings below are PROVISIONAL neutral English; (b) `kind` is the CONCRETE `ConversionErrorKind`, not the

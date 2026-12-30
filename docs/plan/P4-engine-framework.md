@@ -215,7 +215,7 @@
   > Left to P4.114: a drop that does not reach the listeners of the page.
 - [x] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 §7.7.3 · G31
   > Done when: in the release build one file, two files of one folder, a dropped folder (also with its only file two folders down), a chosen destination and a folder that cannot be written each bring the folder named above the button to the screen.
-  > No program but the file manager starts for an awkward name, a folder that is gone or a file in its place; then the button does nothing. A probe shows the same on Windows and macOS, with a harmless program in wait that the bare call starts.
+  > No program but the file manager starts for an awkward name, a folder that is gone or a file in its place. For the last two the button does nothing; for an awkward name on Linux it marks the new file where a file manager answers over D-Bus, and does nothing only where none does. A probe shows the same on Windows and macOS, with a harmless program in wait that the bare call starts.
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
   > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
@@ -253,8 +253,13 @@
   > On Linux a file whose name is no UTF-8 cannot be dropped, though §2.10.1 promises it, nor one offered as `file:/…`, as `FILE://…`, or with `localhost` or the name of this computer in its address ("Couldn't read these files", 20 of 20).
   > On Windows and macOS the drop area does not light up while a file is dragged over the window: Tauri takes these events from the page (read in the sources, to be tried). On Linux it lights up under what the window refuses as well.
   > On Windows the release opens a console window beside the app, seen in the header of the built program (subsystem 3): `main.rs` names no `windows_subsystem`. Closing it ends the app with whatever is running (not tried).
-  > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice.
-  > When nothing comes after "Open folder" (the folder is gone, or no file manager answers), the window does not say so.
+  > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice, on a drive that does not answer once for each press when it is back.
+  > When nothing comes after "Open folder" (the folder is gone, its drive or the file manager does not answer), the window does not say so.
+  > The copy of a file dropped over a link lies beside the real file, and "Open folder" shows the folder of the link, where nothing new lies.
+  > Into a chosen folder nothing is converted that was dropped through a link: each such file ends with "couldn't save the converted file to that location". The common root is taken from the path as dropped, the source from the resolved one. By the sources the same holds on Windows for every file of a network drive; `subst` shows it without a network.
+  > "Open source folder" stands on the button of a chosen folder that cannot be written. The line above it and the folder it opens are right, only the name is not (§5.3 gives it without a thought of a chosen folder).
+  > From a terminal, paths with `..` in them give the wrong common folder: it is found by comparing the text.
+  > On a Linux desktop with no program registered for folders "Open folder" can bring another installed one, and the folder's name has a say in which (read in the launchers).
   > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is).
   > `replanOutput` and `pickAndSetDestination` do not ask either: when the next files already stand on "Convert to", they get the folder of the ones given up, and after "Change destination" they are saved there too (tried in a test of the window).
   > On macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
@@ -788,6 +793,7 @@
   > In: a file skipped as already converted (§2.5) whose copy had gone to the divert folder. Today nothing says where that copy lies, and "Open folder" means the folder of the source.
   > "Open file" looks right before the call, as "Open folder" does (P4.108): nothing is handed over that is gone, was replaced or has a name the opener could read as something else.
   > On Windows the new file is to be marked in its folder (§7.7.1, not built): "Open folder" only opens it.
+  > Files from two Windows drives have no common folder, and "Open folder" does nothing (read in the sources).
 - [ ] **P4.69** [UI,RUST] Build the error / edge-state copy framework (ResultSummary + CommandError + AppFaultNotice rendering §2.8/§2.13.3 strings verbatim, residue path) · §2.8 §2.13.3 §5.7 §5.3 §5.2 §5.8 §1.12 §0.6 · G57 G33a
   needs: P4.50, P2.12, P2.19, P3.56, P3.59, P3.60, P3.68, P4.72, P4.65
   > Delta over the P3.59 ResultSummary and the P3.60 fault screens: the §5.3 CommandError slot in every state its rule names (About's is P8.9's), the DestinationBar up-front-fail `Note`, `ItemResult.lossy` and its render, and the results-list windowing. Everything else carries forward, never re-authored.

@@ -18,7 +18,7 @@
 use std::env::consts::OS;
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::domain::OpenTarget;
@@ -45,14 +45,15 @@ use crate::outcome::{ConversionErrorKind, IpcError};
 /// [Build-Session-Entscheidung: P3.51] **Live wire (the P2↔P3 §7.7 build-vs-wire split, Co-Pilot Option ①).**
 /// The wire re-key + the `resolve_open_target` id-resolution are P3.79; THIS box makes the handler live.
 /// It is AppHandle-coupled boot-glue (§1.1a; G28 signature-exempt — this crate ships no `tauri::test` mock BY
-/// DECISION): it injects the `AppHandle` (to reach the §7.7.1 opener) + the §0.4.4 `State<RunResultStore>`,
+/// DECISION): it injects the `AppHandle`, which reaches the §7.7.1 opener and the §0.4.4 `RunResultStore`,
 /// delegates the resolve/refuse DECISION to [`resolve_open_request`] (fetch the current run's paths →
 /// `resolve_open_target` → `Ok(OpenerOp)`, or the §7.7.3-refused + §7.5-logged `Err`), and on a resolved
 /// `OpenerOp` invokes `OpenerExt` — `reveal_item_in_dir` (a `Residue` reveal), `open_path` (an `Item`
-/// file-launch) or one of the two (a root folder-browse), §7.7.1. `Ok(())` on a successful shell-out; a genuine
-/// `OpenerExt` failure (no file manager / OS error) maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10
-/// precedent). The refuse/log DECISION is unit-tested over a real `RunResultStore` (no mock, the C8
-/// `resolve_run_summary` precedent); the handler's `AppHandle`/`State` injection + the `OpenerExt` invoke are
+/// file-launch) or one of the two (a root folder-browse), §7.7.1; both steps run in `off_the_runtime`. A failure the
+/// opener reports maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10 precedent), else `Ok(())`: on
+/// Linux a plain open reports none once its launcher has started, a missing file manager included. The refuse/log
+/// DECISION is unit-tested over a real `RunResultStore` (no mock, the C8 `resolve_run_summary` precedent); the
+/// handler's `AppHandle` injection, its way to the store and the `OpenerExt` invoke are
 /// SOURCE-SCAN-pinned (the C10 pattern), and the runtime shell-out through the real window is the §1.6 E2E /
 /// §6.6 walkthrough. Two facts stay owned by their boxes: (a) the §2.8 catalog owns the FINAL messages — the
 /// strings below are PROVISIONAL neutral English; (b) `kind` is the CONCRETE `ConversionErrorKind`, not the
@@ -61,19 +62,30 @@ use crate::outcome::{ConversionErrorKind, IpcError};
 /// keeps the exact `&Path` (byte-preserving), so a root whose path is no text is revealed.
 #[tauri::command]
 #[specta::specta]
-pub async fn open_path(
-    app: AppHandle,
-    target: OpenTarget,
-    store: State<'_, RunResultStore>,
+pub async fn open_path(app: AppHandle, target: OpenTarget) -> Result<(), IpcError> {
+    let opener = app.clone();
+    off_the_runtime(
+        move || resolve_open_request(&app.state::<RunResultStore>(), &target),
+        move |op| match op {
+            OpenerOp::RevealItemInDir(path) => opener.opener().reveal_item_in_dir(&path),
+            OpenerOp::OpenPath(path) => opener
+                .opener()
+                .open_path(path.to_string_lossy(), None::<&str>),
+        },
+    )
+    .await
+}
+
+/// The look at the disk, then the call, on a blocking thread (§1.1): a drive that has stopped answering holds
+/// that thread and no worker of the async runtime, which every command of the app needs.
+async fn off_the_runtime<E>(
+    look: impl FnOnce() -> Result<OpenerOp, IpcError> + Send + 'static,
+    call: impl FnOnce(OpenerOp) -> Result<(), E> + Send + 'static,
 ) -> Result<(), IpcError> {
-    match resolve_open_request(store.inner(), &target)? {
-        OpenerOp::RevealItemInDir(path) => app.opener().reveal_item_in_dir(&path),
-        OpenerOp::OpenPath(path) => app
-            .opener()
-            .open_path(path.to_string_lossy().into_owned(), None::<&str>),
-    }
-    .map_err(|_err| open_error("Could not open the requested location."))?;
-    Ok(())
+    let failed = || open_error("Could not open the requested location.");
+    let work = move || call(look()?).map_err(|_err| failed());
+    let done = tauri::async_runtime::spawn_blocking(work).await;
+    done.unwrap_or_else(|_join| Err(failed()))
 }
 
 /// The C9 resolve/refuse DECISION (§7.7.2 / §7.7.3, P3.51) — fetch the CURRENT run's off-wire
@@ -205,7 +217,13 @@ fn show_folder<'a>(
         return None;
     }
     if opens_only_as_a_folder(folder, os) {
-        return Some(OpenerOp::OpenPath(folder.to_path_buf()));
+        // On Linux some openers take a path with a separator at its end for nothing but a folder, whatever lies
+        // there by the time they look.
+        let path = match os {
+            "windows" => folder.to_path_buf(),
+            _ => folder.join(""),
+        };
+        return Some(OpenerOp::OpenPath(path));
     }
     // Compared as the disk spells them: over a link, or with another form of an umlaut, no result would lie in
     // the folder. Handed over as it was dropped: on Windows the disk's own spelling begins with `\\?\`, which a
@@ -440,6 +458,37 @@ mod c9_contract {
         );
     }
 
+    // By thread ids, as `run_in_core` is held. A handler that no longer goes through `off_the_runtime` leaves it
+    // unused, and that is red as well.
+    #[tokio::test]
+    async fn the_look_and_the_call_leave_the_runtime_free() {
+        let here = || std::thread::current().id();
+        let (looks, heard) = std::sync::mpsc::channel();
+        let calls = looks.clone();
+        let look = move || {
+            looks.send(here()).expect("the test listens");
+            Ok(OpenerOp::OpenPath(PathBuf::from("/a")))
+        };
+        let outcome = off_the_runtime(look, move |_op| calls.send(here())).await;
+        assert_eq!(outcome, Ok(()));
+        let threads: Vec<_> = heard.iter().collect();
+        assert_eq!(threads.len(), 2, "one look, one call");
+        assert!(!threads.contains(&here()), "neither on the runtime");
+    }
+
+    #[tokio::test]
+    async fn a_refusal_a_failed_call_and_a_panic_all_come_back_as_the_error() {
+        let found = || Ok(OpenerOp::OpenPath(PathBuf::from("/a")));
+        let refuses = || Err(open_error("refused"));
+        let breaks = || Ok(std::hint::black_box(None::<OpenerOp>).unwrap());
+        let opens = |_op| Ok::<_, ()>(());
+        let refused = off_the_runtime(refuses, opens).await;
+        assert_eq!(refused, Err(open_error("refused")));
+        let failed = Err(open_error("Could not open the requested location."));
+        assert_eq!(off_the_runtime(found, |_op| Err(())).await, failed);
+        assert_eq!(off_the_runtime(breaks, opens).await, failed);
+    }
+
     /// The production prefix of `system.rs` (everything before the FIRST `#[cfg(test)]`), so a needle declared
     /// here never self-matches — the C10 `production_system_source` pattern (each contract module keeps its own).
     fn production_system_source() -> &'static str {
@@ -449,18 +498,22 @@ mod c9_contract {
     }
 
     // §6.4.1 unit (G15): the C9 handler is AppHandle-coupled boot-glue (§1.1a) — a source-scan pins that it binds
-    // an `AppHandle` + a `State<RunResultStore>`, delegates to `resolve_open_request`, and invokes BOTH §7.7.1
+    // an `AppHandle`, reaches the `RunResultStore`, delegates to `resolve_open_request`, and invokes BOTH §7.7.1
     // `OpenerExt` methods (`reveal_item_in_dir` for a Residue reveal, `open_path` for an Item launch). The
     // C10 pattern: the runtime shell-out is the §1.6 E2E; here the WIRING is structurally pinned. Needles
     // `concat!`-assembled (self-match avoidance — the tokens appear only in the handler body, never the prose).
     // [Build-Session-Entscheidung: P3.51]
+    // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] the store is no argument of the handler any more:
+    // it is fetched where the look runs, in the closure that leaves the runtime.
     #[test]
     fn open_path_handler_binds_the_apphandle_state_and_invokes_the_opener() {
         let src = production_system_source();
         for needle in [
             concat!("app: App", "Handle"),
-            concat!("store: State<'_, Run", "ResultStore>"),
-            concat!("resolve_open_", "request(store.inner()"),
+            concat!(
+                "move || resolve_open_",
+                "request(&app.state::<RunResultStore>()"
+            ),
             concat!("reveal_item_in_", "dir(&path)"),
             concat!("open_", "path(path.to_string_lossy"),
         ] {
@@ -723,6 +776,23 @@ mod c9_resolution {
         for (results, marked) in [(&[real.join("b.tsv")][..], "b.tsv"), (&[], "")] {
             let marked = OpenerOp::RevealItemInDir(link.join(marked));
             assert_eq!(show_folder(&link, results, "macos"), Some(marked));
+        }
+    }
+
+    // Held as text: for Rust `/a` and `/a/` are the same path.
+    #[cfg(unix)]
+    #[test]
+    fn linux_alone_gets_a_folder_with_a_separator_at_its_end() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let bare = dir.path().display().to_string();
+        for (folder, os, text) in [
+            (dir.path(), "linux", format!("{bare}/")),
+            (dir.path(), "windows", bare),
+            (Path::new("/"), "linux", "/".to_owned()),
+        ] {
+            let shown = show_folder(folder, &[], os);
+            let opened = format!("Some(OpenPath({text:?}))");
+            assert_eq!(format!("{shown:?}"), opened, "{os}");
         }
     }
 
