@@ -2,10 +2,10 @@
 
 You get the box file, its spec sections, the change, the finished results of the checks and one of the looks below. In
 the last pass you answer *promise*, *failure* and *tests*, and *guard* where the page says yes; *attack* only when your
-order names it. You are not told what others found: in the folder of the box you open only the page, `machine.md` and
-your order. Do not repeat the checks to see them green again; ask what they do not show. You change nothing that is
-delivered. Whatever your look: read what goes public for what `CLAUDE.md` §5 keeps out. What you run, trial tests too,
-you run in your own working copy and container.
+order names it. You are not told what others found: in the folder of the box you open only the page, the text of the
+pull request, `machine.md` and your order. Do not repeat the checks to see them green again; ask what they do not show.
+You change nothing that is delivered. Whatever your look: read what goes public for what `CLAUDE.md` §5 keeps out. What
+you run, trial tests too, you run in your own working copy and container.
 
 - **Promise.** Does the page keep all that the box's line in the plan demands, and is a *no* to *attack* or *guard* in
   its first line right for what the change touches (build-loop §6)? Does the program now do what the page says, the way

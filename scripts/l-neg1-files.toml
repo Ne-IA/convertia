@@ -72,9 +72,9 @@ patterns = [
   "src-tauri/capabilities/**",    # the locked Tauri capabilities / permissions allowlist
   "src-tauri/engines.lock",       # the pinned bundled-engine digests (the §3.7.2 home, landed P4.56.1; patterns are root-anchored, so the path is spelled in full)
 
-  # --- the docs that DEFINE the gates + the process (incl. the reviewer-rubric block) ---
+  # --- the docs that DEFINE the gates + the process (incl. the role cards) ---
   "docs/security/**",             # security-concept.md + build-gates.md (the Gnn catalogue)
-  "docs/process/**",              # build-loop.md / test-strategy.md / roles-and-escalation.md / vuln-response.md / the reviewer rubric
+  "docs/process/**",              # build-loop.md / test-strategy.md / roles-and-escalation.md / vuln-response.md / the role cards
 ]
 
 # --- Loop-tool escapes: the only uncaged files under scripts/ ---

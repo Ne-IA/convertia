@@ -1,9 +1,10 @@
 # CLAUDE.md: ConvertIA
 
 > What every session and every subagent must know about this repo. How we work is in
-> [`build-loop.md`](docs/process/build-loop.md), one card per role in [`roles/`](docs/process/roles/). The owner's
-> general rules, which lie outside this repo, apply where this file is silent; what they say on web projects does not
-> apply here.
+> [`build-loop.md`](docs/process/build-loop.md), one card per role in [`roles/`](docs/process/roles/). Whoever
+> contributes from outside, with an agent too, goes by [`CONTRIBUTING.md`](CONTRIBUTING.md) instead. The owner's general
+> rules, which lie outside this repo, apply where this file is silent; what they say on web projects does not apply
+> here.
 
 **Order of truth:** SSOT > spec > security and process docs > plan > code > conversation. The higher one wins, and the
 lower one is corrected, never silently.
@@ -75,8 +76,8 @@ One leading session steers fresh subagents.
 - **(d)** Every required check is green, and none was weakened, skipped or bypassed for it.
 - **(e)** The last pass of review proved nothing that belongs to the box, and no finding is open.
 - **(f)** A decision the spec did not make stands in the spec, with its reason.
-- **(g)** A new program, library or font has its row in `engines.lock`, its licence text and, where the licence asks for
-  it, its source offer.
+- **(g)** A new bundled program, library or font has its row in `engines.lock`, its licence text and, where the licence
+  asks for it, its source offer.
 - **(h)** A new way in or out (a kind of input, a program, a socket, a permission, a stored key, an automation) has its
   row in spec §0.11 and in the security concept, with the check that guards it.
 
@@ -113,8 +114,9 @@ One leading session steers fresh subagents.
 
 **The cleanest, most complete, most professional solution for the work at hand wins over token cost, speed and
 pragmatism.** Fully built, no stub, no shortcut, no known defect left. Scope bounds it, not quality: an improvement
-outside the work at hand becomes its own box. Of two professional options take the simpler one. **Review has no limit:**
-it runs until a full pass with fresh eyes proves nothing that belongs to the box.
+outside the work at hand becomes its own box. Of two professional options take the simpler one, never the cheaper one
+for its price. **Review has no limit:** it runs until a full pass with fresh eyes proves nothing that belongs to the
+box.
 
 ## 7. Stack
 

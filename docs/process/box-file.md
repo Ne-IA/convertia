@@ -1,7 +1,7 @@
 **ID Title** · small | large · kind: program | words | versions | checks · attack: yes | no · guard: yes | no
 <!-- The line above is always the first one. ID is the number of the box in the plan, for a repair of versions the number of
 its advisory, for the monthly round its month (`2027-01`). At most 40 lines and 800 words: an own box that has its line
-in the plan is named by its number alone. The page becomes the first comment of the draft pull request: public, so no
+in the plan is named by its number. The page becomes the first comment of the draft pull request: public, so no
 local path or name. Beside it, never public: `orders/`, `machine.md` with the results of the checks, one report per look
 with its evidence in a folder of the same name, one sorting per pass. -->
 
@@ -15,7 +15,7 @@ it. For a check: the planted violation that turns a required check red.
 **Expected size:** … new lines of program (no comments, spec or generated files), … of tests (this number stays; what it
 came to is added behind it) · new part, program, dependency (with the answers of `maintainer.md` 5) or permission: none |
 which, with its row
-**Needs first:** nothing | the box its branch stands on. It gets ready only when that one has landed
+**Needs first:** nothing | the box its branch stands on. Its pull request is marked ready only when that one has landed
 
 **Spec:** the sections that bind, by number and heading · the sentence that changes
 **Dangers of this promise** (at most five, each with the test that would catch it)

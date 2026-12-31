@@ -202,8 +202,8 @@ def evaluate_deny(cfg: object, audit_ignores: set[str]) -> list[str]:
         problems.append(f"[licenses].confidence-threshold ({ct!r}) is below the {MIN_CONFIDENCE} floor - "
                         "a low-confidence license detection must fail closed, not silently pass")
     if licenses.get("exceptions"):
-        problems.append("[licenses].exceptions is non-empty - a per-crate license exception must be added "
-                        "HERE (the frozen expectation), in a pull request of its own, with a box-id + its reason")
+        problems.append("[licenses].exceptions is non-empty - a per-crate license exception needs its frozen "
+                        "expectation built HERE first, in a pull request of its own, with a box-id + its reason")
 
     # [advisories]: v2 + yanked deny + ignore reconciliation with cargo-audit
     if advisories.get("version") != 2:

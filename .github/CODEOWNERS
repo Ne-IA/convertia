@@ -5,7 +5,7 @@
 /.github/ @ch4ngo88
 /scripts/ @ch4ngo88
 /xtask/ @ch4ngo88
-# From P4.106 on, and only the runner: the flows of the single boxes, in tests/app-flows/, are free on purpose
+# Only the runner: the flows of the single boxes, in tests/app-flows/, are free on purpose
 /tests/app-run/ @ch4ngo88 # precaution
 /tests/g53-fixture/ @ch4ngo88
 /lefthook*.* @ch4ngo88

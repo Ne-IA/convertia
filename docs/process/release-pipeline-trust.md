@@ -119,7 +119,7 @@ hop checks that the repo's hooks directory holds nothing but git's `*.sample` fi
 signature and the parent line. The pre-push on the signed commits and the push from the signer
 repo are the landing path of [build-loop.md](build-loop.md) Step 6.
 
-**Distinct from the spec §6.7.1 DCO posture — no conflict.** §6.7.1's
+**Distinct from the spec §6.8 DCO posture — no conflict.** §6.8's
 `Signed-off-by` is *requested-not-required text* on **external contributors' commits**
 ("CI does not hard-block"). Leg 3 is the **signing hop's cryptographic signature** on the
 project's **own** release tags — a different artifact, a different actor. They coexist.
@@ -250,8 +250,8 @@ pre-push gate **G71** audits.
   `main` branch-protection config), **G56b**
   (the `v*` release-tag trust gate, legs 1/2/3):
   [`../security/build-gates.md`](../security/build-gates.md).
-- The lane definitions + the signing-runner host-isolation: spec **§6.7.1** (Lane A /
-  the DCO posture) + **§6.7.2** (Lane B / the signing job)
+- The lane definitions + the signing-runner host-isolation: spec **§6.7.1** (Lane A) +
+  **§6.7.2** (Lane B / the signing job)
   ([`../spec/06-build-test-release.md`](../spec/06-build-test-release.md)).
 - The L(-1) set (the CI planes that hold the allowed-signers file) + principle 11 (host isolation):
   security-concept **§2** ([`../security/security-concept.md`](../security/security-concept.md)).

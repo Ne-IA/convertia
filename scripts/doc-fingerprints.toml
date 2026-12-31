@@ -48,5 +48,5 @@ describes = [
   "build-gates.md G71 row (the cage categories, the escape rule and the monotone rule)",
   ".github/CODEOWNERS (names every caged file)",
 ]
-fingerprint = "sha256:40a8ad5b8b785526980a706d9920967cc82d57a230d615fc2f693be459fff78b"
+fingerprint = "sha256:74fcd6ae68586314c63b975469ed79ac865aaa9ea33117f346303562b795b190"
 # ^ Re-blessed at every cage edit; the commit body records what was re-verified.

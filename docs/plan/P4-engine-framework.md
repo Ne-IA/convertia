@@ -211,7 +211,7 @@
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
 - [ ] **P4.120** [CI] Hold an advisory against what a change brings, not against every pull request · §6.3.4 · G17 G18
-  > Done when: a new advisory or a yanked package turns the daily run red and opens an issue, a pull request answers only for what its own lock files change, and a release checks everything again. Today each one stops every pull request, the app's too. Protected files.
+  > Done when: a new advisory or a yanked package turns the daily run red, a pull request answers only for what its own lock files change, and a release checks everything again. Today each one stops every pull request, the app's too. Protected files.
   > From then on an advisory on a tool that only checks may wait 7 days when it is high or critical, otherwise 30; one on what we ship or build with never waits.
   > "Keeps pull requests from turning green" goes out of build-loop §3, `maintainer.md` 2 and `when-something-breaks.md`, and with it what `blocks-app` says of this box (protected).
   > In the daily run each advisory check (RustSec, OSV, `cargo-deny`) runs whatever the others found.
@@ -239,7 +239,7 @@
   > A step turns red when GitHub cannot read a line of `.github/CODEOWNERS`, a line lacks the owner's name or meets no file without the mark for a precaution, a protected name differs from its pattern in the case of a letter alone, or a workflow calls a script no line names.
   > What to do when the session's key is stolen stands in `when-something-breaks.md`: who shuts it off, how, and what is looked through then. The danger gets its row in §0.11 and in the security concept.
   > In both T16 is closed, because the session's access then does no more than its work needs, and T15 counts as covered. The first line of `.github/CODEOWNERS` goes.
-  > The one secret of the repository moves into a workflow of its own that only `main` can start; the owner enters it anew in the same sitting as the rest. With a No that part stays, as a box of its own.
+  > The one secret of the repository moves into a workflow of its own that only `main` or a release tag can start; the owner enters it anew in the same sitting as the rest. With a No that part stays, as a box of its own.
   > It needs the owner for about twenty minutes in the browser: the access, the new rule and the secret. Until he has the time the next boxes go on; with a No it closes unbuilt, and he goes on merging what is protected himself, and from P4.112 on everything else too.
 - [ ] **P4.121** [RUST] Let a bundled program on Linux read its source and write its result, and nothing else · §2.12.3 §2.14.1 §2.14.2 · G42 G42b
   > Done when: on Ubuntu with its factory setting, which `ci` leaves on for this run, a program under our lock reads its source and its own folder and writes its result, while a file beside the source and the network stay closed. Both Landlock grants of P4.37 come here. Protected files.
@@ -251,7 +251,7 @@
   > It changes §6.4.6 in the open: this run needs one driver for all three OS from the start, and P4.125 takes it to Windows and macOS.
   > The runner lies in `tests/app-run/` (protected), the flow of each box in `tests/app-flows/` (free on purpose).
   > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
-  > The same run can be started by hand for one probe on one system that is named then; P4.125 adds Windows and macOS to it, the oldest Mac GitHub offers among them.
+  > The same run can be started by hand for one probe on one system that is named then.
 - [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
   > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
   > It changes §2.5.1 in the open: the key there sees neither of the two.
@@ -260,6 +260,7 @@
   > Done when: the runs of P4.106 and of the boxes ticked since go through the window on Windows and macOS in every pull request, and each planted break that can happen on those systems turns the run red there. Protected files.
   > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it.
   > On Windows this run and the file tests of `ci` work on NTFS, as users have it.
+  > The run started by hand goes there too, the oldest Mac GitHub offers among them.
 - [ ] **P4.122** [BUILD,CI] Put pandoc, its checksum verified, beside the built app · §3.3.2 §3.7.2 §3.8 · G37
   > Done when: pandoc starts on the three OS from verified bytes, a wrong checksum turns the run red, and its licence text and the offer of its source lie beside it. Protected files.
   > Until the packaging boxes pandoc lies beside the built app and nowhere else: an `externalBin` entry stops every Rust build that lacks the file, a staging row stops the plan job of `ci`, and `stage-engines` knows one path per archive where pandoc has four (measured).
@@ -268,7 +269,7 @@
   needs: P4.106, P4.125, P4.121, P4.122
   > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
   > To settle here, in the open: §04/documents.md#md-markdown embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
-  > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs`, `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
+  > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs` (its pointer from an `unreachable!` to CLAUDE.md goes too), `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
   > `check-sast` asks for pandoc's `--sandbox` only once P7.25 is ticked: that row wakes with this box (protected file).
 - [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
   needs: P4.112
@@ -372,7 +373,7 @@
 - [ ] **P4.56** [BUILD] Build the `engines.lock` schema + the `cargo xtask sbom` two-layer merge scaffold + the engine-source allow-list gate (CycloneDX 1.5, purl+SHA-256 rows) · §3.7.2 §6.3.1 §3.7.1 §3.8 · G35 G35a G35b G37
   needs: P0.7.1
   l-neg1: none
-  > Scope: the §3.7.2/§6.3.1 scaffold, tooling and schema only (per-engine rows land from P4.112 on, finalized in P10), as three independently failing sub-boxes: the schema (P4.56.1), the `xtask sbom` tool (P4.56.2) and the allow-list gate (P4.56.3, an owner act whose uncaged `lock.rs` half is P4.94).
+  > Scope: the §3.7.2/§6.3.1 scaffold, tooling and schema only (per-engine rows land from P4.112 on, finalized in P10), as three independently failing sub-boxes: the schema (P4.56.1), the `xtask sbom` tool (P4.56.2) and the allow-list gate (P4.56.3; its `lock.rs` half is P4.94).
   - [x] **P4.56.1** [BUILD] Build the `engines.lock` schema (mandatory `purl`+CPE-where-one-exists + per-artifact SHA-256, one row per staged `.so`/`.dll`/`.dylib`, T3a) · §3.7.2 §6.3.1 · G35
     needs: P0.7.1
     > Delivered: 5c24664
@@ -390,13 +391,13 @@
     > Pin facts (measured): cargo-cyclonedx 0.5.9 ships linux/macOS as `.tar.xz`, which `scripts/install-gate-tools` does not extract, so the pin act adds a `tarxz` `asset_kind` with its `g24-install-gate-tools` extract leg (corroboration: the GitHub attestation) or uses `cargo install --locked` with a re-blessed G35 row naming `cargo-cyclonedx@<ver>`.
     > cdxgen is a `raw` row, never a devDependency (that would add its tree to `pnpm-lock.yaml`, which G17 audits and G36b licence-scans, so no `package.json` floor row); its `.sha256` is same-origin and carries no attestation, so the row needs a second independent origin or an honest RESIDUAL line.
     > Invocation `cdxgen -t js --no-recurse --spec-version 1.5` (its own default is 1.7); `--required-only` is decided at the fill against §6.3.1 and G36b, escalated if they disagree. The pin act discharges §6.3.1's `[DEFER: verify]` with the pinned version's default specVersion (its `--spec-version` doc comment).
-  - [!extern] **P4.56.3** [GATE] Build the committed engine-source allow-list gate — every `engines.lock` URL on an allow-listed origin of its engine, independence per the §3.8 origin model · §3.8 §3.7.2 · G37 G24
+  - [ ] **P4.56.3** [GATE] Build the committed engine-source allow-list gate — every `engines.lock` URL on an allow-listed origin of its engine, independence per the §3.8 origin model · §3.8 §3.7.2 · G37 G24
     needs: P4.56.1, P0.7.3, P4.94
-    > Owner act (L(-1)); P4.89 needs it, so it lands as its own act, not with the P4.81 caged tails. It executes the §3.8 engine-source allow-list with its *Origin model* and *Independence by acquisition mode*; the uncaged `lock.rs` half is P4.94.
+    > Protected files: the owner merges it. P4.89 needs it, so it lands on its own, not with the P4.81 tails. It executes the §3.8 engine-source allow-list with its *Origin model* and *Independence by acquisition mode*; the `lock.rs` half is P4.94.
     > Caged deliverables: `scripts/check-engine-sources`; the committed allow-list under `scripts/` (e.g. `scripts/engine-sources.toml`, caged by `scripts/**`), seeded with the §3.8 origins, which P4.89 (b) widens with its rows; its G24 self-test `g24-check-engine-sources.py`; the Lane-A `ci.yml` wiring; the `engines.lock` header re-bless (the clause that assigns origin independence to this gate).
     > Self-test legs: an off-allow-list origin fails; a same-URL-twice and a same-host `mirrors` pair each fail; a `mirrors` row whose `corroboration_urls` all sit on `upstream_url`'s host fails; a `signed-repo` row and a from-source row with a same-host signature pass; the clean tree passes. The gate re-runs as each P5–P7 row lands (vacuous on an empty manifest).
     > Docs sync in the act: the G37 row's allow-list sentence gains the transport-set and pairwise-independence wording, pluralizes "corroboration URL" to the `corroboration_urls` field and scopes its "pin URL and corroboration URL ... on independent origins" to the per-mode reading; security-concept T3 names the allow-list without its mechanics, so it takes no edit.
-    > Same act, uncaged: `scripts/fetch-engine-assets` re-points onto the committed artifact (`group_plans` and the `--source` plan builder read each engine's provenance ∪ transport sets) and moves its three `netloc` comparisons, `assert_fetchable_url`'s included, to `hostname`; decide the port rule explicitly.
+    > Same change: `scripts/fetch-engine-assets` re-points onto the committed artifact (`group_plans` and the `--source` plan builder read each engine's provenance ∪ transport sets) and moves its three `netloc` comparisons, `assert_fetchable_url`'s included, to `hostname`; decide the port rule explicitly.
     > Same act, caged: `g24-fetch-engine-assets.py` and its `.legs` re-pin the derivation-equality, off-row-URL and off-allow-list-message legs to the artifact, add a leg that tells a hostname from a netloc comparison, and re-bless every `--selftest` leg name the re-point renames or removes (the monotone pin does not cover a rename).
     > Out of scope: the G37 signing-key half (key material, home, verifier binding, cross-check leg) is P4.89 (a)'s; this act adds no placeholder for it, does not duplicate `verified_with`, and leaves the G37 keyring clause untouched. Today each row carries `from_source.signing_key_fingerprint`, and `scripts/compile-engine-asset` verifies against the runner's ambient keyring.
     > Until it lands, the fetch hop check admits only the row-named hosts (fail-closed).
@@ -459,7 +460,7 @@
 - [ ] **P4.40** [BUILD,RUST] Build the §3.4.4a `engines.lock` `available` boolean → `PatentDisposition` parse→map flow · §3.4.4a §3.2.2 · G35 G37
   needs: P4.39, P4.3, P4.56.1
   l-neg1: none
-  > Keep the edge on the schema sub-box P4.56.1, never the parent: the SBOM tool and the allow-list gate are no inputs of this flow, and `needs: P4.56` would park it behind P4.56.3's owner act.
+  > Keep the edge on the schema sub-box P4.56.1, never the parent: the SBOM tool and the allow-list gate are no inputs of this flow, and `needs: P4.56` would put it behind P4.56.3.
   > Builds §3.4.4a as written there (the `codec` key and its two validator laws, the absent-row defaults, the one compile-time embed, the parse→map flow before any `capabilities()` call): `EngineRow.codec` (`CodecKey`; wire tokens the §3.2.2 `PatentDisposition` field names), each law its own `LockViolation`, the map, and the embed in place of `registry.rs::resolved_patent_disposition()`.
   > The P4.94 real-manifest leg reads the same embed const; whichever of the two boxes lands first creates it. The C3 offer marking is P4.92's; `EngineHealth.unavailable_targets` mirrors it (P4.45).
   > As the first production reader of `engines.lock`, this box promotes `toml` from `[dev-dependencies]` to `[dependencies]`; its floor row exists (a floor is keyed by crate, not dep-kind), so none is added. The same commit re-cuts the §0.8 `toml` row's "dev-only" parenthetical and the `src-tauri/Cargo.toml` `[P4.19]` DEV-ONLY comment.
@@ -684,7 +685,7 @@
   > The door serves P4.60.1/.2/.4/.5, P4.56.2 and P4.58; P4.56.2, first in build order, builds the façade, the feature and the xtask dependency, and later readers extend its exports.
   > Matrix reading per the §04 README *Matrix cell grammar*: a category matrix is the first pipe table under `## Source → target matrix` of the six category files; a label drops `**` and any footnote mark and resolves through one label table shared with the `covers` reader (e.g. `MPG/MPEG`→`Mpeg`, `3GP`→`ThreeGp`); an unresolvable label or a cell outside the grammar FAILS.
   > A diagonal cell is excluded whatever it holds (the video matrix is not square); cross-category pairs encode per §6.4.5 *Two pair encodings*; the all-platform-`unavailable` exclusion reads §3.4.4a `EngineRow::available` (no such row in P4, so the set is empty).
-  > Caged half (G71): the P4.95 owner act, which P4.80 needs, lands `scripts/check-corpus-coverage.rs`, every sub-box's G24 self-test under `scripts/gate-selftests/`, each gate's Lane-A `ci.yml` wiring, and the xtask `[[bin]]` entry (cargo rejects a `[[bin]]` whose `path` is absent).
+  > Protected half: P4.95, which P4.80 needs, lands `scripts/check-corpus-coverage.rs`, every sub-box's G24 self-test under `scripts/gate-selftests/`, each gate's Lane-A `ci.yml` wiring, and the xtask `[[bin]]` entry (cargo rejects a `[[bin]]` whose `path` is absent).
   > The Loop builds everything cage-free (the parsers, the guard modules, `xtask/src/lib.rs`, `tests/` fixtures); P4.60 and its sub-boxes flip `[x]` on their Loop halves.
   > The caged bin reaches the parsers as `pub` items of the xtask library and keeps the bijection logic (the union of `covers`, both directions, the `harness_fixture` exception).
   > The required-pair enumeration (cell classification plus the diagonal, `out` and unavailable exclusions) is a `pub` item of `xtask/src/lib.rs`, called by that bin and the P4.61 generator; the caged G24 self-test drives it over planted fixtures from outside, landing with P4.95.
@@ -1076,15 +1077,15 @@
   > (b) §2.6.2's trigger table gains the staged-copy row, whose triggers this box decides. §2.14.2 stays as it is.
   > §3.5.0 step 3 is a stale citation, not a rival clause: §2.14 is the single temp-lifecycle owner, its per-item carve-out specialises the general kind-2 rule, and §2.14.4/§1.10 compute from it. The plan follows the per-item model.
 
-## The P4.34 link-input acquisition — the `[!extern]` prerequisite the P4.34 hard-stop surfaced
+## The P4.34 link-input acquisition — the prerequisite the P4.34 hard-stop surfaced
 
 > Authored by the **Co-Pilot** on the Build-Loop's roles §4(d)+(g) hard-stop at P4.34 (the
 > P4.26 → P4.38 → P4.37 → P4.35 → P4.34 DECISION-C chain); max+1 convention. Its own section because the
 > P4.34 box above is what it unblocks, and the sweep section below stays the file's last.
 
-- [!extern] **P4.89** [BUILD,CI] Establish the imgworker's minimal PNG link closure — §3.8 anchors, rows, per-triple compile legs, consumer verify, reader · §3.8 §3.7.2 §6.1.3 · G37 G71 G31
+- [ ] **P4.89** [BUILD,CI] Establish the imgworker's minimal PNG link closure — §3.8 anchors, rows, per-triple compile legs, consumer verify, reader · §3.8 §3.7.2 §6.1.3 · G37 G71 G31
   needs: P4.56.3, P4.56.2, P4.99
-  > Owner act (L(-1): `engines.lock`, `.github/**`, the allow-list) acquiring the minimal PNG closure P4.34 links, libvips curated without a PDF loader or svgload; the rest is P5's. Probes first (§3.8, §6.1.1): the per-input anchor survey, the (a′) byte-stability probe, the mingw closure build.
+  > Protected files (`engines.lock`, `.github/**`, the allow-list): the owner merges it. It acquires the minimal PNG closure P4.34 links, libvips curated without a PDF loader or svgload; the rest is P5's. Probes first (§3.8, §6.1.1): the per-input anchor survey, the (a′) byte-stability probe, the mingw closure build.
   > (a) Each input's §3.8 `from_source.anchor` variant (built by P4.99), by §3.8's preference order; its keys, signers and corroboration records join the allow-list in the same act.
   > (a′) The §3.8 link-input output anchor: (i) per-triple output hashes, or (ii) the consuming job's own compile from the verified `.src` entries, whose per-run record `compile-engine-asset` writes and P4.34 checks.
   > (b) Per-triple rows with `supplier` and allow-listed origins, the vendored licence texts with a regenerated `THIRD-PARTY-LICENSES.txt`/`NOTICE`, and the first `libvips.configure.flags` line (`compile-engine-asset --check` binds both); one triple per commit after local Docker validation (Linux, mingw), macOS last.
@@ -1143,17 +1144,17 @@
   > Scope: `engines::tests::the_watchdog_reap_leaves_no_orphaned_descendant` failed once, on the run right after a `cargo fmt` + full rebuild, and passed in isolation and in 8 consecutive full-suite runs; the suspected mechanism is its real 10 s wall-clock watchdog trigger under CPU contention (three sibling tests park `spawn_blocking` workers ~150 ms).
   > In: no wall-clock guess decides the outcome: the trigger runs on an injected clock or is armed off an event the test observes (test-strategy §7). Out: the real-subprocess reap and the no-orphan heartbeat assertions stay; a changed assertion carries the G70 `[Test-Change]` tag (test-strategy §8).
 
-## The P4.60 caged corpus-coverage gate — the owner act the P4.80 exit gate needs
+## The P4.60 caged corpus-coverage gate — what the P4.80 exit gate needs
 
 > Authored by the **Co-Pilot** from the test-strategy §11.4 pre-fill audit: the caged half of P4.60,
 > top-level and a precondition because P4.80 executes the bijection guard it lands; max+1 convention.
 
-- [!extern] **P4.95** [BUILD,CI] Land the P4.60 caged corpus-coverage gate — `scripts/check-corpus-coverage.rs`, its `[[bin]]` entry, the P4.60-family G24 self-tests and the Lane-A wiring · §6.4.3a · G22 G61 G15 G24
+- [ ] **P4.95** [BUILD,CI] Land the P4.60 caged corpus-coverage gate — `scripts/check-corpus-coverage.rs`, its `[[bin]]` entry, the P4.60-family G24 self-tests and the Lane-A wiring · §6.4.3a · G22 G61 G15 G24
   needs: P4.60
-  > Every deliverable is caged (`scripts/check-*`, `scripts/gate-selftests/**`, `.github/**`; G71), so the Co-Pilot lands it under owner-ack as one act, the P4.56.3 shape: the bin and its `[[bin]]` entry, the G24 self-tests of P4.60 and P4.60.1/.2/.4/.5 (with the planted positive for the shared `xtask/src/lib.rs` enumeration) and the Lane-A `ci.yml` wiring.
+  > Every deliverable is a protected file (`scripts/check-*`, `scripts/gate-selftests/**`, `.github/**`), so the owner merges it, as one change, the P4.56.3 shape: the bin and its `[[bin]]` entry, the G24 self-tests of P4.60 and P4.60.1/.2/.4/.5 (with the planted positive for the shared `xtask/src/lib.rs` enumeration) and the Lane-A `ci.yml` wiring.
   > It is a precondition, not a P4.81 tail, because P4.80 `needs:` it to execute the §6.4.3a guard. The same act lands the P4.60 G22 posture's gate-status/gate-planes touches and the P4.60.5 gate-status.md row with its `KAT_PENDING` map, because those postures start with its wiring.
   > It also reconciles the build-gates G61 row's bootstrap annotation and delete-a-default self-test leg to the P4.60.2 predicate, because it lands that self-test. The P4.60.3 self-test is delivered and not part of it.
-  > The Loop halves (the xtask tasks, the `xtask/src/lib.rs` parsers and enumeration, the fixtures) are P4.60's; the loop skips and collects this box.
+  > The other halves (the xtask tasks, the `xtask/src/lib.rs` parsers and enumeration, the fixtures) are P4.60's.
 
 ## The G17 JS advisory leg — the owner act the JS graph never had
 

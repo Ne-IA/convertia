@@ -159,8 +159,8 @@ def main(argv: list[str] | None = None) -> int:
             rc, _ = git("merge-base", "--is-ancestor", "origin/main", "HEAD")
             if rc != 0:
                 fail("push-from-stale-base: origin/main is NOT an ancestor of HEAD "
-                     "(your branch is behind origin/main - merge main into it, with the landing tool where there is "
-                     "one; never rebase a pushed branch)")
+                     "(your branch is behind origin/main - take over main with the landing tool or GitHub's Update "
+                     "branch; never rebase a pushed branch)")
                 problems += 1
 
     if problems:

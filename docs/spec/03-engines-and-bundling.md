@@ -134,7 +134,7 @@ Every v1 `(source → target)` pair is satisfied by **exactly one** engine in
 **one** invocation — **no multi-step/chained conversions in v1** (a `A→(X)→B`
 pipeline is out). Every `04-formats/*` file has already proven its cells obey this
 (images' `HEIC↔AVIF` resolved via vips `heifsave compression=hevc|av1`; documents'
-`DOC/RTF→markup` reassigned to LibreOffice because pandoc can't read them;
+`DOC→markup` reassigned to LibreOffice because pandoc can't read it;
 spreadsheets' `CSV↔TSV` carved out to the native engine). **Reachability audit
 (this section's job): every non-`out`, non-diagonal cell across all six category
 files maps to a single engine — verified, no pair is left reachable only by
@@ -1408,9 +1408,8 @@ proves the structural half; a §0.11 T11 runtime check covers the rest, and the 
   passes `--resource-path <the item's working directory>`, never a user or home
   directory (G29 (b)).
 - **Reader limits honored (not re-decided):** pandoc **cannot** read legacy binary
-  `.doc` and has gaps reading RTF → those down-conversions are **not** assigned to
-  pandoc (documents.md reassigns them to LibreOffice); the registry (§3.2) never
-  hands pandoc a `.doc`.
+  `.doc` → those down-conversions are **not** assigned to pandoc (documents.md
+  reassigns them to LibreOffice); the registry (§3.2) never hands pandoc a `.doc`.
 - **Network / file-read restriction `[DECIDED — always-on `--sandbox`]`:** every pandoc
   invocation runs with **`--sandbox`** (pandoc ≥2.15), which confines readers/writers to
   the file(s) named on the command line and **blocks all network access and file-system
@@ -1657,7 +1656,7 @@ source where required), so the MIT core stays clean.
 | Engine/component | Licence | Linked into MIT core? | Mechanism that keeps MIT clean |
 |---|---|---|---|
 | ConvertIA orchestrator + native CSV/TSV | MIT | — | it *is* the core |
-| **libvips** + **librsvg** | **`LGPL-2.1-or-later`** (both) | **NO — inside the separate image-worker process** (§3.5.5), where they may be **statically** linked (aggregation, not a link into the MIT core); never linked into the MIT core | LGPL §6 satisfied by aggregation (separate process) **+** the relinkable-source bundle the static image-worker ships (§6.1.3 carve-out ii / §3.6.2); we ship the LGPL libs + their source/offer (§3.7). **No LGPL is linked into the MIT core** (where one ever is, it must be a shared object — §6.1.3 carve-out i). librsvg is the `librsvg` crate compiled into the worker: a crate-scoped cargo-deny `LGPL-2.1-or-later` exception lands with it (G18), and G53 keeps it out of the core's closure |
+| **libvips** + **librsvg** | **`LGPL-2.1-or-later`** (both) | **NO — inside the separate image-worker process** (§3.5.5), where they may be **statically** linked (aggregation, not a link into the MIT core); never linked into the MIT core | LGPL §6 satisfied by aggregation (separate process) **+** the relinkable-source bundle the static image-worker ships (§6.1.3 carve-out ii / §3.6.2); we ship the LGPL libs + their source/offer (§3.7). **No LGPL is linked into the MIT core** (where one ever is, it must be a shared object — §6.1.3 carve-out i). librsvg is the `librsvg` crate compiled into the worker: a crate-scoped cargo-deny `LGPL-2.1-or-later` exception lets it in (G18), and G53 keeps it out of the core's closure |
 | **libheif** + **libde265** | **`LGPL-3.0-or-later`** (both) | NO — inside the image-worker process (§3.5.5), static-link-as-aggregation OK | as above (aggregation + relinkable-source bundle, §6.1.3 carve-out ii). **Per-component SPDX ids are split out** (libvips/librsvg = `LGPL-2.1-or-later`; libheif/libde265 = `LGPL-3.0-or-later`) so §3.7.2 emits the **correct distinct SBOM rows** rather than a lumped "LGPL-2.1/3.0" |
 | **libaom / dav1d / kvazaar** (built into libheif) | libaom `BSD-2-Clause AND LicenseRef-AOMPL-1.0`; dav1d `BSD-2-Clause`; kvazaar `BSD-3-Clause` | link OK | BSD permissive; libaom's `PATENTS` (AOM Patent License 1.0, no registered SPDX id → `LicenseRef-AOMPL-1.0`, §6.3.3 carve-out) is carried in the SBOM/NOTICE alongside the BSD-2 text (§3.7) |
 | **libimagequant** (PNG/GIF palette quantisation) — **BSD-2-Clause `lovell/libimagequant` v2.4.x fork ONLY** | **BSD-2-Clause** (the frozen `lovell/libimagequant` v2.4.x fork). **Upstream 4.x is GPLv3-or-commercial and MUST NOT ship** — if a GPL-leg 4.x build slipped in it would taint the LGPL image-worker (the §6.1.3/§6.3.3 COPYRIGHT-text assertion fails the build on that). | link OK (inside the image-worker) | BSD permissive; **the v2.4.x BSD fork** vendored/linked inside the image-worker process, not the MIT core |

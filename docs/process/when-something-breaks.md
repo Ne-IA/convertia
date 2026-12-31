@@ -18,12 +18,12 @@
   then.
 - **Two readers contradict each other.** A fresh Prover, with a run.
 - **A pull request of a stranger or a bot.** It is never merged. A bot's is redone in the monthly round. A stranger's is
-  built again as our own box or not at all: with **attack**, with the author's `Co-authored-by` and `Signed-off-by` as
-  the last lines of the pull request, and onto `main` only with the owner's approval. **Nothing of a stranger's is
-  pushed** before the look *attack* has read it whole, workflows, build scripts and tests first: on a branch of ours it
-  runs on GitHub with what the repository keeps there. Read it with `gh pr diff`, never check it out here. On the
-  stranger's own pull request `ci` starts only on the owner's click, after the same reading. Code that does not fit MIT
-  is refused.
+  built again as our own box or not at all: with **attack**, with the author's `Co-authored-by` in the commit and
+  `Signed-off-by` in the text of the pull request, and onto `main` only by the owner's own click. **Nothing of a
+  stranger's is pushed** before the look *attack* has read it whole, workflows, build scripts and tests first: on a
+  branch of ours it runs on GitHub with what the repository keeps there. Read it with `gh pr diff`, never check it out
+  here. On the stranger's own pull request `ci` starts only on the owner's click, after the same reading. Code that does
+  not fit MIT is refused. The owner answers the pull request and closes it.
 - **The container engine hangs.** End your own runs, start nothing new, and never restart it yourself. Tell the owner,
   and do what needs no container.
 - **GitHub cannot be reached.** Work goes on in the container, and nothing lands. The traffic light counts as unread and

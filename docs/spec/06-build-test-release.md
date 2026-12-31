@@ -1015,6 +1015,8 @@ presentations + cross-category extract-audio/to-GIF), against the §6.4.5 corpus
 - **Patent-gapped pairs (§3.4):** on a platform where §3.4 marks a target
   unavailable, the integration test asserts the target is **absent/disabled** (not
   attempted) rather than failing — honest unavailability, not a test failure.
+- **The other points of §6.5.1** (2, 5 and 6) are tried on the same pair; 6 is met where our
+  own core does the work.
 
 #### 6.4.3a Corpus↔pair bijection guard (the non-circular gate, made concrete) `[DECIDED]`
 
@@ -1639,7 +1641,7 @@ ConvertIA is a downloadable artifact; the "deploy" is a GitHub Release).
 > ([build-loop.md](../process/build-loop.md) §7), but for the repair of a hole that is not
 > public yet ([vuln-response.md](../process/vuln-response.md) §4). A pull request from a fork is never
 > merged but built again as one of our own, and no secret reaches a job that runs on it (build-gates
-> **G56**). Where this file says "per push" or "per PR", read "on the pull request where the job
+> **G50**). Where this file says "per push" or "per PR", read "on the pull request where the job
 > runs there, and always again on `main`".
 
 ### 6.7.1 Lane A — validation of every pull request, and again on `main` (fast, every change)

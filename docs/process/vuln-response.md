@@ -16,7 +16,7 @@
 > **SSOT > spec > security/process docs > plan > code > conversation.**
 > When two layers disagree, the higher one wins — **never silently**: a difference the
 > pre-check in [roles-and-escalation.md](roles-and-escalation.md) §4(a) can rank is
-> reconciled in the open, in the same commit; anything it cannot rank escalates.
+> reconciled in the open, in the same commit.
 
 ---
 
@@ -116,8 +116,8 @@ reached us in private takes this way:
 - **Intake.** A reporter reaches the project through the **security contact published
   in SECURITY.md** (a private channel, not a public issue) so a vuln is not disclosed
   before a fix exists.
-- **Embargo.** The report is held private while it is confirmed and fixed; the
-  reporter is kept in the loop on timing.
+- **Embargo.** The report is held private while it is confirmed and fixed; the owner keeps the
+  reporter in the loop on timing.
 - **Fix.** It is built in the private fork of the advisory, never in a public pull request. No CI
   runs there, so every check runs first in a container; it goes through the looks and passes of
   any other box ([build-loop.md](build-loop.md) §4 to §6), the owner pushes it into that fork and
@@ -125,7 +125,7 @@ reached us in private takes this way:
   an excuse to bypass a gate.
 - **Release + disclose.** The fix ships in a new release; the advisory (and credit, if
   the reporter wants it) is published with or shortly after the release, so users learn
-  of the issue and the fixed version together.
+  of the issue and the fixed version together. Only then does the test that shows the hole land.
 
 ---
 
