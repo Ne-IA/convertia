@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 // The names of the colours come out of the source files of the window, read as plain text, so a comment or a string counts
 // like a class. Whatever stands there behind `text-` or `bg-` is held as a colour in use, and one without a value fails.
 //
-// What stays green here although nobody has measured it: a ground, an opacity or a colour that our `@theme` does not name,
-// in a `style` or in a property in brackets; such a colour behind another prefix (`fill-`, `from-`); a filter; a class in
-// `index.html`; a name put together out of pieces; a colour of its own for something inside of a button in the accent.
+// What stays green here although it may be wrong: a ground, an opacity or a colour that our `@theme` does not name, in a
+// `style` or in a property in brackets; such a colour behind another prefix (`fill-`, `from-`); a filter or a blend mode;
+// a class in `index.html`; a name put together out of pieces; a colour of its own for something inside of a button in the
+// accent; a class marked as important that takes the ring of the keyboard away; a sheet that nobody imports any more.
 // These, and what the window really draws, only a run of the built app sees.
 const source = Object.values(
   import.meta.glob<string>(
