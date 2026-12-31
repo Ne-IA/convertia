@@ -7,7 +7,7 @@ the bare folder with nothing looked up, and has to start the program there: else
 does not exist on this system.
 
 Exit 0 only when every judged row holds; what is only measured says so. One row that fails does not end the others.
-Usage: python3 -P .github/probe-open-folder.py target/release [quick|fresh|again|box]   (the rows of the second probe, the third, the fourth or the fifth)
+Usage: python3 -P .github/probe-open-folder.py target/release [quick|fresh|again|box|aside]   (the rows of the second probe, the third, the fourth, the fifth or the sixth)
 """
 import base64
 import json
@@ -639,7 +639,7 @@ HEART = """(() => { window.__slow = 0; window.__beats = 0; window.__told = [];
   setInterval(() => { const began = performance.now(); window.__TAURI_INTERNALS__.invoke('get_app_info').then(() => {
     window.__beats += 1; window.__slow = Math.max(window.__slow, performance.now() - began); }); }, 200); return true; })()"""
 BEATS = '(() => { const said = [window.__slow / 1000, window.__beats]; window.__slow = 0; window.__beats = 0; return said; })()'
-FORMS = {'main': 'the change with marking on the main thread of macOS', 'blocking': 'the change as in the first probe, marking on a blocking thread', 'bare': 'the call of before, the bare folder'}
+FORMS = {'main': 'the change, on macOS a program of its own marks', 'bare': 'the call of before, the bare folder'}
 
 
 class Ended(Exception):
@@ -1057,9 +1057,9 @@ def silent_drive():
     for step in steps:
         print('      the drive:', run(*step))
     time.sleep(3)
-    print('      the drive:', run('sudo', 'mount', '-t', 'nfs', '-o', 'vers=3,hard,nolocks,resvport', f'localhost:{share}', str(mount)), sorted(os.listdir(mount))[:2])
+    print('      the drive:', run('sudo', 'mount', '-t', 'nfs', '-o', 'vers=3,hard,locallocks,resvport', f'localhost:{share}', str(mount)), sorted(os.listdir(mount))[:2])
     if not os.listdir(mount):
-        raise RuntimeError('no drive')
+        raise LookupError('no drive could be mounted here')
     run('open', str(mount))
     time.sleep(4)
     print('      the drive falls silent:', run('sudo', 'pfctl', '-E', '-f', '-', text='block drop quick proto tcp from any to any port 2049\nblock drop quick proto udp from any to any port 2049\n'))
@@ -1084,6 +1084,10 @@ def boxed(row, presses, trouble=stopped_finder, hold=45):
 
     def look(end):
         while time.time() < end:
+            for number in run('pgrep', '-x', 'open')[0].split():  # a box of the program that marks would be its own
+                words = box_of(number, 'click button 1 of w')
+                if words:
+                    print(f'      {time.time() - began:.0f} s after the first press a box of `open`, clicked away: {words}')
             words = box_of(s.process.pid)
             if words:
                 print(f'      {time.time() - began:.0f} s after the first press a box: {words}')
@@ -1137,9 +1141,12 @@ def boxed(row, presses, trouble=stopped_finder, hold=45):
         subprocess.run([str(app), str(third)], env=s.env, cwd=str(HOME), timeout=60)
         s.convert()
         print('      a new file converts:', third.with_suffix('.tsv').exists())
-        good = back == presses and any(same(w, s.base / 'files/Kunden') for w, _ in shown) and third.with_suffix('.tsv').exists()
+        good = back == presses and not boxes and s.stood(before) < 1 and any(same(w, s.base / 'files/Kunden') for w, _ in shown) and third.with_suffix('.tsv').exists()
     except Ended as error:
         print('      THE APP HAS ENDED BY ITSELF:', error)
+    except LookupError as error:
+        print('      LEFT OUT:', error)
+        good = True
     except Exception as error:  # noqa: BLE001  (one row that fails does not end the others)
         print('      NOT PLAYED:', type(error).__name__, error)
     if release:
@@ -1236,6 +1243,59 @@ def box_rows():
         print('      NOT PLAYED:', type(error).__name__, error)
 
 
+def awkward():
+    """`/usr/bin/open -R` with an empty environment, as the change calls it, on names that could be taken for something else."""
+    print('\n--- M23 /usr/bin/open -R with an empty environment on awkward names')
+    place, good = HOME / 'M23', True
+    for what, name in (('an ordinary name', 'Kunden'), ('begins with a dash', '-rf'), ('is a switch of `open`', '-a'), ('a line break', 'eins\nzwei'), ('signs of addresses and shells', '50% %41 #1?x=1 "a" $(id) `id`'),
+                       ('an address scheme', 'http:'), ('an umlaut in two signs', unicodedata.normalize('NFD', 'Müller')), ('200 letters', 'x' * 200), ('two spaces', 'Meine  Daten'), ('a package', 'Kunden.app'), ('ends with a space', 'Kunden ')):
+        file = lay(place / name / 'Liste.tsv')
+        screen.clear()
+        asked = time.time()
+        done = subprocess.run(['/usr/bin/open', '-R', str(file)], env={}, capture_output=True, timeout=60)
+        took, end, shown = time.time() - asked, time.time() + 10, []
+        wanted = plain(file.parent).split('\n')[0]  # the list of windows is read line by line
+        while time.time() < end and not any(plain(w) == wanted for w, _ in shown):
+            time.sleep(0.4)
+            shown = screen.windows()
+        right = done.returncode == 0 and any(plain(w) == wanted for w, _ in shown)
+        good = good and right
+        print(f'      {"ok   " if right else "WRONG"} {what}: exit {done.returncode} after {took:.2f} s {done.stderr[-160:]}, {shown or "NO WINDOW"}')
+    gone = subprocess.run(['/usr/bin/open', '-R', str(place / 'gone/Liste.tsv')], env={}, capture_output=True, timeout=60)
+    print(f'      a file that is not there: exit {gone.returncode} {gone.stderr[-200:]}')
+    good = good and gone.returncode != 0
+    try:
+        os.makedirs(os.fsencode(place) + b'/K\xffnden')
+        print('      a name that is no text can be made here, and was not tried')
+    except OSError as error:
+        print('      a name that is no text cannot be made on this disk:', error.strerror)
+    print(f'{"ok   " if good else "WRONG"} M23 /usr/bin/open -R with an empty environment on awkward names')
+    if not good:
+        wrong.append('M23')
+
+
+def names_in_the_app():
+    """The app itself with folders whose names could be taken for something else."""
+    for n, (what, name) in enumerate((('a line break', 'eins\nzwei'), ('begins with a dash', '-rf'), ('two spaces', 'Meine  Daten'), ('percent signs', '50% %41 %2F'), ('quotes', '"a" \'b\' `c` $(d)'))):
+        folder = on(f'M24{"abcde"[n]}', 'new') / name
+        first = plain(folder).split('\n')[0]  # the list of windows is read line by line
+        play(f'M24{"abcde"[n]} one file in a folder, the name: {what}', 'new', lambda folder=folder: lay(folder / 'Liste.csv'), lambda: None,
+             lambda p, first=first: [plain(w) for w, _ in p.windows] == [first] and not p.started, seconds=25)
+
+
+def aside_rows():
+    awkward()
+    mac_rows()
+    names_in_the_app()
+    session('M12 two, one, five and one quick presses', 'main', HOME / 'M12/main/files/Kunden', True, quick)
+    session('M13 ten single presses, three seconds apart', 'main', HOME / 'M13/main/files/Kunden', True, ten)
+    fresh('M16 many starts, two quick presses each', 'main', True)
+    session('M17 Finder does not answer for 8, 40 and 100 seconds', 'main', HOME / 'M17/main/files/Kunden', True, patient)
+    for presses in (1, 5):
+        boxed('M19 Finder is stopped', presses)
+    boxed('M21 Finder shows a drive in the network that has fallen silent', 3, silent_drive, 60)
+
+
 def again_rows():
     if not MAC:
         linux_desktop()
@@ -1282,7 +1342,7 @@ print(f'{platform.platform()}, the app is {app.name}')
 if WINDOWS:
     print('Explorer runs:', run('tasklist', '/fi', 'imagename eq explorer.exe', '/nh')[0].split()[:2])
 screen = Explorer() if WINDOWS else Finder() if MAC else Thunar()
-({'quick': quick_rows, 'fresh': fresh_rows, 'again': again_rows, 'box': box_rows}[sys.argv[2]] if sys.argv[2:] else windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
+({'quick': quick_rows, 'fresh': fresh_rows, 'again': again_rows, 'box': box_rows, 'aside': aside_rows}[sys.argv[2]] if sys.argv[2:] else windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
 
 print()
 if WINDOWS and measured:

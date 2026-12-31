@@ -67,21 +67,6 @@ pub(crate) fn ended(path: &mut PathBuf) {
     }
 }
 
-/// The system the marking is told it runs on: "blocking" keeps it off the main thread of macOS, as it was before.
-pub(crate) fn system(os: &'static str) -> &'static str {
-    if told("PROBE_FORM") == "blocking" {
-        "any"
-    } else {
-        os
-    }
-}
-
-/// The call into the plugin begins, on this thread.
-pub(crate) fn marks() {
-    let main = std::thread::current().name() == Some("main");
-    say(&json!({ "marks": now(), "main": main }));
-}
-
 /// The call is back.
 pub(crate) fn answered(answer: &str) {
     let (number, began) = CALL.get();

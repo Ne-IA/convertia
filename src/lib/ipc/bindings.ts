@@ -384,7 +384,8 @@ export const commands = {
 	 *  delegates the resolve/refuse DECISION to [`resolve_open_request`] (fetch the current run's paths →
 	 *  `resolve_open_target` → `Ok(OpenerOp)`, or the §7.7.3-refused + §7.5-logged `Err`), and on a resolved
 	 *  `OpenerOp` invokes `OpenerExt` — `reveal_item_in_dir` (a `Residue` reveal), `open_path` (an `Item`
-	 *  file-launch) or one of the two (a root folder-browse), §7.7.1; both steps run in `off_the_runtime`. A failure the
+	 *  file-launch) or one of the two (a root folder-browse), §7.7.1; on macOS a program of its own reveals
+	 *  (`isolation::reveal_in_finder`). Both steps run in `off_the_runtime`. A failure the
 	 *  opener reports maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10 precedent), else `Ok(())`: on
 	 *  Linux a plain open reports none once its launcher has started, a missing file manager included. The refuse/log
 	 *  DECISION is unit-tested over a real `RunResultStore` (no mock, the C8 `resolve_run_summary` precedent); the

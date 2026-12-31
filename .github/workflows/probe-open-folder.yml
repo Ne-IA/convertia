@@ -88,5 +88,5 @@ jobs:
         run: |
           pnpm build
           pnpm tauri build --no-bundle
-      - name: Press "Open folder" again and again while Finder does not answer
-        run: python3 -P .github/probe-open-folder.py target/release box
+      - name: Every row of macOS once more, with a program of its own that marks in Finder
+        run: python3 -P .github/probe-open-folder.py target/release aside
