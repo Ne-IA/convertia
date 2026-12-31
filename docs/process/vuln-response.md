@@ -120,9 +120,9 @@ reached us in private takes this way:
   reporter is kept in the loop on timing.
 - **Fix.** It is built in the private fork of the advisory, never in a public pull request. No CI
   runs there, so every check runs first in a container; it goes through the looks and passes of
-  any other box ([build-loop.md](build-loop.md) §4 to §6), the owner merges it, and the
-  release waits for green runs on all three systems. Until P4.124 has landed the owner also pushes
-  it into that fork. A security fix is **never** an excuse to bypass a gate.
+  any other box ([build-loop.md](build-loop.md) §4 to §6), the owner pushes it into that fork and
+  merges it, and the release waits for green runs on all three systems. A security fix is **never**
+  an excuse to bypass a gate.
 - **Release + disclose.** The fix ships in a new release; the advisory (and credit, if
   the reporter wants it) is published with or shortly after the release, so users learn
   of the issue and the fixed version together.

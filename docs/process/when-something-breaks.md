@@ -14,8 +14,8 @@
   one place, its reason and the box that removes it.
 - **An advisory.** For what we ship or build with, or as long as it keeps pull requests from turning green: the next
   box. Any other has a deadline ([`maintainer.md`](roles/maintainer.md), 2).
-- **Two branches collide.** The one that lands first wins. The other takes over `main`, its own difference is compared,
-  and if it changed, a new last pass runs.
+- **Two branches collide.** The one that lands first wins. The other takes over `main`; build-loop §7 says what it needs
+  then.
 - **Two readers contradict each other.** A fresh Prover, with a run.
 - **A pull request of a stranger or a bot.** It is never merged. A bot's is redone in the monthly round. A stranger's is
   built again as our own box or not at all: with **attack**, with the author's `Co-authored-by` and `Signed-off-by` as
