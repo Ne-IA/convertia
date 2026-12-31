@@ -1287,7 +1287,7 @@ _JOB_BUDGET_MIN = {
     ("ci.yml", "gate-tooling"): 30, ("ci.yml", "workflow-security"): 10, ("ci.yml", "sast"): 15,
     ("ci.yml", "compile-sanity"): 25, ("ci.yml", "engine-asset-populate"): 30, ("ci.yml", "engine-asset-compile"): 45,
     ("fuzz.yml", "fuzz"): 80, ("release.yml", "guard"): 10, ("secrets-history.yml", "gitleaks-history"): 15,
-    ("advisories.yml", "advisories"): 15, ("probe-open-folder.yml", "open-folder"): 25,
+    ("advisories.yml", "advisories"): 15, ("probe-open-folder.yml", "open-folder"): 40,
 }
 _JOB_HEAD_RE = re.compile(r"^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$")
 _JOB_TIMEOUT_RE = re.compile(r"^    timeout-minutes:\s*(\d+)\b")

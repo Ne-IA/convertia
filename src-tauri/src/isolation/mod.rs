@@ -911,7 +911,8 @@ mod confined_spawn_tests {
         }
     }
 
-    // On macOS `open` ends with an error where nothing lies; the other systems have no such program.
+    // On macOS `open` ends with an error where nothing lies. The other systems have no such program, or one that does
+    // not know `-R`.
     #[test]
     fn a_reveal_that_fails_is_a_failure() {
         assert!(!reveal_in_finder(Path::new("/nothing/lies/here")));

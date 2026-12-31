@@ -216,11 +216,7 @@ pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -
         OpenTarget::Item(id) => paths.item_outputs.get(id).cloned().map(OpenerOp::OpenPath),
         // Reveal: the item's recorded §2.6.4 cleanup-residue location, reveal-only (§7.7.1); a residue-free id
         // does not resolve.
-        OpenTarget::Residue(id) => paths
-            .item_residues
-            .get(id)
-            .cloned()
-            .map(|residue| mark(residue, OS)),
+        OpenTarget::Residue(id) => Some(mark(paths.item_residues.get(id)?.clone(), OS)),
     }
 }
 
@@ -255,18 +251,27 @@ fn show_folder<'a>(
         };
         return Some(OpenerOp::OpenPath(path));
     }
-    // Compared as the disk spells them: over a link, or with another form of an umlaut, no result would lie in
-    // the folder. Handed over as it was dropped: on Windows the disk's own spelling begins with `\\?\`, which a
-    // file manager may not know.
-    let real = folder.canonicalize().ok()?;
+    Some(mark(what_to_mark(folder, results, Path::exists)?, os))
+}
+
+/// The first thing in the folder that leads to a result and is still there, else the folder itself. Its path tells
+/// whether a result lies in the folder: it begins with the folder as it was dropped or chosen, or as the disk spells
+/// it, which is how a copy beside its source is recorded. The disk is asked for that first step alone, never for a
+/// result further down or elsewhere: its drive may have stopped answering.
+fn what_to_mark<'a>(
+    folder: &Path,
+    results: impl IntoIterator<Item = &'a PathBuf>,
+    there: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    let real = dunce::canonicalize(folder).ok()?;
     let leads_to = |result: &PathBuf| {
-        let result = result.canonicalize().ok()?;
-        let first = result.strip_prefix(&real).ok()?.components().next()?;
-        Some(folder.join(first))
+        let inside = result.strip_prefix(folder);
+        let inside = inside.or_else(|_| result.strip_prefix(&real)).ok()?;
+        Some(folder.join(inside.components().next()?))
     };
-    let marked = results.into_iter().find_map(leads_to);
-    let marked = marked.unwrap_or_else(|| folder.to_path_buf());
-    Some(mark(marked, os))
+    let mut steps = results.into_iter().filter_map(leads_to);
+    let marked = steps.find(|step| there(step));
+    Some(marked.unwrap_or_else(|| folder.to_path_buf()))
 }
 
 /// Not on macOS, where opening starts a folder that is a program package, and no name tells which one is. Not with
@@ -540,18 +545,28 @@ mod c9_contract {
     // [Build-Session-Entscheidung: P3.51]
     // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] the store is no argument of the handler any more:
     // it is fetched where the look runs, in the closure that leaves the runtime.
+    // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] each call stands with the answer it belongs to: with
+    // two of them exchanged what is to be marked would be opened. Read without spaces, so a new line breaks nothing.
     #[test]
     fn open_path_handler_binds_the_apphandle_state_and_invokes_the_opener() {
-        let src = production_system_source();
+        let src: String = production_system_source().split_whitespace().collect();
         for needle in [
-            concat!("app: App", "Handle"),
+            concat!("app:App", "Handle"),
             concat!(
-                "move || resolve_open_",
+                "move||resolve_open_",
                 "request(&app.state::<RunResultStore>()"
             ),
-            concat!("reveal_item_in_", "dir(&path)"),
-            concat!("reveal_in_", "finder(&path)"),
-            concat!("open_", "path(path.to_string_lossy"),
+            concat!(
+                "RevealItemInDir(path)=>",
+                "opener.opener().reveal_item_in_dir(&path)"
+            ),
+            concat!("RevealInFinder(path)=>", "reveal_in_finder(&path)"),
+            concat!(
+                "OpenPath(path)=>",
+                "opener.opener().open_path(path.to_string_lossy"
+            ),
+            // What was left behind is marked as a folder is, on macOS by that program too.
+            concat!("Some(mark(paths.", "item_residues.get(id)?.clone(),OS))"),
         ] {
             assert!(
                 src.contains(needle),
@@ -775,7 +790,9 @@ mod c9_resolution {
         let dir = tempfile::tempdir().expect("a folder");
         let folder = dir.path().join("Dr. Müller 12.2026");
         std::fs::create_dir_all(folder.join("deeper/still")).expect("folders");
-        for file in ["b.tsv", "deeper/still/c.tsv", "../elsewhere.tsv"] {
+        let elsewhere = dir.path().join("elsewhere.tsv");
+        let elsewhere = elsewhere.to_str().expect("text");
+        for file in ["b.tsv", "deeper/still/c.tsv", elsewhere] {
             std::fs::write(folder.join(file), b"x").expect("a file");
         }
         // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] what is marked is handed over as it was
@@ -784,7 +801,7 @@ mod c9_resolution {
             (&["b.tsv"][..], "b.tsv"),
             (&["gone.tsv", "b.tsv"], "b.tsv"),
             (&["deeper/still/c.tsv", "b.tsv"], "deeper"),
-            (&["../elsewhere.tsv"], ""),
+            (&[elsewhere], ""),
             (&["gone.tsv"], ""),
             (&[], ""),
         ] {
@@ -816,6 +833,24 @@ mod c9_resolution {
         }
     }
 
+    // Elsewhere, and further down as well, may be a drive that has stopped answering.
+    #[test]
+    fn only_what_lies_in_the_folder_is_asked_for() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let elsewhere = PathBuf::from("/elsewhere/a.tsv");
+        let [gone, deeper, later] =
+            ["gone.tsv", "deeper", "z.tsv"].map(|name| dir.path().join(name));
+        let asked = std::cell::RefCell::new(vec![]);
+        let there = |path: &Path| {
+            asked.borrow_mut().push(path.to_path_buf());
+            path != gone
+        };
+        let results = [&elsewhere, &gone, &deeper.join("b.tsv"), &later];
+        let marked = what_to_mark(dir.path(), results, there);
+        assert_eq!(marked, Some(deeper.clone()));
+        assert_eq!(asked.into_inner(), [gone, deeper]);
+    }
+
     #[test]
     fn macos_alone_marks_with_a_program_of_its_own() {
         let path = PathBuf::from("/a");
@@ -827,7 +862,7 @@ mod c9_resolution {
         }
     }
 
-    // A folder dropped over a link is named in other words than the results in it.
+    // Dropped over a link the folder is named in other words than the results in it, chosen over one in the same.
     #[cfg(unix)]
     #[test]
     fn a_result_is_found_in_a_folder_that_is_a_link() {
@@ -836,8 +871,10 @@ mod c9_resolution {
         std::fs::create_dir(&real).expect("the folder");
         std::fs::write(real.join("b.tsv"), b"x").expect("a file");
         std::os::unix::fs::symlink(&real, &link).expect("the link");
+        let real = real.canonicalize().expect("as a run records it");
         // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] handed over as it was dropped, as above.
-        for (results, marked) in [(&[real.join("b.tsv")][..], "b.tsv"), (&[], "")] {
+        let result = [&real, &link].map(|folder| folder.join("b.tsv"));
+        for (results, marked) in [(&result[..1], "b.tsv"), (&result[1..], "b.tsv"), (&[], "")] {
             let marked = OpenerOp::RevealInFinder(link.join(marked));
             assert_eq!(show_folder(&link, results, "macos"), Some(marked));
         }

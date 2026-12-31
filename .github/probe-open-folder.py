@@ -37,7 +37,7 @@ fn main() {
     writeln!(out, "{me}").unwrap();
 }
 """
-wrong, measured = [], []
+wrong, measured, left_out = [], [], []
 
 
 def plain(path):
@@ -237,7 +237,8 @@ class Play:
             env.update(LIBGL_ALWAYS_SOFTWARE='1', WEBKIT_DISABLE_DMABUF_RENDERER='1')
         self.started, self.windows, self.boxes, self.said, self.answers = [], [], [], {}, 0
         with open(base / 'printed', 'wb') as printed:
-            process = subprocess.Popen([str(app), str(given())], env=env, stdout=printed, stderr=printed, cwd=str(HOME))
+            files = given()
+            process = subprocess.Popen([str(app), *map(str, files if isinstance(files, list) else [files])], env=env, stdout=printed, stderr=printed, cwd=str(HOME))
             try:
                 self.until(out, lambda said: 'above' in said or 'stuck' in said or process.poll() is not None, 200)
                 if 'above' not in self.said:
@@ -296,7 +297,7 @@ class Play:
 
 
 def play(row, call, given, change, holds, waits_for=None, seconds=12, judged=True, swap=None, times=1, button='Open folder'):
-    """Plays one row, says what came of it, and whether it is as it has to be. given: lays the file for the app and names it; change:
+    """Plays one row, says what came of it, and whether it is as it has to be. given: lays the file for the app (or several) and names it; change:
     what happens on the disk between the result and the press; swap: what happens there between the look of the core and its call; times:
     how often the button is pressed; button: the name on it; holds: what has to be true of a Play."""
     print(f'\n--- {row}, {CALLS[call]}')
@@ -649,18 +650,19 @@ class Ended(Exception):
 class Session:
     """One start of the app that does what this script tells it, up to its end."""
 
-    def __init__(self, row, form, folder, name='Liste.csv', place=None):
+    def __init__(self, row, form, folder, name='Liste.csv', place=None, given=None, more=None):
         self.base, self.n = HOME / row.split()[0] / (place or form), 0
-        file = lay(folder / name)
+        self.base.mkdir(parents=True, exist_ok=True)
         self.out, self.orders, self.printed = self.base / 'said', self.base / 'orders', self.base / 'printed'
         self.orders.touch()
         STARTED.unlink(missing_ok=True)
         screen.clear()
-        self.env = dict(os.environ, PROBE_CALL='bare' if form == 'bare' else 'new', PROBE_FORM=form, PROBE_OUT=str(self.out), PROBE_DO=str(self.orders))
+        self.env = dict(os.environ, PROBE_CALL='bare' if form == 'bare' else 'new', PROBE_FORM=form, PROBE_OUT=str(self.out), PROBE_DO=str(self.orders), **(more or {}))
+        files = given or [lay(folder / name)]
         if not (WINDOWS or MAC):
             self.env.update(LIBGL_ALWAYS_SOFTWARE='1', WEBKIT_DISABLE_DMABUF_RENDERER='1')
         with open(self.printed, 'wb') as printed:
-            self.process = subprocess.Popen([str(app), str(file)], env=self.env, stdout=printed, stderr=printed, cwd=str(HOME))
+            self.process = subprocess.Popen([str(app), *map(str, files)], env=self.env, stdout=printed, stderr=printed, cwd=str(HOME))
         self.convert(result=not place)
         if not place:
             self.do(HEART)
@@ -1047,31 +1049,157 @@ def crowded_finder():
     return lambda: None
 
 
+class Drive:
+    """A drive in the network that can fall silent: NFS, of this machine itself. On Linux, for a trial, a library in the app alone lets
+    whoever asks for something below that folder wait (PROBE_DRIVE names it)."""
+
+    def __init__(self):
+        self.folder, self.env, self.quiet = HOME / 'Netz/Laufwerk', {}, False  # as the app sees it, and what the app needs for it
+        self.behind = pathlib.Path('/private/tmp/probe-share') if MAC else self.folder
+        for n in range(40):
+            lay(self.behind / f'Ordner {n}/Liste.csv')
+        if not MAC:
+            self.stopped = HOME / 'stopped'
+            self.env = {'LD_PRELOAD': os.environ['PROBE_DRIVE'], 'DRIVE': str(self.folder), 'DRIVE_STOPPED': str(self.stopped)}
+            return
+        self.folder.mkdir(parents=True, exist_ok=True)
+        for step in (('sudo', 'sh', '-c', f"echo '{self.behind} -mapall={os.getuid()}:{os.getgid()} -alldirs localhost' > /etc/exports"),
+                     ('sudo', 'nfsd', 'enable'), ('sudo', 'nfsd', 'start'), ('sudo', 'nfsd', 'update')):
+            print('      the drive:', run(*step))
+        time.sleep(3)
+        print('      the drive:', run('sudo', 'mount', '-t', 'nfs', '-o', 'vers=3,hard,locallocks,resvport', f'localhost:{self.behind}', str(self.folder)))
+        if not os.listdir(self.folder):
+            raise LookupError('no drive could be mounted here')
+
+    def silent(self):
+        self.quiet = True
+        print('      the drive falls silent:', run('sudo', 'pfctl', '-E', '-f', '-', text='block drop quick proto tcp from any to any port 2049\nblock drop quick proto udp from any to any port 2049\n')
+              if MAC else self.stopped.touch())
+
+    def back(self):
+        if self.quiet:
+            print('      the drive answers again:', run('sudo', 'pfctl', '-d') if MAC else self.stopped.unlink(missing_ok=True))
+            time.sleep(3)
+        self.quiet = screen.silent = False  # it may have kept the file manager from answering
+
+    def away(self):
+        print('      the drive is gone:', run('sudo', 'umount', '-f', str(self.folder)) if MAC else os.rename(self.folder, HOME / 'weg'))
+
+
 def silent_drive():
-    """Finder shows a drive in the network (NFS, of this machine itself) that stops answering, and is sent into a folder on it."""
-    share, mount = pathlib.Path('/private/tmp/probe-share'), HOME / 'Laufwerk'
-    for n in range(40):
-        lay(share / f'Ordner {n}/Liste.csv')
-    mount.mkdir()
-    steps = [('sudo', 'sh', '-c', f"echo '{share} -mapall={os.getuid()}:{os.getgid()} -alldirs localhost' > /etc/exports"), ('sudo', 'nfsd', 'enable'), ('sudo', 'nfsd', 'start'), ('sudo', 'nfsd', 'update')]
-    for step in steps:
-        print('      the drive:', run(*step))
-    time.sleep(3)
-    print('      the drive:', run('sudo', 'mount', '-t', 'nfs', '-o', 'vers=3,hard,locallocks,resvport', f'localhost:{share}', str(mount)), sorted(os.listdir(mount))[:2])
-    if not os.listdir(mount):
-        raise LookupError('no drive could be mounted here')
-    run('open', str(mount))
+    """Finder shows a drive in the network that stops answering, and is sent into a folder on it."""
+    drive = Drive()
+    run('open', str(drive.folder))
     time.sleep(4)
-    print('      the drive falls silent:', run('sudo', 'pfctl', '-E', '-f', '-', text='block drop quick proto tcp from any to any port 2049\nblock drop quick proto udp from any to any port 2049\n'))
+    drive.silent()
     subprocess.Popen(['osascript', '-e', 'tell application "Finder" to set target of front window to folder "Ordner 7" of (target of front window)'],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(5)
 
     def back():
-        print('      the drive answers again:', run('sudo', 'pfctl', '-d'))
-        time.sleep(3)
-        run('sudo', 'umount', '-f', str(mount))
+        drive.back()
+        drive.away()
     return back
+
+
+def left_behind(row):
+    """Three files. Two lie in a folder on a drive in the network: the first gets its copy beside it, and while the second is being written the folder
+    becomes read-only, so something stays behind. The third lies in a folder of this disk that cannot be written, its copy goes to Downloads. Then the
+    drive falls silent. Do Downloads and the folder all three share come all the same, and does the window go on whatever is pressed? Then the drive
+    answers again, and at last it is gone."""
+    print(f'\n--- {row}')
+    s, good, drive, downloads = None, False, None, pathlib.Path.home() / 'Downloads'
+
+    def comes(folder, seconds):
+        end, shown = time.time() + seconds, []
+        while time.time() < end and not any(same(w, folder) for w, _ in shown):
+            time.sleep(0.5)
+            shown = screen.windows()
+        return shown
+
+    def temps(size=0):
+        """What the app is still writing or could not clear away."""
+        found = []
+        for name in os.listdir(folder):
+            try:
+                if name.startswith('.convertia-') and 'probe' not in name and (folder / name).stat().st_size >= size:
+                    found.append(name)
+            except FileNotFoundError:  # done with since the list was made
+                pass
+        return found
+    try:
+        drive = Drive()
+        folder = drive.behind / 'Kunden'
+        lay(folder / '1.csv')
+        with open(folder / '2.csv', 'w', encoding='utf-8', newline='\n') as file:
+            for _ in range(60):
+                file.write('Miller;12.50\n' * 100_000)
+        shut = lay(HOME / row.split()[0] / 'zu/3.csv')
+        shut.parent.chmod(0o555)
+        s = Session(row, 'main', None, place='silent', given=[drive.folder / 'Kunden', shut], more=drive.env)
+        end = time.time() + 60
+        while time.time() < end and not temps(100_000):  # the second file, half written
+            time.sleep(0.005)
+        folder.chmod(0o555)
+        if s.do(SAYS % json.dumps('Results'), until=True, seconds=120) is not True:
+            raise RuntimeError('no result')
+        s.do(HEART)
+        print('      the window:        ', ' | '.join(line for line in str(s.do("document.querySelector('main').innerText")).splitlines() if line.strip()))
+        print('      left behind:       ', temps(), '; beside the first file:', (folder / '1.tsv').exists())
+        s.do(BEATS)
+        before, pressed = len(s.said()), 0
+        screen.clear()
+        drive.silent()
+        good = True
+        for button, wanted in (('Open saved-to folder', downloads), ('Open source folder', HOME), ('Reveal residue', None), ('Open saved-to folder', downloads)):
+            sent, asked = s.click(button), time.time()
+            pressed += 1
+            if sent is not True:
+                raise RuntimeError(f'no button "{button}"')
+            if not wanted:
+                time.sleep(4)
+                continue
+            shown = comes(wanted, 20)
+            came = any(same(w, wanted) for w, _ in shown)
+            print(f'      the drive is silent, "{button}": ' + (f'{wanted.name} after {time.time() - asked:.1f} s' if came else f'NOT WITHIN 20 s: {shown}'))
+            good = good and (came or pressed == 4)  # the last one comes after one that waits for the drive: only looked at
+            screen.clear()
+        (slow, beats), box = s.do(BEATS, seconds=10) or [99, 0], box_of(s.process.pid) if MAC else ''
+        print(f'      the main thread took nothing for {s.stood(before):.2f} s at most, the page waited {slow:.2f} s at most for the core ({beats} answers); a box: {box or "none"}')
+        good = good and s.stood(before) < 1 and slow < 2 and not box
+        drive.back()
+        back = s.answers(pressed, 30)
+        print(f'      {back} of {pressed} presses are back; the file manager: {screen.windows() or "no window"}')
+        good = good and back == pressed
+        screen.clear()
+        s.click('Reveal residue')
+        shown = comes(drive.folder / 'Kunden', 15)
+        print(f'      "Reveal residue" while the drive answers: {shown or "NO WINDOW within 15 s"}')
+        screen.clear()
+        drive.away()
+        s.click('Reveal residue')
+        good = good and s.answers(pressed + 2, 20) == pressed + 2 and s.stood(before) < 1
+        print(f'      the same when the drive is gone: {s.calls().split(", ")[-1]}; the window heard: {s.do("window.__told")}; {screen.windows() or "no window"}')
+    except Ended as error:
+        good = False
+        print('      THE APP HAS ENDED BY ITSELF:', error)
+    except LookupError as error:
+        print('      LEFT OUT:', error)
+        left_out.append(row)
+        good = True
+    except Exception as error:  # noqa: BLE001  (one row that fails does not end the others)
+        good = False
+        print('      NOT PLAYED TO ITS END:', type(error).__name__, error)
+    if drive:
+        drive.back()
+    if s:
+        print('      the calls:         ', s.calls() or 'none')
+        clean, words = s.ends()
+        print('      the end of the app:', words)
+        good = good and clean
+    print(f'{"ok   " if good else "WRONG"} {row}')
+    if not good:
+        wrong.append(row)
 
 
 def boxed(row, presses, trouble=stopped_finder, hold=45):
@@ -1146,6 +1274,7 @@ def boxed(row, presses, trouble=stopped_finder, hold=45):
         print('      THE APP HAS ENDED BY ITSELF:', error)
     except LookupError as error:
         print('      LEFT OUT:', error)
+        left_out.append(name)
         good = True
     except Exception as error:  # noqa: BLE001  (one row that fails does not end the others)
         print('      NOT PLAYED:', type(error).__name__, error)
@@ -1283,16 +1412,46 @@ def names_in_the_app():
              lambda p, first=first: [plain(w) for w, _ in p.windows] == [first] and not p.started, seconds=25)
 
 
+def rare_rows():
+    """What the file manager hides: a file whose name begins with a dot, and /Volumes, where two files on two volumes have their folder."""
+    hidden = on('M25', 'new') / 'Kunden'
+    play('M25 one file whose name begins with a dot', 'new', lambda: lay(hidden / '.Liste.csv'), lambda: None, lambda p: p.shows(hidden) and not p.started, seconds=25)
+    if not MAC:
+        both = on('L16', 'new') / 'Kunden'
+        play('L16 two files of two folders', 'new', lambda: [lay(both / 'a/Liste.csv'), lay(both / 'b/Liste.csv')], lambda: None, lambda p: p.shows(both) and not p.started)
+        return
+
+    def volume(name):
+        image = str(HOME / f'{name}.dmg')
+        print('      the volume:        ', run('hdiutil', 'create', '-quiet', '-size', '50m', '-fs', 'APFS', '-volname', name, image), run('hdiutil', 'attach', '-quiet', '-noautoopen', image))
+        return lay(VOLUMES / name / 'Liste.csv')
+    play('M27a two files, one on another volume: they share "/", and the way to the first is hidden', 'new', lambda: [volume('Eins'), lay(on('M27a', 'new') / 'Kunden/Liste.csv')],
+         lambda: None, lambda p: p.shows(pathlib.Path('/')) and not p.started, seconds=25)
+    play('M27b two files on two volumes: they share /Volumes, which is hidden', 'new', lambda: [lay(VOLUMES / 'Eins/Zahlen.csv'), volume('Zwei')],
+         lambda: None, lambda p: p.shows(VOLUMES) and not p.started, seconds=25)
+    for name in ('Eins', 'Zwei'):
+        run('hdiutil', 'detach', str(VOLUMES / name))
+
+
 def aside_rows():
+    if not MAC:  # the trial of what is new here
+        linux_desktop()
+        (pathlib.Path.home() / 'Downloads').mkdir()
+        lay(HOME / 'config/user-dirs.dirs', 'XDG_DOWNLOAD_DIR="$HOME/Downloads"\n')
+        rare_rows()
+        left_behind('L14 what is left behind on a drive that falls silent')
+        return
     awkward()
     mac_rows()
     names_in_the_app()
+    rare_rows()
     session('M12 two, one, five and one quick presses', 'main', HOME / 'M12/main/files/Kunden', True, quick)
     session('M13 ten single presses, three seconds apart', 'main', HOME / 'M13/main/files/Kunden', True, ten)
     fresh('M16 many starts, two quick presses each', 'main', True)
     session('M17 Finder does not answer for 8, 40 and 100 seconds', 'main', HOME / 'M17/main/files/Kunden', True, patient)
     for presses in (1, 5):
         boxed('M19 Finder is stopped', presses)
+    left_behind('M26 what is left behind on a drive that falls silent')
     boxed('M21 Finder shows a drive in the network that has fallen silent', 3, silent_drive, 60)
 
 
@@ -1351,5 +1510,5 @@ if WINDOWS and measured:
     ended = [(row, good) for row, call, good, _ in measured if call in ('ended', 'look-ended')]
     print('W6 and W7, a separator behind the folder: ' + ('ALL HOLD, Windows says itself that the folder is gone and starts nothing' if len(ended) == 5 and all(good for _, good in ended)
           else 'does NOT hold: ' + '; '.join(row for row, good in ended if not good)))
-print(f'{platform.system()}: ' + ('RED, this does not hold: ' + '; '.join(wrong) if wrong else 'every judged row holds'))
+print(f'{platform.system()}: ' + ('RED, this does not hold: ' + '; '.join(wrong) if wrong else 'every judged row holds') + (f'; LEFT OUT: {"; ".join(left_out)}' if left_out else ''))
 sys.exit(1 if wrong else 0)

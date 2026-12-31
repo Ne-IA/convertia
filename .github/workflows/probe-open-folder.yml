@@ -18,7 +18,7 @@ jobs:
     name: open-folder
     if: startsWith(github.head_ref, 'probe/')
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
