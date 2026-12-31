@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 // §6.4.6 unit (G15): every text can be read on every ground, in both themes (§5.5, §5.6). jsdom draws nothing, so the colours
-// are held against each other here, wherever they will meet. The names come out of the source of the window: a colour that
-// somebody starts to use is held from then on, and a name without a value fails. What stands inside of a button in the
-// accent, and what the window really draws, only a run of the built app sees.
+// are held against each other here, wherever they will meet.
+//
+// The names of the colours come out of the source files of the window, read as plain text, so a comment or a string counts
+// like a class. Whatever stands there behind `text-` or `bg-` is held as a colour in use, and one without a value fails.
+//
+// What stays green here although nobody has measured it: a ground, an opacity or a colour that our `@theme` does not name,
+// in a `style` or in a property in brackets; such a colour behind another prefix (`fill-`, `from-`); a filter; a class in
+// `index.html`; a name put together out of pieces; a colour of its own for something inside of a button in the accent.
+// These, and what the window really draws, only a run of the built app sees.
 const source = Object.values(
   import.meta.glob<string>(
     // The generated bindings hold names and prose of the core alone.
@@ -30,11 +36,17 @@ function under(theme: string): CSSStyleDeclaration {
   return getComputedStyle(document.documentElement);
 }
 
-/** What this piece of the source names behind `text-` or `bg-`, but for the four names that are no colour. */
-function behind(prefix: string, piece = source): string[] {
-  const found = piece.matchAll(new RegExp(`\\b${prefix}-([^\\s"'\`]*)`, "g"));
+/** Tailwind's own names behind the two prefixes that bring no colour: sizes, sides, ways to wrap, the place of a picture. */
+const colourless = {
+  text: /^((xs|sm|base|lg|\d?xl)(\/.+)?|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|inherit|current)$/,
+  bg: /^(none|transparent|inherit|auto|cover|contain|center|fixed|local|scroll|((no-)?repeat|top|bottom|left|right|clip|origin|blend|size|position)\b.*)$/,
+};
+
+/** What stands behind `text-` or `bg-` in this piece of the source and is a colour, or was meant as one. */
+function behind(prefix: keyof typeof colourless, piece = source): string[] {
+  const found = piece.matchAll(new RegExp(`(?<![\\w-])${prefix}-([^\\s"'\`!]*)`, "g"));
   return Array.from(found, ([, name = ""]) => name).filter(
-    (name) => !["sm", "base", "xl", "center"].includes(name),
+    (name) => !colourless[prefix].test(name),
   );
 }
 
@@ -43,9 +55,13 @@ const grounds = new Set(["bg", ...behind("bg")]);
 grounds.delete("accent");
 const texts = new Set(["text", ...behind("text")]);
 texts.delete("accent-contrast");
-// Behind any other prefix a colour of ours counts as a text, too. A border alone may be faint (WCAG 1.4.11).
+// Behind any other prefix a colour of ours counts as a text, too. A line around or between things may be faint (WCAG
+// 1.4.11), and behind the last four `border` is a word of Tailwind's own, the edge of a box.
 const ours = app.match(/(?<=--color-)[\w-]+/g)?.join("|");
-const elsewhere = new RegExp(`(?<=(?<!\\b(?:bg|text|border))-)(?:${ours})(?![\\w-])`, "g");
+const elsewhere = new RegExp(
+  `(?<=(?<!\\b(?:bg|text|divide|border(?:-\\w\\w?)?|box|clip|origin|transform))-)(?:${ours})(?![\\w-])`,
+  "g",
+);
 source.match(elsewhere)?.forEach((name) => texts.add(name));
 
 /** The relative luminance of WCAG 2.1 of `#rgb` or `#rrggbb`; NaN for everything else. */
@@ -101,7 +117,7 @@ it("puts its own text on the accent, no other there and that one nowhere else", 
   expect(parted).toEqual([]);
 });
 
-it("fades nothing but what is switched off", () => {
+it("fades by a class only what is switched off", () => {
   const faded = source.match(/[^\s"'`]*\bopacity-[^\s"'`]*/g);
   expect(new Set(faded)).toEqual(new Set(["disabled:opacity-50"]));
 });
