@@ -1148,7 +1148,8 @@ Every `OpenTarget` variant maps to a concrete resolution + `OpenerExt` call (the
 | **(C10, no `OpenTarget`)** | — (no resolution; the URL is a compiled-in constant) | `app.opener().open_url(URL, None)` (JS API name `openUrl`) — opens the canonical Ne-IA URL in the default browser | C10 → About link (§5.9 / §7.6.2) |
 
 On macOS every reveal is called on the main thread: the plugin goes through AppKit there, and
-off that thread the call can end the app (macOS 26.4, reported to Apple as FB22340592).
+off that thread two quick presses can end the app. They did in about a third of fresh starts
+on macOS 15 and 26, on the main thread never; Apple has a report of it for 26.4 (FB22340592).
 
 **"Open folder" target (per SSOT *How It Feels* 8):** `OpenTarget::CommonRoot`
 resolves to the **common root of the dropped selection** (the mapping is owned by

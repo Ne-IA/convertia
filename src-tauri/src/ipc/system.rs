@@ -93,8 +93,8 @@ async fn off_the_runtime(
 }
 
 /// Marking goes to the main thread on macOS and stays where it is elsewhere. The plugin asks Finder through AppKit
-/// there, and off the main thread that call can end the app (macOS 26.4, reported to Apple as FB22340592). The look
-/// went before it, so a drive that has stopped answering does not get this far.
+/// there, and off the main thread two quick presses can end the app: seen on macOS 15 and 26, see also FB22340592.
+/// The look went before it, so a drive that has stopped answering does not get this far.
 fn on_its_thread(
     os: &str,
     to_main: impl FnOnce(Box<dyn FnOnce() + Send>) -> tauri::Result<()>,
