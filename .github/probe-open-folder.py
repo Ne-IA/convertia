@@ -7,8 +7,9 @@ the bare folder with nothing looked up, and has to start the program there: else
 does not exist on this system.
 
 Exit 0 only when every judged row holds; what is only measured says so. One row that fails does not end the others.
-Usage: python3 -P .github/probe-open-folder.py target/release [quick|fresh|again]   (the rows of the second probe, the third or the fourth)
+Usage: python3 -P .github/probe-open-folder.py target/release [quick|fresh|again|box]   (the rows of the second probe, the third, the fourth or the fifth)
 """
+import base64
 import json
 import os
 import pathlib
@@ -725,8 +726,8 @@ class Session:
         """The longest time in which the main thread took nothing."""
         return max([x['stood'] for x in self.said()[since:] if 'stood' in x], default=0.0)  # only what was longer than 0.25 s is said
 
-    def sample(self):
-        """What the threads do that ask Finder, and the main one."""
+    def sample(self, only=''):
+        """What the threads do that ask Finder, and the main one; with `only` just the lines in which one of these words stands."""
         file = self.base / f'sample-{self.n}'
         run('sudo', '-n', 'sample', str(self.process.pid), '1', '-mayDie', '-file', str(file), seconds=60)
         text, bad = run('sudo', '-n', 'cat', str(file))
@@ -736,7 +737,8 @@ class Session:
             lines = [re.sub(r'^[\s+!:|]*\d+ ', '', line).split('  [')[0][:150] for line in thread.splitlines()]
             if 'activateFileViewer' in thread or 'main-thread' in lines[0]:
                 print('      a thread:', lines[0])
-                print('\n'.join('        ' + line for line in lines[1:][-34:]))
+                lines = [line for line in lines[1:] if re.search(only, line)][:40] if only else lines[1:][-34:]
+                print('\n'.join('        ' + line for line in lines))
 
     def ends(self):
         """Closes the window as its red button does. Whether the app then ends by itself, and in words."""
@@ -968,6 +970,272 @@ def again(s):
     return good
 
 
+# ---------------------------------------------------------------------------------------------------- the fifth probe: the box of macOS
+# Every window of the process that is a box, with its words and buttons; DO is done with it (w) when it is not empty
+BOX = """tell application "System Events"
+  set said to ""
+  repeat with p in (every process whose unix id is NUMBER)
+    repeat with w in (every window of p)
+      set {k, n} to {"", ""}
+      try
+        set k to subrole of w
+      end try
+      try
+        set n to name of w as text
+      end try
+      if k is not "AXStandardWindow" and n is not "ConvertIA" then
+        set said to said & "[" & k & "] "
+        repeat with t in (every static text of w)
+          try
+            set said to said & (value of t) & " | "
+          end try
+        end repeat
+        repeat with b in (every button of w)
+          try
+            set said to said & "<" & (name of b) & "> "
+          end try
+        end repeat
+        DO
+      end if
+    end repeat
+  end repeat
+  return said
+end tell"""
+TROUBLES = set()
+
+
+def box_of(pid, do=''):
+    said, bad = run('osascript', '-', text=BOX.replace('NUMBER', str(pid)).replace('DO', do), seconds=30)
+    if bad and bad[:60] not in TROUBLES:
+        TROUBLES.add(bad[:60])
+        print('      System Events:', bad[:300])
+    return said.strip()
+
+
+def picture(name):
+    """The screen, small, as text in the log: no action to upload it is pinned in this repository."""
+    file = HOME / f'{name}.jpg'
+    run('screencapture', '-x', '-t', 'jpg', str(file))
+    run('sips', '-Z', '900', '-s', 'formatOptions', '45', str(file))
+    text = base64.b64encode(file.read_bytes()).decode() if file.exists() else ''
+    print(f'PICTURE {name} {len(text)} characters')
+    for at in range(0, len(text), 4000):
+        print(f'PICTURE {name}: {text[at:at + 4000]}')
+
+
+def finder_answers(limit=12):
+    """How long Finder takes for a harmless question."""
+    began = time.time()
+    _, bad = run('osascript', '-e', 'tell application "Finder" to get name of startup disk', seconds=limit)
+    return f'Finder needs {time.time() - began:.1f} s for a harmless question{" (gave up)" if bad else ""}'
+
+
+def stopped_finder():
+    found = screen.stop()
+    return lambda: screen.go_on(found)
+
+
+def crowded_finder():
+    """Finder opens a folder with very many files, in a window that sorts them, and is busy with that."""
+    many = HOME / 'viele'
+    many.mkdir()
+    for n in range(200_000):
+        os.close(os.open(f'{many}/{n % 977:03}-{n:06}.txt', os.O_CREAT | os.O_WRONLY))
+    subprocess.Popen(['osascript', '-e', f'set f to POSIX file "{many}" as alias', '-e', 'tell application "Finder" to open f',
+                      '-e', 'tell application "Finder" to set current view of front window to list view'])
+    time.sleep(2)
+    return lambda: None
+
+
+def silent_drive():
+    """Finder shows a drive in the network (NFS, of this machine itself) that stops answering, and is sent into a folder on it."""
+    share, mount = pathlib.Path('/private/tmp/probe-share'), HOME / 'Laufwerk'
+    for n in range(40):
+        lay(share / f'Ordner {n}/Liste.csv')
+    mount.mkdir()
+    steps = [('sudo', 'sh', '-c', f"echo '{share} -mapall={os.getuid()}:{os.getgid()} -alldirs localhost' > /etc/exports"), ('sudo', 'nfsd', 'enable'), ('sudo', 'nfsd', 'start'), ('sudo', 'nfsd', 'update')]
+    for step in steps:
+        print('      the drive:', run(*step))
+    time.sleep(3)
+    print('      the drive:', run('sudo', 'mount', '-t', 'nfs', '-o', 'vers=3,hard,nolocks,resvport', f'localhost:{share}', str(mount)), sorted(os.listdir(mount))[:2])
+    if not os.listdir(mount):
+        raise RuntimeError('no drive')
+    run('open', str(mount))
+    time.sleep(4)
+    print('      the drive falls silent:', run('sudo', 'pfctl', '-E', '-f', '-', text='block drop quick proto tcp from any to any port 2049\nblock drop quick proto udp from any to any port 2049\n'))
+    subprocess.Popen(['osascript', '-e', 'tell application "Finder" to set target of front window to folder "Ordner 7" of (target of front window)'],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(5)
+
+    def back():
+        print('      the drive answers again:', run('sudo', 'pfctl', '-d'))
+        time.sleep(3)
+        run('sudo', 'umount', '-f', str(mount))
+    return back
+
+
+def boxed(row, presses, trouble=stopped_finder, hold=45):
+    """Finder does not answer, and the button is pressed several times, three seconds apart. Does macOS put up a box of its own, when, what does it
+    say? While it stands, a second start hands over a file. Then it is clicked away as a person would, with Finder still silent. Are the presses back,
+    can the page be asked, does the next press bring the window, does a new file convert, does the red button close the app?"""
+    name = f'{row}, {presses} press{"es" if presses > 1 else ""}'
+    print(f'\n--- {name}')
+    s, good, release, boxes = None, False, None, []
+
+    def look(end):
+        while time.time() < end:
+            words = box_of(s.process.pid)
+            if words:
+                print(f'      {time.time() - began:.0f} s after the first press a box: {words}')
+                if not boxes:
+                    s.sample('NSAlert|presentError|Services|activateFileViewer|runModal')
+                    picture(f'{row.split()[0]}-{presses}')
+                    asked = time.time()
+                    try:
+                        code = subprocess.run([str(app), str(lay(s.base / 'zweite/Zahlen.csv'))], env=s.env, cwd=str(HOME), timeout=15).returncode
+                        print(f'      while it stands: a second start with a file ends after {time.time() - asked:.1f} s, exit {code}')
+                    except subprocess.TimeoutExpired:
+                        print('      while it stands: a second start with a file does not end within 15 s')
+                boxes.append(words)
+                box_of(s.process.pid, 'click button 1 of w')
+                time.sleep(1.5)
+                print(f'      {time.time() - began:.0f} s: clicked away; the page can be asked: {s.do("1 + 1", seconds=3) == 2}')
+            time.sleep(1)
+    try:
+        s = Session(row, 'main', HOME / row.split()[0] / str(presses) / 'files/Kunden', place=str(presses))
+        s.do(SAYS % json.dumps('Results'), until=True, seconds=120)
+        s.do(HEART)
+        release = trouble()
+        if trouble is not stopped_finder:
+            print('     ', finder_answers())
+        s.do(BEATS)
+        before, began = len(s.said()), time.time()
+        for _ in range(presses):
+            s.order(CLICK % (json.dumps('Open folder'), 1, 0))
+            time.sleep(3)
+        look(began + hold)
+        if trouble is not stopped_finder:
+            print('     ', finder_answers())
+        release()
+        release = None
+        look(time.time() + 15)
+        back = s.answers(presses, 5)
+        slow, beats = s.do(BEATS, seconds=5) or [None, None]
+        print(f'      Finder is let go: {back} of {presses} presses are back, {len(boxes)} boxes; the main thread took nothing for {s.stood(before):.1f} s at most; '
+              f'the page waited {slow if slow is None else round(slow, 1)} s at most for the core, {beats} answers')
+        print('      the file manager by itself:', screen.windows() or 'no window')
+        screen.clear()
+        s.click('Open folder')
+        end, shown = time.time() + 20, []
+        while time.time() < end and not any(same(w, s.base / 'files/Kunden') for w, _ in shown):
+            time.sleep(0.5)
+            shown = screen.windows()
+        print(f'      the next press: {shown or "NO WINDOW within 20 s"}')
+        s.click('Convert more')
+        s.do(SAYS % json.dumps('Drop files here'), until=True, seconds=15)
+        third = lay(s.base / 'dritte/Zahlen.csv')
+        subprocess.run([str(app), str(third)], env=s.env, cwd=str(HOME), timeout=60)
+        s.convert()
+        print('      a new file converts:', third.with_suffix('.tsv').exists())
+        good = back == presses and any(same(w, s.base / 'files/Kunden') for w, _ in shown) and third.with_suffix('.tsv').exists()
+    except Ended as error:
+        print('      THE APP HAS ENDED BY ITSELF:', error)
+    except Exception as error:  # noqa: BLE001  (one row that fails does not end the others)
+        print('      NOT PLAYED:', type(error).__name__, error)
+    if release:
+        release()
+    if s:
+        print('      the calls:         ', s.calls() or 'none')
+        clean, words = s.ends()
+        print('      the end of the app:', words)
+        good = good and clean
+    print(f'{"ok   " if good else "WRONG"} {name}')
+    if not good:
+        wrong.append(name)
+
+
+def aside():
+    """The other way: `/usr/bin/open -R <file>` as a program of its own for each press, called from here. The same questions, measured, not judged."""
+    print('\n--- M22 /usr/bin/open -R, a program of its own for each press')
+    folder = HOME / 'M22/Kunden'
+    file = lay(folder / 'Liste.tsv')
+
+    def window(seconds, wanted=folder):
+        end = time.time() + seconds
+        while time.time() < end:
+            shown = screen.windows()
+            if any(same(w, wanted) for w, _ in shown):
+                return shown
+            time.sleep(0.5)
+        return []
+    screen.clear()
+    asked = time.time()
+    said = run('/usr/bin/open', '-R', str(file))
+    print(f'      one call: back after {time.time() - asked:.2f} s {said}; {window(10) or "NO WINDOW"}')
+    codes = []
+    for _ in range(40):
+        pair = [subprocess.Popen(['/usr/bin/open', '-R', str(file)], stderr=subprocess.PIPE) for _ in range(2)]
+        for p in pair:
+            words = p.communicate(timeout=60)[1]
+            codes.append((p.returncode, words[-120:]))
+    print(f'      forty pairs at the same moment: {sum(code == 0 for code, _ in codes)} of 80 end with exit 0', [c for c in codes if c[0]][:3])
+    for presses in (1, 3):
+        screen.clear()
+        release, began = stopped_finder(), time.time()
+        calls = []
+        for _ in range(presses):
+            calls.append(subprocess.Popen(['/usr/bin/open', '-R', str(file)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
+            time.sleep(3)
+        while time.time() - began < 45:
+            for p in calls:
+                words = box_of(p.pid) if p.poll() is None else ''
+                if words:
+                    print(f'      {time.time() - began:.0f} s: a box of `open`: {words}')
+            time.sleep(2)
+        still = sum(p.poll() is None for p in calls)
+        release()
+        shown = window(20)
+        print(f'      Finder stopped for 45 s, {presses} call{"s" if presses > 1 else ""}: {still} still wait before it goes on; then: {shown or "NO WINDOW within 20 s"}')
+        for p in calls:
+            try:
+                words = p.communicate(timeout=10)[0]
+                print(f'        exit {p.returncode} {words[-160:]}')
+            except subprocess.TimeoutExpired:
+                p.kill()
+                print('        NEVER BACK, killed')
+        if not shown:
+            run('/usr/bin/open', '-R', str(file))
+            print(f'      the next call: {window(20) or "NO WINDOW within 20 s"}')
+    STARTED.unlink(missing_ok=True)
+    exe = harmless('harmless-2')
+    package = HOME / 'M22/Kunden.app'
+    lay(package / 'Contents/Info.plist', '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>Kunden</string>'
+        '<key>CFBundleIdentifier</key><string>example.probe.kunden2</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n')
+    (package / 'Contents/MacOS').mkdir()
+    shutil.copy(exe, package / 'Contents/MacOS/Kunden')
+    inside = lay(package / 'Liste.tsv')
+    for what, wanted in ((inside, package), (package, package.parent)):
+        STARTED.unlink(missing_ok=True)
+        screen.clear()
+        run('/usr/bin/open', '-R', str(what))
+        print(f'      -R on {what.relative_to(HOME)}: {window(10, wanted) or "NO WINDOW"}; started: {started() or "nothing"}')
+
+
+def box_rows():
+    if not MAC:  # its trial
+        linux_desktop()
+        boxed('L13 the file manager is stopped', 3, hold=12)
+        return
+    for presses in (3, 2, 5):
+        boxed('M19 Finder is stopped', presses)
+    boxed('M20 Finder is busy with a folder of 200,000 files', 3, crowded_finder, 30)
+    boxed('M21 Finder shows a drive in the network that has fallen silent', 3, silent_drive, 60)
+    try:
+        aside()
+    except Exception as error:  # noqa: BLE001
+        print('      NOT PLAYED:', type(error).__name__, error)
+
+
 def again_rows():
     if not MAC:
         linux_desktop()
@@ -1014,7 +1282,7 @@ print(f'{platform.platform()}, the app is {app.name}')
 if WINDOWS:
     print('Explorer runs:', run('tasklist', '/fi', 'imagename eq explorer.exe', '/nh')[0].split()[:2])
 screen = Explorer() if WINDOWS else Finder() if MAC else Thunar()
-({'quick': quick_rows, 'fresh': fresh_rows, 'again': again_rows}[sys.argv[2]] if sys.argv[2:] else windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
+({'quick': quick_rows, 'fresh': fresh_rows, 'again': again_rows, 'box': box_rows}[sys.argv[2]] if sys.argv[2:] else windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
 
 print()
 if WINDOWS and measured:
