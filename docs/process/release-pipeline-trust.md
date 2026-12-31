@@ -145,15 +145,15 @@ a Co-Pilot escalation carrying the `L-neg1-ack: owner` trailer (G71).
 
 **Policy.** The release secrets (`MINISIGN_SECRET_KEY` / `MINISIGN_PASSWORD` / the
 signing-relevant set) live as **Environment** secrets in a **`release` GitHub
-Environment** with **required-reviewers + a `v*` deployment-branch/tag policy**; the
-signing/release job declares **`environment: release`**, so the secret is **never
+Environment** with **required-reviewers + a `v*` deployment-branch/tag policy** and no bypass for
+administrators; the signing/release job declares **`environment: release`**, so the secret is **never
 injected until the owner approves** — the human-in-the-loop on the one irreversible
 action. This turns G56b leg-2's "abort *before reading* the secret" into "secret
 **never injected** without approval" — **strictly additive** to leg 2, not a
 replacement. Its machine check reads `gh api repos/:owner/:repo/environments/release`
-(`required_reviewers` + the `v*` `deployment_branch_policy` + the `environment:
-release` binding), **fail-closed** (build-gates **G56**, one of the signing-job rules whose
-boxes the row's Status cell names); until that check runs, the owner-provisioned Environment
+(`required_reviewers` + the `v*` `deployment_branch_policy` + no bypass for administrators + the
+`environment: release` binding), **fail-closed** (build-gates **G56**, one of the signing-job rules
+whose boxes the row's Status cell names); until that check runs, the owner-provisioned Environment
 is the control and no CI leg verifies it.
 
 ### 4.2 The release-job token scope
@@ -224,7 +224,7 @@ so a lost key could still sign a back-dated tag inside the bound. Record the rot
 **P0.7.18 — the `release` Environment + secrets (plane 3):**
 4. **Create the `release` Environment** (Settings → Environments → `release`) with
    **required reviewers** (the owner) + a **deployment branch/tag policy** restricting
-   it to **`v*`** tags.
+   it to **`v*`** tags, and no bypass for administrators.
 5. **Add the secrets** `MINISIGN_SECRET_KEY` + `MINISIGN_PASSWORD` to that Environment
    (the key material is generated per [`minisign-key-custody.md`](minisign-key-custody.md)
    §2 — air-gapped, off the shared VPS).

@@ -40,7 +40,8 @@ reviews what they built.
    advisories, alerts and issues; announced ends of runner images. A watcher that failed or did not run is red. A red
    `ci` on `main` holds every landing but its repair; any other red watcher gets its box the same day and holds nothing.
 
-Before a longer pause push every branch; work that is still red goes to its pull request as a patch.
+Before a longer pause push every branch but a hole's (build-loop §7); work still red goes to its pull request as a
+patch.
 
 ## 3. Which box is next
 

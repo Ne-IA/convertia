@@ -1,9 +1,9 @@
 **ID Title** · small | large · kind: program | words | versions | checks · attack: yes | no · guard: yes | no
 <!-- The line above is always the first one. ID is the number of the box in the plan, for a repair of versions the number of
-its advisory. At most 40 lines and 800 words: an own box that has its line in the plan is named by its number alone. The
-page becomes the first comment of the draft pull request: public, so no local path or name. Beside it, never public:
-`orders/`, `machine.md` with the results of the checks, one report per look with its evidence in a folder of the same
-name, one sorting per pass. -->
+its advisory, for the monthly round its month (`2027-01`). At most 40 lines and 800 words: an own box that has its line
+in the plan is named by its number alone. The page becomes the first comment of the draft pull request: public, so no
+local path or name. Beside it, never public: `orders/`, `machine.md` with the results of the checks, one report per look
+with its evidence in a folder of the same name, one sorting per pass. -->
 
 **The promise:** one sentence, what a user can do afterwards. Fixed from here on: it can only get smaller, and then the
 owner hears of it.

@@ -222,20 +222,20 @@
   > It lands with `Landing-Exception: blocks-app`: until then every advisory blocks the product boxes too (build-loop §3).
 - [ ] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
   > Done when: both themes have no contrast error, measured with the real colours.
-- [ ] **P4.123** [GATE,CI] Let GitHub check the whole pull request before it lands · §6.7.1 · G11 G27 G28 G56 G70 G71 G74
+- [ ] **P4.123** [GATE,CI] Let GitHub check the whole pull request before it lands · §6.7.1 · G11 G27 G28 G70 G71 G74
   > Done when: three trial pull requests are red, each at the check that is to catch it, and each stays red after a further push: a title too long, a protected file without its mark, a deleted test file. What a pull request can answer is no longer looked at on `main` alone. Protected files.
   > One step makes the commit that would land, all changes on top of `main` with title and text, and the checks judge that one as they do on `main`; the look for deleted tests (G70) too.
-  > One job, `ci-ok`, judges every other one by itself and becomes the one required check: skipped or cancelled counts as red, but for the two engine jobs while `engine-asset-plan` names nothing for them.
-  > With it the end of §6.7 says "on every pull request, and again on `main`" and no longer "where the job runs there"; build-loop §7, third point, names the two engine jobs that may be skipped (protected).
+  > With it the end of §6.7 says "on every pull request, and again on `main`" and no longer "where the job runs there".
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
   > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
 - [ ] **P4.124** [GATE,CI] Give the session its own access, and let GitHub ask for the owner's click · §6.7.1 §0.11 · G56a G71
   > Done when: GitHub lets no protected file onto `main` without the owner's approval, and the session lands the rest with an access of its own, for this repository alone, that can neither approve nor change a rule, a setting, a tag or a release. Protected files.
   > Tried, and lands: a green change after its last pass; an approved one after it took over `main`. Tried, and stays: one whose last pass is open or was for an earlier commit; a red one, on Windows alone too; a skipped or cancelled job; a direct push; a tag or release by the session.
-  > Also stays: a protected file changed, moved or approved before the last commit; a script that disarms its own check; a pull request under the owner's login; one he answered with "Request changes"; one whose title or text changed after its last run.
-  > A stranger's pull request starts no run, and a branch reads no secret.
-  > G56a also compares who may report each required check (the number of the app) and that the branch must be up to date.
+  > Also stays: a protected file changed, moved or approved before the last commit; a script that disarms its own check; a pull request under the owner's login; one he answered with "Request changes".
+  > And a pull request whose title or text changed after its last run, or whose commit is green in another one alone. A stranger's starts no run, and a branch reads no secret.
+  > G56a also compares who may report each required check (the number of the app) and that the branch must be up to date. It also reads the setting that makes title and text the message on `main`.
+  > One job, `ci-ok`, may join the required checks, beside the eight names and never in their place: skipped or cancelled counts as red there, but for the two engine jobs while `engine-asset-plan` names nothing for them.
   > A step turns red when GitHub cannot read a line of `.github/CODEOWNERS`, a line lacks the owner's name or meets no file without the mark for a precaution, a protected name differs from its pattern in the case of a letter alone, or a workflow calls a script no line names.
   > What to do when the session's key is stolen stands in `when-something-breaks.md`: who shuts it off, how, and what is looked through then. The danger gets its row in §0.11 and in the security concept.
   > In both T16 is closed, because the session's access then does no more than its work needs, and T15 counts as covered. The first line of `.github/CODEOWNERS` goes.
@@ -263,7 +263,7 @@
 - [ ] **P4.122** [BUILD,CI] Put pandoc, its checksum verified, beside the built app · §3.3.2 §3.7.2 §3.8 · G37
   > Done when: pandoc starts on the three OS from verified bytes, a wrong checksum turns the run red, and its licence text and the offer of its source lie beside it. Protected files.
   > Until the packaging boxes pandoc lies beside the built app and nowhere else: an `externalBin` entry stops every Rust build that lacks the file, a staging row stops the plan job of `ci`, and `stage-engines` knows one path per archive where pandoc has four (measured).
-  > pandoc 3.2 serves this proof only: its four files are byte-equal on two hosts (measured), newer versions lie on one. Before the first release P7.23 takes the then current version, and §3.8 accepts the maker's signature as the second source.
+  > pandoc 3.2 serves this proof only: its four files are byte-equal on two hosts (measured), newer versions lie on one.
 - [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
   needs: P4.106, P4.125, P4.121, P4.122
   > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.

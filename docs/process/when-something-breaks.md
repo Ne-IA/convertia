@@ -26,6 +26,8 @@
   is refused.
 - **The container engine hangs.** End your own runs, start nothing new, and never restart it yourself. Tell the owner,
   and do what needs no container.
+- **GitHub cannot be reached.** Work goes on in the container, and nothing lands. The traffic light counts as unread and
+  is looked at first when it is back.
 - **The owner is away.** Everything without a click goes on. Protected pull requests are finished up to ready. One
   message a week. Before a pause of more than three weeks name the day on which GitHub switches the scheduled runs off
   (after 60 days without activity).
