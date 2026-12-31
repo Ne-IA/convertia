@@ -1374,9 +1374,10 @@ owned here** (it had no named tool/lane before):
   the Vitest/jsdom leg** — it runs on the live WebView via the **`@axe-core/webdriverio`
   session against the §6.4.6 `tauri-driver`** run (Linux/Windows, where real computed
   styles exist). The jsdom leg covers only **ARIA/role validity + focus-order**.
-- **Concrete assertions:** (a) **WCAG 2.1 AA contrast** — ≥4.5:1 for normal text, ≥3:1
-  for large text and UI components/graphical objects (axe `color-contrast` rule, run in
-  both Light and Dark themes, §5.5) — **on the `@axe-core/webdriverio` Linux/Windows
+- **Concrete assertions:** (a) **WCAG 2.1 AA contrast** — ≥4.5:1 for normal text and ≥3:1
+  for large text (axe `color-contrast` rule), ≥3:1 for UI components/graphical objects (no
+  rule of axe judges a bar or a focus ring: they are read from the pixels of a picture), in
+  both Light and Dark themes (§5.5) — **on the `@axe-core/webdriverio` Linux/Windows
   session only** (jsdom cannot compute contrast). **macOS automated-coverage gap
   `[DECIDED]`:** because `tauri-driver` has **no macOS WKWebView driver** (§6.4.6), there
   is **no automated contrast check on macOS** — the macOS WCAG-AA contrast gate is
