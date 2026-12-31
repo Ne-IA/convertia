@@ -1237,7 +1237,7 @@ async fn run_probe_then_encode(
     // ([`bounded_confined_run`] — the SAME machinery the encode leg uses, so both sub-invocations are bounded,
     // P4.12). CoarseSpawnDone (§3.2.1) → stdout buffered whole (no line reader, a JSON blob), no progress tick →
     // the no-progress leg is inert; the WALL-CLOCK is the probe's bound. `run_confined` (inside the watchdog) is
-    // the sole `Command` site (G29 rule (c)); this fn builds none — program + argv flow in as DATA.
+    // an engine's sole `Command` site (G29 rule (c)); this fn builds none — program + argv flow in as DATA.
     let ConfinedRun {
         result,
         stdout,

@@ -1,6 +1,6 @@
 //! `crate::isolation` — the §2.12 decoder-isolation wrapper every engine SUBPROCESS spawn routes through,
 //! and the SOLE sanctioned `process::Command::new` site in the codebase, so the one program of the system the core
-//! runs has its door here too ([`reveal_in_finder`], §7.7.1) — the concrete spawn primitive of an engine is
+//! starts itself has its door here too ([`reveal_in_finder`], §7.7.1) — the concrete spawn primitive of an engine is
 //! `tokio::process::Command` (the async spawn the §2.12 confined runner awaits under the §0.4.4 cancel
 //! token): the G9 repo-invariant (b) scopes its qualified `process::Command::new` grep to this module, and the G29 spawn rule excludes
 //! `**/isolation/**` from the spawn-outside-isolation ban — keeping every spawn inside this module is what

@@ -236,15 +236,17 @@ fn show_folder<'a>(
         };
         return Some(OpenerOp::OpenPath(path));
     }
-    Some(mark(what_to_mark(folder, results, Path::exists)?, os))
+    // Off macOS no link: the plugin makes a path real before it marks it, so the window of another folder would come.
+    // On macOS one that leads somewhere: `open` marks the link itself, but looks through it first.
+    let there = |step: &Path| (os == "macos" || !step.is_symlink()) && step.exists();
+    Some(mark(what_to_mark(folder, results, there)?, os))
 }
 
 /// The first thing in the folder that leads to a result and is still there, else the folder itself. Its path tells
 /// whether a result lies in the folder: it begins with the folder as it was dropped or chosen, or as the disk spells
 /// it, which is how a copy beside its source is recorded. The disk is asked for that first step alone, never for a
-/// result further down or elsewhere: its drive may have stopped answering. A link there is followed, for `open` does
-/// so too and marks none that leads nowhere. After fifty steps that are gone the disk is not asked any more: on a
-/// slow drive each takes its time.
+/// result further down or elsewhere: its drive may have stopped answering. After fifty steps that are gone it is not
+/// asked any more: on a slow drive each takes its time.
 fn what_to_mark<'a>(
     folder: &Path,
     results: impl IntoIterator<Item = &'a PathBuf>,
@@ -269,8 +271,11 @@ fn opens_only_as_a_folder(folder: &Path, os: &str) -> bool {
         "macos" => false,
         "windows" => true,
         _ => {
-            let program = folder.join("AppRun").symlink_metadata().is_ok();
-            !program && !path.contains(|sign: char| sign.is_control() || sign == '\\')
+            // Only "there is none" counts as none. At the limit of a path's length, or on a drive that fails, the
+            // disk does not say it.
+            let look = folder.join("AppRun").symlink_metadata();
+            let none = look.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+            none && !path.contains(|sign: char| sign.is_control() || sign == '\\')
         }
     })
 }
@@ -867,6 +872,25 @@ mod c9_resolution {
         assert_eq!(show_folder(dir.path(), [&result], "macos"), marked);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_folder_is_marked_on_macos_alone() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let [program, result, link] = ["AppRun", "b.tsv", "link"].map(|name| dir.path().join(name));
+        for file in [&program, &result] {
+            std::fs::write(file, b"x").expect("a file");
+        }
+        std::os::unix::fs::symlink(dir.path(), &link).expect("the link");
+        let results = [link.join("b.tsv"), result.clone()];
+        for (os, marked) in [
+            ("macos", OpenerOp::RevealInFinder(link)),
+            ("linux", OpenerOp::RevealItemInDir(result)),
+        ] {
+            let shown = show_folder(dir.path(), &results, os);
+            assert_eq!(shown, Some(marked), "{os}");
+        }
+    }
+
     #[test]
     fn macos_alone_marks_with_a_program_of_its_own() {
         let path = PathBuf::from("/a");
@@ -930,6 +954,8 @@ mod c9_resolution {
     fn a_folder_whose_name_an_opener_could_misread_is_not_opened() {
         for (path, os, opens) in [
             ("/Dr. Müller 12.2026", "linux", true),
+            // No name Windows can look for.
+            #[cfg(unix)]
             ("/50% #1?x=1 \"a\" $(id)", "linux", true),
             ("/a\nb", "linux", false),
             ("/a\n", "linux", false),
@@ -954,6 +980,14 @@ mod c9_resolution {
         }
         let marked = Some(OpenerOp::RevealItemInDir(result.clone()));
         assert_eq!(show_folder(dir.path(), [&result], "linux"), marked);
+    }
+
+    // Here a name too long for the disk. It says so, and not that no `AppRun` lies there.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_looked_into_is_not_opened() {
+        let path = PathBuf::from(format!("/{}", "a".repeat(300)));
+        assert!(!opens_only_as_a_folder(&path, "linux"));
     }
 
     // `open_path` takes text alone: the replaced name could be another one's.

@@ -1118,10 +1118,11 @@ conversion" is a **read-side** claim, not a write-side one).
 **T11 verification posture `[DECIDED]`.** Staging happens once, upstream of every spawn, at the
 tier-1 conductor's §3.2.2 `engine_input` seam, and every production spawn of an engine runs on the
 one cross-platform §2.12.3 floor, which is never forked per platform to give the G29 Semgrep rule (d)
-a call site. The one program of the system the core starts, `open -R` on macOS (§7.7.1), runs on no
-such floor: it only marks, and it reads no file of a stranger. Rule (d) is therefore a deliberately
-vacuous, mechanically armed tripwire on `isolation/macos.rs`, the one module a future macOS-conditional
-spawn of an engine is homed into: rule (c) routes every spawn into `crate::isolation`, check-sast's `misplaced_macos_cfg` routes every
+a call site. The one program of the system the core starts itself, `open -R` on macOS (§7.7.1), runs
+on no such floor: it only marks, and it reads no file of a stranger. Rule (d) is therefore a
+deliberately vacuous, mechanically armed tripwire on `isolation/macos.rs`, the one module a future
+macOS-conditional spawn of an engine is homed into: rule (c) routes every spawn into
+`crate::isolation`, check-sast's `misplaced_macos_cfg` routes every
 isolation slice spelled with a literal `target_os`/`consts::OS` "macos" into that module, and a
 literal-free OS predicate or an audited `nosemgrep` is the G31 leg's to catch. The live seam is
 pinned by check-sast's `t11_seam_pin`: `isolation/macos.rs` defines `stage_for_tcc` and

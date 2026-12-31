@@ -1142,7 +1142,7 @@ Every `OpenTarget` variant maps to a concrete resolution + `OpenerExt` call (the
 
 | C9 `OpenTarget` / C10 | Resolves to (`RunResultStore`, §1.12) | `OpenerExt` method (Rust, called internally) | Used by |
 |-----------|-----------|-----------|---------|
-| **`OpenTarget::CommonRoot`** | the run's recorded `common_root` (the beside-source root, §2.7) | folder browse (§7.7.3). Windows: `app.opener().reveal_item_in_dir(..)` (JS API name `revealItemInDir`) where a single subject output exists to highlight (Explorer `/select,`), else `open_path(dir, None)` (JS API name `openPath`) on the root itself. Linux: the plain folder-open (no reliable cross-distro select), its path with a separator at the end, which some openers take for nothing but a folder. macOS: a reveal (`open -R`, below) of what in the root leads to the first output, so that the root's own window comes up in Finder, and on the root itself when no output lies in it; opening would start a folder that is a program package. Windows and Linux take the way of macOS for a path that is no text, Linux also for one with a control character or a backslash, which an opener script may read as something else, and for a folder that some of its file managers take for a program. **The primary "Open folder" affordance** (§5.3 OpenActions) — safer than a file launch (nothing is executed, §7.7.3). | C9 → "Open folder" / "Open source folder" (§5.3) |
+| **`OpenTarget::CommonRoot`** | the run's recorded `common_root` (the beside-source root, §2.7) | folder browse (§7.7.3). Windows: `app.opener().reveal_item_in_dir(..)` (JS API name `revealItemInDir`) where a single subject output exists to highlight (Explorer `/select,`), else `open_path(dir, None)` (JS API name `openPath`) on the root itself. Linux: the plain folder-open (no reliable cross-distro select), its path with a separator at the end, which some openers take for nothing but a folder. macOS: a reveal (`open -R`, below) of what in the root leads to the first output that is still there, so that the root's own window comes up in Finder, and of the root itself when no output lies in it or the first fifty are gone; opening would start a folder that is a program package. Windows and Linux take the way of macOS for a path that is no text, Linux also for one with a control character or a backslash, which an opener script may read as something else, and for a folder with an `AppRun` in it, which some of its file managers take for a program, or when the disk cannot say that there is none; they reveal no link, for the plugin would bring the folder of its target. **The primary "Open folder" affordance** (§5.3 OpenActions) — safer than a file launch (nothing is executed, §7.7.3). | C9 → "Open folder" / "Open source folder" (§5.3) |
 | **`OpenTarget::DivertRoot`** | the run's recorded `divert_root` (present only for a split-output batch, §1.12) | the same folder browse on the divert root | C9 → "Open saved-to folder" (§5.3) |
 | **`OpenTarget::Item(ItemId)`** | that item's recorded OUTPUT file | `app.opener().open_path(path, None)` (JS API name `openPath`) — opens the converted **file** in the OS default app for its type (single-output "Open file") | C9 → "Open file" (§5.3) |
 | **`OpenTarget::Residue(ItemId)`** | that item's recorded cleanup-residue location (§2.6.4) | `app.opener().reveal_item_in_dir(residue)`, on macOS `open -R` (below) — reveal only, never a launch | C9 → the "reveal residue" link (§5.3 ResultSummary) |
@@ -1158,10 +1158,10 @@ seconds and put a message box of the system in front of it.
 
 **"Open folder" target (per SSOT *How It Feels* 8):** `OpenTarget::CommonRoot`
 resolves to the **common root of the dropped selection** (the mapping is owned by
-§1.12/§2.7); for a chosen-destination it is that destination root. On Windows/macOS the
-reveal API additionally highlights the specific output when a single file is the subject;
-Linux file managers vary, so the **`[REC]`** fallback is "open the containing directory"
-(no reliable cross-distro select).
+§1.12/§2.7); for a chosen-destination it is that destination root. On Windows the reveal
+API additionally highlights the specific output when a single file is the subject, on
+macOS always what the row above names; Linux file managers vary, so the **`[REC]`**
+fallback is "open the containing directory" (no reliable cross-distro select).
 
 **Split-output (divert) → TWO open-folder targets `[DECIDED]`.** When a batch's
 outputs split between beside-source and a divert root, the `RunResultStore` records
