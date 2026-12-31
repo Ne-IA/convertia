@@ -1234,9 +1234,12 @@ is security-relevant (§0.11 maps this threat to §7.7). Constraints:
     supports it), so it cannot launch a source. For the two roots the core sees to that
     itself: right before the call it looks whether a folder still lies there and refuses
     when none does, and it hands nothing to an opener that could take it for something else
-    (§7.7.1). What remains is the time until the file manager itself has looked, on Linux up
-    to a second: what takes the folder's place in it, or makes the folder a program, is still
-    opened, on Windows and on Linux. Look and call run on a blocking thread
+    (§7.7.1). What remains is the time until the file manager itself has looked, on Linux
+    up to a second: what takes the folder's place in it, or makes the folder a program, is
+    still opened, on Windows and on Linux. So is a folder that is a program by the ending
+    of its name, on a Linux desktop where somebody has registered for folders an opener
+    that goes by that ending, as GNUstep's does. No package of Debian testing or Ubuntu
+    24.04 brings such a registration. Look and call run on a blocking thread
     (`spawn_blocking`, as C4 does), and only the folder and what lies directly in it are
     asked for: on a drive that has stopped answering only a press for what lies there waits,
     or for a folder in which the first output lies on that drive, mounted there or behind a
