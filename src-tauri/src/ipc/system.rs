@@ -23,6 +23,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::domain::OpenTarget;
 use crate::engines::{AppInfo, EngineHealth};
+use crate::isolation::reveal_in_finder;
 use crate::orchestrator::{RunResultPaths, RunResultStore};
 use crate::outcome::{ConversionErrorKind, IpcError};
 
@@ -49,7 +50,8 @@ use crate::outcome::{ConversionErrorKind, IpcError};
 /// delegates the resolve/refuse DECISION to [`resolve_open_request`] (fetch the current run's paths →
 /// `resolve_open_target` → `Ok(OpenerOp)`, or the §7.7.3-refused + §7.5-logged `Err`), and on a resolved
 /// `OpenerOp` invokes `OpenerExt` — `reveal_item_in_dir` (a `Residue` reveal), `open_path` (an `Item`
-/// file-launch) or one of the two (a root folder-browse), §7.7.1; both steps run in `off_the_runtime`. A failure the
+/// file-launch) or one of the two (a root folder-browse), §7.7.1; on macOS a program of its own reveals
+/// (`isolation::reveal_in_finder`). Both steps run in `off_the_runtime`. A failure the
 /// opener reports maps to `Err(IpcError{ InternalError })` (§2.13 catch-all, the C10 precedent), else `Ok(())`: on
 /// Linux a plain open reports none once its launcher has started, a missing file manager included. The refuse/log
 /// DECISION is unit-tested over a real `RunResultStore` (no mock, the C8 `resolve_run_summary` precedent); the
@@ -63,14 +65,12 @@ use crate::outcome::{ConversionErrorKind, IpcError};
 #[tauri::command]
 #[specta::specta]
 pub async fn open_path(app: AppHandle, target: OpenTarget) -> Result<(), IpcError> {
-    let (opener, main) = (app.clone(), app.clone());
+    let opener = app.clone();
     off_the_runtime(
         move || resolve_open_request(&app.state::<RunResultStore>(), &target),
         move |op| match op {
-            OpenerOp::RevealItemInDir(path) => {
-                let mark = move || opener.opener().reveal_item_in_dir(&path).ok();
-                on_its_thread(OS, |work| main.run_on_main_thread(work), mark)
-            }
+            OpenerOp::RevealItemInDir(path) => opener.opener().reveal_item_in_dir(&path).ok(),
+            OpenerOp::RevealInFinder(path) => reveal_in_finder(&path).then_some(()),
             OpenerOp::OpenPath(path) => opener
                 .opener()
                 .open_path(path.to_string_lossy(), None::<&str>)
@@ -90,25 +90,6 @@ async fn off_the_runtime(
     let work = move || call(look()?).ok_or_else(failed);
     let done = tauri::async_runtime::spawn_blocking(work).await;
     done.unwrap_or_else(|_join| Err(failed()))
-}
-
-/// Marking goes to the main thread on macOS and stays where it is elsewhere. The plugin asks Finder through AppKit
-/// there, and off the main thread two quick presses can end the app: seen on macOS 15 and 26, see also FB22340592.
-/// The look went before it, so a drive that has stopped answering does not get this far.
-fn on_its_thread(
-    os: &str,
-    to_main: impl FnOnce(Box<dyn FnOnce() + Send>) -> tauri::Result<()>,
-    mark: impl FnOnce() -> Option<()> + Send + 'static,
-) -> Option<()> {
-    if os != "macos" {
-        return mark();
-    }
-    let (told, heard) = std::sync::mpsc::channel();
-    let work = move || {
-        told.send(mark()).ok();
-    };
-    to_main(Box::new(work)).ok()?;
-    heard.recv().ok()?
 }
 
 /// The C9 resolve/refuse DECISION (§7.7.2 / §7.7.3, P3.51) — fetch the CURRENT run's off-wire
@@ -156,17 +137,19 @@ fn open_error(message: &str) -> IpcError {
 /// (`app.opener()` + the `OpenerExt` method, the §0.10 no-`opener:*`-grant Rust-side path) is the P3.51 wire
 /// box; this box owns only the resolution.
 ///
-/// Two variants, because §7.7.1 has exactly two concrete methods: `reveal_item_in_dir` (reveal-with-select)
-/// and `open_path(_, None)` (open a file in its default app OR a directory in the file manager). An OUTPUT file
-/// (`Item`, file launch) maps to `OpenPath`, a `Residue` reveal to `RevealItemInDir` (reveal only, never a
-/// launch, §7.7.1), and a run ROOT (`CommonRoot`/`DivertRoot`, folder browse) to the one of the two that starts
-/// nothing (`show_folder`). Both variants are constructed by `resolve_open_target` and consumed by the
-/// P3.51 live handler (`OpenPath` → `OpenerExt::open_path`, `RevealItemInDir` → `reveal_item_in_dir`).
+/// Three variants, because §7.7.1 has two concrete methods, `reveal_item_in_dir` (reveal-with-select) and
+/// `open_path(_, None)` (open a file in its default app OR a directory in the file manager), and one call of its
+/// own that reveals on macOS. An OUTPUT file (`Item`, file launch) maps to `OpenPath`, a `Residue` to a reveal
+/// (`mark`; never a launch, §7.7.1), and a run ROOT (`CommonRoot`/`DivertRoot`, folder browse) to the one of the
+/// two that starts nothing (`show_folder`). They are constructed by `resolve_open_target` and consumed by the
+/// P3.51 live handler.
 /// [Build-Session-Entscheidung: P3.79]
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum OpenerOp {
     /// `OpenerExt::reveal_item_in_dir(path)` — open the OS file manager with `path` selected/highlighted.
     RevealItemInDir(PathBuf),
+    /// The same on macOS, by a program of its own ([`reveal_in_finder`]).
+    RevealInFinder(PathBuf),
     /// `OpenerExt::open_path(path, None)` — open `path` (a file in its OS default app, or a directory in the
     /// file manager) with no explicit program override.
     OpenPath(PathBuf),
@@ -197,7 +180,7 @@ pub(crate) enum OpenerOp {
 ///   undiverted run does not resolve. When a batch splits, BOTH roots resolve, so §5.3 `OpenActions` renders TWO
 ///   open-folder buttons (§7.7.1). `show_folder` picks the call.
 /// - **Reveal** (`Residue(id)`) resolves to the item's recorded §2.6.4 cleanup-residue location
-///   (`item_residues`); a residue-free id does not resolve. Reveals (never launches) via `RevealItemInDir`.
+///   (`item_residues`); a residue-free id does not resolve. Reveals (never launches), see `mark`.
 ///
 /// The `match` is wildcard-free, so a future `OpenTarget` variant fails to compile here until it is resolved
 /// (the §0.6 / §0.7 exhaustive-dispatch discipline). [Build-Session-Entscheidung: P3.79]
@@ -218,11 +201,16 @@ pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -
         OpenTarget::Item(id) => paths.item_outputs.get(id).cloned().map(OpenerOp::OpenPath),
         // Reveal: the item's recorded §2.6.4 cleanup-residue location, reveal-only (§7.7.1); a residue-free id
         // does not resolve.
-        OpenTarget::Residue(id) => paths
-            .item_residues
-            .get(id)
-            .cloned()
-            .map(OpenerOp::RevealItemInDir),
+        OpenTarget::Residue(id) => Some(mark(paths.item_residues.get(id)?.clone(), OS)),
+    }
+}
+
+/// How something is marked in the file manager. On macOS a program of its own asks Finder: the plugin does it inside
+/// the app, where two quick presses ended it and a Finder that hung held its window (§7.7.1).
+fn mark(path: PathBuf, os: &str) -> OpenerOp {
+    match os {
+        "macos" => OpenerOp::RevealInFinder(path),
+        _ => OpenerOp::RevealItemInDir(path),
     }
 }
 
@@ -240,36 +228,48 @@ fn show_folder<'a>(
         return None;
     }
     if opens_only_as_a_folder(folder, os) {
-        // On Linux some openers take a path with a separator at its end for nothing but a folder, whatever lies
-        // there by the time they look.
+        // On Linux some openers take a path with a separator at its end for nothing but a folder: what takes its
+        // place after the look has less time then (§7.7.3).
         let path = match os {
             "windows" => folder.to_path_buf(),
             _ => folder.join(""),
         };
         return Some(OpenerOp::OpenPath(path));
     }
-    // Compared as the disk spells them: over a link, or with another form of an umlaut, no result would lie in
-    // the folder. Handed over as it was dropped: on Windows the disk's own spelling begins with `\\?\`, which a
-    // file manager may not know.
-    let real = folder.canonicalize().ok()?;
-    let leads_to = |result: &PathBuf| {
-        let result = result.canonicalize().ok()?;
-        let first = result.strip_prefix(&real).ok()?.components().next()?;
-        Some(folder.join(first))
-    };
-    let marked = results.into_iter().find_map(leads_to);
-    let marked = marked.unwrap_or_else(|| folder.to_path_buf());
-    Some(OpenerOp::RevealItemInDir(marked))
+    Some(mark(what_to_mark(folder, results, Path::exists)?, os))
 }
 
-/// Not on macOS, where opening starts a folder that is a program package, and no name tells which one is. Not with
-/// a control character or a backslash in its path: an opener script may read such a name as something else.
-/// Windows asks no script.
+/// The first thing in the folder that leads to a result and is still there, else the folder itself. Its path tells
+/// whether a result lies in the folder: it begins with the folder as it was dropped or chosen, or as the disk spells
+/// it, which is how a copy beside its source is recorded. The disk is asked for that first step alone, never for a
+/// result further down or elsewhere: its drive may have stopped answering.
+fn what_to_mark<'a>(
+    folder: &Path,
+    results: impl IntoIterator<Item = &'a PathBuf>,
+    there: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    let real = dunce::canonicalize(folder).ok()?;
+    let leads_to = |result: &PathBuf| {
+        let inside = result.strip_prefix(folder);
+        let inside = inside.or_else(|_| result.strip_prefix(&real)).ok()?;
+        Some(folder.join(inside.components().next()?))
+    };
+    let mut steps = results.into_iter().filter_map(leads_to);
+    let marked = steps.find(|step| there(step));
+    Some(marked.unwrap_or_else(|| folder.to_path_buf()))
+}
+
+/// Not on macOS, where opening starts a folder that is a program package, and no name tells which one is. On Linux
+/// not with an `AppRun` in it, which makes it a program for some file managers, and not with a control character or a
+/// backslash in its path: an opener script may read such a name as something else. Windows asks no script.
 fn opens_only_as_a_folder(folder: &Path, os: &str) -> bool {
     folder.to_str().is_some_and(|path| match os {
         "macos" => false,
         "windows" => true,
-        _ => !path.contains(|sign: char| sign.is_control() || sign == '\\'),
+        _ => {
+            let program = folder.join("AppRun").symlink_metadata().is_ok();
+            !program && !path.contains(|sign: char| sign.is_control() || sign == '\\')
+        }
     })
 }
 
@@ -500,34 +500,8 @@ mod c9_contract {
         assert_eq!(off_the_runtime(look, call).await, Ok(()));
     }
 
-    // Another thread stands in for the main one.
-    #[test]
-    fn macos_alone_marks_on_the_main_thread() {
-        let here = std::thread::current().id();
-        for (os, moves) in [("macos", true), ("windows", false), ("linux", false)] {
-            let (told, heard) = std::sync::mpsc::channel();
-            let mark = move || told.send(std::thread::current().id()).ok();
-            let to_main = |work: Box<dyn FnOnce() + Send>| {
-                std::thread::spawn(work).join().expect("it ran");
-                Ok(())
-            };
-            assert_eq!(on_its_thread(os, to_main, mark), Some(()), "{os}");
-            assert_eq!(heard.recv() != Ok(here), moves, "{os}");
-        }
-    }
-
-    #[test]
-    fn a_mark_that_fails_or_never_comes_is_a_failure() {
-        let main = |work: Box<dyn FnOnce() + Send>| {
-            work();
-            Ok(())
-        };
-        assert_eq!(on_its_thread("macos", main, || None), None);
-        // While the app ends the main thread takes the work and never does it.
-        let gone = |_work| Ok(());
-        assert_eq!(on_its_thread("macos", gone, || Some(())), None);
-    }
-
+    // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] the two tests of the main thread went with it: on
+    // macOS a program of its own marks now, `macos_alone_marks_with_a_program_of_its_own` below.
     #[tokio::test]
     async fn a_refusal_a_failed_call_and_a_panic_all_come_back_as_the_error() {
         let found = || Ok(OpenerOp::OpenPath(PathBuf::from("/a")));
@@ -559,18 +533,28 @@ mod c9_contract {
     // [Build-Session-Entscheidung: P3.51]
     // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] the store is no argument of the handler any more:
     // it is fetched where the look runs, in the closure that leaves the runtime.
+    // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] each call stands with the answer it belongs to: with
+    // two of them exchanged what is to be marked would be opened. Read without spaces, so a new line breaks nothing.
     #[test]
     fn open_path_handler_binds_the_apphandle_state_and_invokes_the_opener() {
-        let src = production_system_source();
+        let src: String = production_system_source().split_whitespace().collect();
         for needle in [
-            concat!("app: App", "Handle"),
+            concat!("app:App", "Handle"),
             concat!(
-                "move || resolve_open_",
+                "move||resolve_open_",
                 "request(&app.state::<RunResultStore>()"
             ),
-            concat!("reveal_item_in_", "dir(&path)"),
-            concat!("on_its_thread(OS, |work| main.run_on_", "main_thread(work)"),
-            concat!("open_", "path(path.to_string_lossy"),
+            concat!(
+                "RevealItemInDir(path)=>",
+                "opener.opener().reveal_item_in_dir(&path)"
+            ),
+            concat!("RevealInFinder(path)=>", "reveal_in_finder(&path)"),
+            concat!(
+                "OpenPath(path)=>",
+                "opener.opener().open_path(path.to_string_lossy"
+            ),
+            // What was left behind is marked as a folder is, on macOS by that program too.
+            concat!("Some(mark(paths.", "item_residues.get(id)?.clone(),OS))"),
         ] {
             assert!(
                 src.contains(needle),
@@ -794,7 +778,9 @@ mod c9_resolution {
         let dir = tempfile::tempdir().expect("a folder");
         let folder = dir.path().join("Dr. Müller 12.2026");
         std::fs::create_dir_all(folder.join("deeper/still")).expect("folders");
-        for file in ["b.tsv", "deeper/still/c.tsv", "../elsewhere.tsv"] {
+        let elsewhere = dir.path().join("elsewhere.tsv");
+        let elsewhere = elsewhere.to_str().expect("text");
+        for file in ["b.tsv", "deeper/still/c.tsv", elsewhere] {
             std::fs::write(folder.join(file), b"x").expect("a file");
         }
         // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] what is marked is handed over as it was
@@ -803,7 +789,7 @@ mod c9_resolution {
             (&["b.tsv"][..], "b.tsv"),
             (&["gone.tsv", "b.tsv"], "b.tsv"),
             (&["deeper/still/c.tsv", "b.tsv"], "deeper"),
-            (&["../elsewhere.tsv"], ""),
+            (&[elsewhere], ""),
             (&["gone.tsv"], ""),
             (&[], ""),
         ] {
@@ -813,7 +799,7 @@ mod c9_resolution {
             // no path with a backslash, and a real one on Windows has them. The table of names below holds Linux.
             let opened = OpenerOp::OpenPath(folder.clone());
             assert_eq!(shown("windows"), opened, "{names:?}");
-            let marked = OpenerOp::RevealItemInDir(folder.join(marked));
+            let marked = OpenerOp::RevealInFinder(folder.join(marked));
             assert_eq!(shown("macos"), marked, "{names:?}");
         }
     }
@@ -830,12 +816,41 @@ mod c9_resolution {
         let [folder, file] = [&folder, &result].map(|path| path.to_str().expect("text"));
         let paths = paths_with(&[(0, file)], folder, Some(folder), &[]);
         for target in [OpenTarget::CommonRoot, OpenTarget::DivertRoot] {
-            let marked = Some(OpenerOp::RevealItemInDir(result.clone()));
+            let marked = Some(mark(result.clone(), OS));
             assert_eq!(resolve_open_target(&target, &paths), marked);
         }
     }
 
-    // A folder dropped over a link is named in other words than the results in it.
+    // Elsewhere, and further down as well, may be a drive that has stopped answering.
+    #[test]
+    fn only_what_lies_in_the_folder_is_asked_for() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let elsewhere = PathBuf::from("/elsewhere/a.tsv");
+        let [gone, deeper, later] =
+            ["gone.tsv", "deeper", "z.tsv"].map(|name| dir.path().join(name));
+        let asked = std::cell::RefCell::new(vec![]);
+        let there = |path: &Path| {
+            asked.borrow_mut().push(path.to_path_buf());
+            path != gone
+        };
+        let results = [&elsewhere, &gone, &deeper.join("b.tsv"), &later];
+        let marked = what_to_mark(dir.path(), results, there);
+        assert_eq!(marked, Some(deeper.clone()));
+        assert_eq!(asked.into_inner(), [gone, deeper]);
+    }
+
+    #[test]
+    fn macos_alone_marks_with_a_program_of_its_own() {
+        let path = PathBuf::from("/a");
+        let aside = OpenerOp::RevealInFinder(path.clone());
+        assert_eq!(mark(path.clone(), "macos"), aside);
+        for os in ["windows", "linux"] {
+            let plugin = OpenerOp::RevealItemInDir(path.clone());
+            assert_eq!(mark(path.clone(), os), plugin, "{os}");
+        }
+    }
+
+    // Dropped over a link the folder is named in other words than the results in it, chosen over one in the same.
     #[cfg(unix)]
     #[test]
     fn a_result_is_found_in_a_folder_that_is_a_link() {
@@ -844,9 +859,11 @@ mod c9_resolution {
         std::fs::create_dir(&real).expect("the folder");
         std::fs::write(real.join("b.tsv"), b"x").expect("a file");
         std::os::unix::fs::symlink(&real, &link).expect("the link");
+        let real = real.canonicalize().expect("as a run records it");
         // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] handed over as it was dropped, as above.
-        for (results, marked) in [(&[real.join("b.tsv")][..], "b.tsv"), (&[], "")] {
-            let marked = OpenerOp::RevealItemInDir(link.join(marked));
+        let result = [&real, &link].map(|folder| folder.join("b.tsv"));
+        for (results, marked) in [(&result[..1], "b.tsv"), (&result[1..], "b.tsv"), (&[], "")] {
+            let marked = OpenerOp::RevealInFinder(link.join(marked));
             assert_eq!(show_folder(&link, results, "macos"), Some(marked));
         }
     }
@@ -900,6 +917,17 @@ mod c9_resolution {
         }
     }
 
+    #[test]
+    fn a_folder_that_some_file_managers_start_is_marked() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let [program, result] = ["AppRun", "b.tsv"].map(|name| dir.path().join(name));
+        for file in [&program, &result] {
+            std::fs::write(file, b"x").expect("a file");
+        }
+        let marked = Some(OpenerOp::RevealItemInDir(result.clone()));
+        assert_eq!(show_folder(dir.path(), [&result], "linux"), marked);
+    }
+
     // `open_path` takes text alone: the replaced name could be another one's.
     #[cfg(unix)]
     #[test]
@@ -929,7 +957,7 @@ mod c9_resolution {
         ] {
             // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] handed over as it was dropped, as above.
             let shown = if cfg!(target_os = "macos") {
-                OpenerOp::RevealItemInDir(dir.path().to_path_buf())
+                OpenerOp::RevealInFinder(dir.path().to_path_buf())
             } else {
                 OpenerOp::OpenPath(dir.path().to_path_buf())
             };
@@ -968,7 +996,7 @@ mod c9_resolution {
     }
 
     // §6.4.1 unit (G15): the §7.7.3 reveal rule — Residue(id) resolves to that item's recorded §2.6.4
-    // cleanup-residue location REVEALED via `RevealItemInDir` (never a launch, §7.7.1); a residue-free id does
+    // cleanup-residue location REVEALED as `mark` says (never a launch, §7.7.1); a residue-free id does
     // not resolve.
     #[test]
     fn residue_resolves_to_the_reveal_of_the_recorded_residue() {
@@ -980,8 +1008,8 @@ mod c9_resolution {
         );
         assert_eq!(
             resolve_open_target(&OpenTarget::Residue(ItemId::from_index(0)), &paths),
-            Some(OpenerOp::RevealItemInDir(PathBuf::from("/out/.convertia-residue"))),
-            "§7.7.1/§7.7.3: Residue resolves to RevealItemInDir on the recorded residue location (reveal only)"
+            Some(mark(PathBuf::from("/out/.convertia-residue"), OS)),
+            "§7.7.1/§7.7.3: Residue resolves to a reveal of the recorded residue location (reveal only)"
         );
         assert_eq!(
             resolve_open_target(

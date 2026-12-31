@@ -1696,10 +1696,10 @@ pub enum DestinationMode<'a> {
         /// The single user-chosen destination root `D` — assumed to EXIST (the picker returns an existing
         /// folder); only the subtree ancestors UNDER it are created (§2.7.1).
         root: &'a Path,
-        /// The §2.4 freeze-derived common root (the deepest directory containing all frozen sources) the source's
-        /// relative subtree is taken against. `source` and `common_root` MUST be in the SAME path representation
-        /// (the caller passes the user-facing dropped-root pair so the re-created layout matches what the user
-        /// dropped, §2.7.1).
+        /// The §2.4 freeze-derived base (the deepest path all that was dropped shares, for a lone file the file) the
+        /// source's relative subtree is taken against. `source` and `common_root` MUST be in the SAME path
+        /// representation (the caller passes the user-facing dropped-root pair so the re-created layout matches what
+        /// the user dropped, §2.7.1).
         common_root: &'a Path,
     },
 }
