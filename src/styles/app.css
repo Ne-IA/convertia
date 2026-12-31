@@ -27,3 +27,31 @@
   --color-danger: var(--danger);
   --color-info: var(--info);
 }
+
+/* The page, the ring of the keyboard and the bars take their colours from the tokens too (§5.5). Without a ground of ours
+ * the page has the browser's, white or a grey of its own, and nobody has measured our texts on that. */
+body {
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+/* The browser's own ring takes its colour from the desktop, and under a dark one it is lost on our ground. The rule stands
+ * outside of Tailwind's layers, so that a class of a component takes the ring away only if it is marked as important. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Tailwind's reset takes the system's look from a bar, and what is left, green on grey, is one shade to many people. The
+ * frame shows where a bar ends: what is not filled is almost as light, or as dark, as the page. */
+progress {
+  border: 1px solid var(--accent);
+}
+
+progress::-webkit-progress-bar {
+  background-color: var(--border);
+}
+
+progress::-webkit-progress-value {
+  background-color: var(--accent);
+}

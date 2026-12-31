@@ -17,6 +17,9 @@
  * font stack (zero network, §2.11) is the typography contract; the concrete bundled face is P8.
  */
 :root {
+  /* what the browser draws itself, the scroll bars above all, goes with the theme (§5.5) */
+  color-scheme: light;
+
   /* colour — semantic, not literal (§5.5) */
   --bg: #fff;
   --surface: #f6f6f7;
@@ -28,7 +31,7 @@
   --accent-contrast: #fff;
   --success: #2f9e44;
   --warn: #b8860b;
-  --danger: #e03131;
+  --danger: #dd2121;
   --info: #1c7ed6;
 
   /* spacing — 4px base, Tailwind's default scale kept (§5.5) */
@@ -67,13 +70,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
+
     --bg: #16161a;
     --surface: #1f1f25;
     --surface-raised: #26262e;
     --border: #34343d;
     --text: #f2f2f5;
     --text-muted: #a0a0ad;
-    --accent: #5c7cfa;
+    --accent: #6785fa;
     --accent-contrast: #0b0b0f;
     --success: #51cf66;
     --warn: #f0b429;

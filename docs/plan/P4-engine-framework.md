@@ -206,6 +206,7 @@
   > And for the window itself: a dropped link opened and a drag answered with "moved" (both on Linux, on the drop area as well as beside it); the window let go elsewhere when its own page tries to leave.
   > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
   > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
+  > axe-core is there through `vitest-axe` alone: if the driver uses it, it gets a line of its own in `package.json`.
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
 - [x] **P4.119** [RUST,UI] Keep the window on its own page, whatever is dropped on it · §0.10 §0.11 §2.11.1 §5.4 · G15
@@ -219,7 +220,7 @@
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
   > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
-- [ ] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
+- [x] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
   > Done when: both themes have no contrast error, measured with the real colours.
 - [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
   > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
@@ -244,6 +245,7 @@
   > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
   > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen. On Windows F5 and Ctrl+R may do the same (read in the sources).
   > A link let go before its page is there (half a second after the start, longer on a slow computer) leaves the window white for good, and one made for it shows there what its maker wrote; that can ask the net, but it reaches no command of the app and none of the files handed to it. The window has to be shown together with its page (§7.2.1), on all three systems.
+  > Until its page is there the window shows the grey of the desktop's theme, on Linux a dark one under a dark system, never white. What Windows and macOS show is not known.
   > A broken drag from another program can end the app on Linux while it only passes over the window (in WebKitGTK), and a run with it. What exactly is broken stays out of this public text until WebKit has repaired it.
   > The drop area stays lit when the program that drags dies, and a file whose name comes only after it was let go turns up with the next link.
   > Not every drop reaches the listeners of the page (§0.10). Then an address the core cannot read takes the window away, and the app's own starts the page anew or, when it is very long, leaves the window for good without the app, with one line of error. Three sources, each to try: Tauri lets pass what its parser cannot read (to be reported to the project), the page may be started anew while it is there (as with "Reload"), the web view has a way to the net at all.
@@ -268,6 +270,7 @@
   > An answer that comes late, about files that were given up meanwhile, moves the next ones: "Continue" on a slow disk, "Cancel", another file, and its window jumps to "Convert to" and names the wrong folder (`advanceToTargets` never asks for whom its answer is).
   > `replanOutput` and `pickAndSetDestination` do not ask either: when the next files already stand on "Convert to", they get the folder of the ones given up, and after "Change destination" they are saved there too (tried in a test of the window).
   > On macOS the first click after a drop only brings the window to the front and presses nothing (`acceptFirstMouse` in `tauri.conf.json`; read in the sources, to be tried on a Mac).
+  > In the open list of files a skipped one stands with its whole path, and one of everyday length is cut off before the name ends, so nobody can tell which file it is: §0.6 gives `SkippedItem.source_display` the path, while every other row shows a name (§5.3).
 - [ ] **P4.115** [TEST] Search everything that counts as done today, with fresh readers and the app in hand · §6.5 §6.10 · G31 G32
   needs: P4.114
   > Done when: a full pass over the finished part of P1 to P4 finds nothing wrong any more.
@@ -761,6 +764,7 @@
   > ConvertingNote (state 7, its §5.3 row) wraps `Note`, reads the store's `pendingVideoReencodeNote` and mounts in the P3.58 `ConvertingScreen`; the last of this box, P4.66 and P4.87 to land reconciles that mount site.
   > §5.8 lifecycle: at state 4 the field takes the `video_reencode` text from this box's note set, so the state-4 note and the state-7 banner share one value. The `RunStarted.willReencode` keep/clear arm is delivered (P2.120, `reduceConvertEvent`); the §5.8 reset fires on the 4→3 Back edge and on any C3 re-run for a different target.
   > Tests: set, carry and reset in the store reducer; the banner shown and hidden under jsdom with the G33a `vitest-axe` assertion. Same commit (DoD 2): the `ConvertingScreen.tsx` slice-scope comment and the `store.ts` `runStarted` comment that hand the banner to P4.65.
+  > In the light theme `--info`, `--success` and `--warn` are too pale for a text: 4.20, 3.45 and 3.25 to 1 on the page, less on the grey ground; §5.5 asks for 4.5. The first use of each moves its value; `src/styles/contrast.test.ts` is red until then.
 - [ ] **P4.66** [UI] Build the ProgressList + aggregate-bar progress surface (real determinate per-item `ItemProgress`, staged-coarse fallback, terminal rows) · §1.11 §5.3 §5.1 · G33a
   needs: P4.8, P2.37, P1.27, P3.58, P1.31.2, P4.101
   > Scope: the §1.11/§5.3 ProgressList over the §0.4.2 `ItemProgress` payloads keyed by `itemId`, with the aggregate bar, the terminal rows and the staged bar of a `null`-fraction row (its §5.3 row). It supersedes the P3.58 slice Converting/ProgressList.
@@ -773,6 +777,9 @@
   > Same commit: the sentence in §5.8 *Throttling for large batches*, which names the `itemProgress` ticks alone.
   > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`, and the two there that give the batch bar to the machine (`batchProgress` lies in this store); each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70).
   > The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
+  > A `<progress>` without a value shows an empty bar that does not move, so nobody sees that something is going on.
+  > A bar built of `bg-accent` without a text in it turns `src/styles/contrast.test.ts` red though nothing is wrong: the test learns it in the same commit.
+  > Under a contrast theme of Windows a bar loses its filled part and keeps its frame alone, because the browser puts the system's colours in the place of ours there (read in Chromium's sources, to be tried). For a single file nothing else says how far it is.
 - [ ] **P4.67** [UI] Build the cancel surface + the optimistic→confirmed round-trip + the 7a Cancelling sub-state · §1.11 §5.8 §5.3 §5.2 · G33a
   needs: P4.66, P4.10, P4.78
   > Scope: the §1.11/§5.8 cancel surface over the delivered chain, never rebuilt: the C7 wiring (`cancelConversionRun` in `src/lib/ipc/events.ts`: optimistic `cancelRun`, then C7 → `RunRegistry::cancel` → `GroupKillGuard`), the confirmed `RunFinished`→Summary transition and the 7a arm in `src/state/machine.ts` `fromConverting`, which P4.78 extends in place.
@@ -783,6 +790,8 @@
   > Cancel also stands more than 16 px from where "Convert", "Skip" and "Make a fresh copy" stood: a press there within half a second counts as the second click on that button (§5.2), and whoever goes on without half a second of rest is never heard (20 presses in the built app, the file converted).
   > (3) A machine test pinning the delivered 7a arm on the P4.78-completed reducer (no new arm; the 7a↔11 cells are P4.78's (i)). G33a jsdom legs for (1) and (2).
   > Same commit (DoD 2): the ownership comments in `src/components/ConvertingScreen.tsx` (focus-on-entry is P4.67's, not P4.70.3's) and `src/components/ProgressList.tsx` (the §5.6(d) valuenow retention is P4.67's).
+  > "Cancelling…" is news and stands there at half strength, 3.40 to 1 in the light theme; WCAG exempts what is switched off.
+  > A button the keyboard brings to the lower edge of the window loses the lower side of its ring ("Cancel" in a run of seven files).
   - [ ] **P4.67.1** [UI,RUST] Build the QuitConfirm component (state 11, `app://close-requested`) — a focus-trapped `role="alertdialog"` over Converting, dispatching onto the P4.78 cells · §5.2 §5.3 §7.3.3 §7.3.2 §5.10 §5.6 §5.6.1 §0.4.1 · G29 G33a G57
     needs: P2.39, P2.120
     > Scope: the §5.3 `QuitConfirm.tsx` (state 11) per its §5.3, §5.6 and §5.10 rows, over the inert-but-mounted Converting (7); it dispatches onto the P4.78 state-11 cells by passing the `onCloseRequested` handler to `useAppEvents` and adds no reducer cell.
@@ -810,6 +819,8 @@
   > Same commit: rewrite the `src/components/ResultSummary.tsx` slice comment that homes windowing on its own P4 box.
   > The §1.12 `reason` slot: residue precedence stays core-side in `crate::orchestrator::project_run_result` (`residue_item_reason(..).or(base_reason)`), and the lossy note rides `ItemResult.lossy` (§0.6, §1.12, §2.8.2). Add the field, re-word the `ItemResult.reason` and `OutcomeMsg` `///` docs (`xtask codegen`) and the PRECEDENCE comment, and render both notes verbatim in `ResultSummary.tsx`.
   > The lossy-plus-residue case is not constructible in P4 (`item_base_reason` has only Skipped and Failed arms, no per-item producer writes a Lossy note, and P4.65's `lossy_note` caller is the offer-time C4 set), so its producer and pinning `#[test]` are P6.95 (P6.55 `needs:` it).
+  > The switched-off "Convert", which P4.72 brings up, is hard to read: 2.38 to 1 in the dark theme and 2.20 in the light one; WCAG exempts what is switched off.
+  > A long name makes the result wider than the window, and its end is seen only by scrolling sideways: 3,732 px in a window of 640, with a file of 243 letters in a folder of 180.
 - [ ] **P4.70** [UI] Build the structural-a11y wiring on the harness components (ARIA roles + keyboard operability + focus management) · §5.6 §5.10 · G33a G57
   needs: P4.64, P4.65, P4.66, P4.68, P4.69, P3.54, P3.57
   > Scope: the §5.6 structural a11y on the P4-built surfaces, one sub-box per component contract (ARIA, keyboard, focus), all wired via the P1 `a11y/` module (keymap, §5.10). Each sub-box lands its components' §6.4.6a `vitest-axe` jsdom assertions under `test:a11y` (G33a).
@@ -821,6 +832,7 @@
     > The Ctrl/⌘+O and Ctrl/⌘+Shift+O chords bind through `a11y/keymap.ts` in Idle only; state 9 re-drops via Enter/Space (§5.10 *Split semantics*).
     > New: focus-on-entry to the drop surface on every entry into Idle (1), one focus leg per path: the initial mount, the post-C13 return, Esc/Dismiss from MixedDropRefusal (9) onto the new Idle instance's DropZone, Dismiss/Esc from UnsupportedNotice (10), Esc from Confirm (3), and the Ctrl/⌘+N / Start-over returns from 4/5/8/12 (§5.6, §5.10).
     > Collecting (2) focuses its cancel-collect control (§5.6), never the drop affordance.
+    > On the empty window the ring of the keyboard shows at the lower edge of the drop area only, because the area fills the window from side to side. Its rule in `src/styles/app.css` stands outside of Tailwind's layers: a class moves the ring only when it is marked as important.
   - [ ] **P4.70.2** [UI] Build the FormatPicker + OptionsPanel structural a11y (radiogroup/roving-tabindex/aria-checked + aria-disabled patent-gap tiles + labelled option widgets) · §5.6 §5.2 §1.6 · G33a
     > FormatPicker: a `role="radiogroup"` of `role="radio"` tiles with `aria-checked` and roving tabindex (one tab stop, arrow keys), focus on the default tile on entering Targets; the OptionsPanel widgets (P4.64) each labelled and keyboard-operable. Both are the P4.64/P4.65 rebuilds.
     > Render source (§5.2 *Patent-gapped / unavailable target rendering*): a tile's disabled state and reason come from the C3 `Target.availability`; `Unavailable { reason }` → `aria-disabled="true"`, kept in the arrow-key order with `tabindex="-1"`, the reason shown verbatim and linked by `aria-describedby` (§5.6.1(1) *Target tile*).
