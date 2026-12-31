@@ -210,14 +210,6 @@
   > Left to P4.114: a drop that does not reach the listeners of the page.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
-- [ ] **P4.123** [GATE,CI] Let GitHub check the whole pull request before it lands · §6.7.1 · G11 G27 G28 G70 G71 G74
-  > Done when: three trial pull requests are red, each at the check that is to catch it, and each stays red after a further push: a title too long, a protected file without its mark, a deleted test file. What a pull request can answer is no longer looked at on `main` alone. Protected files.
-  > G11, G27, G28, G71 and G74 read the whole pull request from its base, and the look for deleted tests (G70) runs on GitHub too.
-  > One job, `ci-ok`, judges every other one by itself and becomes the one required check: skipped or cancelled counts as red, but for the two engine jobs while `engine-asset-plan` names nothing for them.
-  > The one secret of the repository moves into a job of its own that only `main` can start; the owner enters it anew in the browser, shortly before he merges.
-  > With it the end of §6.7 says "on every pull request, and again on `main`" and no longer "where the job runs there"; build-loop §7, third point, names the two engine jobs that may be skipped (protected).
-  > On the way two Status cells of `build-gates.md` (protected). G37b: P6.1, P7.1, P7.17 and P7.23 in place of P6.1.2, because FFmpeg is linked statically (§3.9.1) and each program is checked where it is staged.
-  > G38b: without P5.69, if the owner lets that box go, because x265 does not ship (§3.6.1); the worker's own source bundle stays with P4.76 and P10.21.
 - [ ] **P4.120** [CI] Hold an advisory against what a change brings, not against every pull request · §6.3.4 · G17 G18
   > Done when: a new advisory or a yanked package turns the daily run red and opens an issue, a pull request answers only for what its own lock files change, and a release checks everything again. Today each one stops every pull request, the app's too. Protected files.
   > From then on an advisory on a tool that only checks may wait 7 days when it is high or critical, otherwise 30; one on what we ship or build with never waits.
@@ -228,18 +220,27 @@
   > G18 alone looks for withdrawn crates, with a fresh index. G17 stops asking what G18 answers, so that a red word in its output always means red.
   > To be tried besides: an advisory scanner over the installed packages, not over the lock files alone.
   > It lands with `Landing-Exception: blocks-app`: until then every advisory blocks the product boxes too (build-loop §3).
+- [ ] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
+  > Done when: both themes have no contrast error, measured with the real colours.
+- [ ] **P4.123** [GATE,CI] Let GitHub check the whole pull request before it lands · §6.7.1 · G11 G27 G28 G56 G70 G71 G74
+  > Done when: three trial pull requests are red, each at the check that is to catch it, and each stays red after a further push: a title too long, a protected file without its mark, a deleted test file. What a pull request can answer is no longer looked at on `main` alone. Protected files.
+  > One step makes the commit that would land, all changes on top of `main` with title and text, and the checks judge that one as they do on `main`; the look for deleted tests (G70) too.
+  > One job, `ci-ok`, judges every other one by itself and becomes the one required check: skipped or cancelled counts as red, but for the two engine jobs while `engine-asset-plan` names nothing for them.
+  > With it the end of §6.7 says "on every pull request, and again on `main`" and no longer "where the job runs there"; build-loop §7, third point, names the two engine jobs that may be skipped (protected).
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
   > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
 - [ ] **P4.124** [GATE,CI] Give the session its own access, and let GitHub ask for the owner's click · §6.7.1 §0.11 · G56a G71
   > Done when: GitHub lets no protected file onto `main` without the owner's approval, and the session lands the rest with an access of its own, for this repository alone, that can neither approve nor change a rule, a setting, a tag or a release. Protected files.
   > Tried, and lands: a green change after its last pass; an approved one after it took over `main`. Tried, and stays: one whose last pass is open or was for an earlier commit; a red one, on Windows alone too; a skipped or cancelled job; a direct push; a tag or release by the session.
-  > Also stays: a protected file changed, moved or approved before the last commit; a script that disarms its own check; a pull request under the owner's login; one he answered with "Request changes". A stranger's starts no run, a branch reads no secret.
+  > Also stays: a protected file changed, moved or approved before the last commit; a script that disarms its own check; a pull request under the owner's login; one he answered with "Request changes"; one whose title or text changed after its last run.
+  > A stranger's pull request starts no run, and a branch reads no secret.
   > G56a also compares who may report each required check (the number of the app) and that the branch must be up to date.
   > A step turns red when GitHub cannot read a line of `.github/CODEOWNERS`, a line lacks the owner's name or meets no file without the mark for a precaution, a protected name differs from its pattern in the case of a letter alone, or a workflow calls a script no line names.
   > What to do when the session's key is stolen stands in `when-something-breaks.md`: who shuts it off, how, and what is looked through then. The danger gets its row in §0.11 and in the security concept.
   > In both T16 is closed, because the session's access then does no more than its work needs, and T15 counts as covered. The first line of `.github/CODEOWNERS` goes.
-  > It needs the owner for about ten minutes in the browser: the access and the new rule. Until he has the time the next boxes go on; with a No it closes unbuilt, and he goes on merging what is protected himself, and from P4.112 on everything else too.
+  > The one secret of the repository moves into a workflow of its own that only `main` can start; the owner enters it anew in the same sitting as the rest. With a No that part stays, as a box of its own.
+  > It needs the owner for about twenty minutes in the browser: the access, the new rule and the secret. Until he has the time the next boxes go on; with a No it closes unbuilt, and he goes on merging what is protected himself, and from P4.112 on everything else too.
 - [ ] **P4.121** [RUST] Let a bundled program on Linux read its source and write its result, and nothing else · §2.12.3 §2.14.1 §2.14.2 · G42 G42b
   > Done when: on Ubuntu with its factory setting, which `ci` leaves on for this run, a program under our lock reads its source and its own folder and writes its result, while a file beside the source and the network stay closed. Both Landlock grants of P4.37 come here. Protected files.
   > The network lock on Linux holds because user and network namespace come from one `unshare` call; with two calls the network stays open on Ubuntu (measured). A test holds that, and the probe in `ci` makes the program's own call, not `unshare --map-root-user`.
@@ -251,16 +252,14 @@
   > The runner lies in `tests/app-run/` (protected), the flow of each box in `tests/app-flows/` (free on purpose).
   > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
   > The same run can be started by hand for one probe on one system that is named then; P4.125 adds Windows and macOS to it, the oldest Mac GitHub offers among them.
-- [ ] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
-  > Done when: both themes have no contrast error, measured with the real colours.
+- [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
+  > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
+  > It changes §2.5.1 in the open: the key there sees neither of the two.
 - [ ] **P4.125** [TEST] Drive the built app on Windows and macOS too, in every pull request · §6.4.6 · G30
   needs: P4.106
   > Done when: the runs of P4.106 and of the boxes ticked since go through the window on Windows and macOS in every pull request, and each planted break that can happen on those systems turns the run red there. Protected files.
   > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it.
   > On Windows this run and the file tests of `ci` work on NTFS, as users have it.
-- [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
-  > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
-  > It changes §2.5.1 in the open: the key there sees neither of the two.
 - [ ] **P4.122** [BUILD,CI] Put pandoc, its checksum verified, beside the built app · §3.3.2 §3.7.2 §3.8 · G37
   > Done when: pandoc starts on the three OS from verified bytes, a wrong checksum turns the run red, and its licence text and the offer of its source lie beside it. Protected files.
   > Until the packaging boxes pandoc lies beside the built app and nowhere else: an `externalBin` entry stops every Rust build that lacks the file, a staging row stops the plan job of `ci`, and `stage-engines` knows one path per archive where pandoc has four (measured).
