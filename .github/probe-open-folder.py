@@ -7,7 +7,7 @@ the bare folder with nothing looked up, and has to start the program there: else
 does not exist on this system.
 
 Exit 0 only when every judged row holds; what is only measured says so. One row that fails does not end the others.
-Usage: python3 -P .github/probe-open-folder.py target/release [quick|fresh]   (the rows of the second probe, or of the third)
+Usage: python3 -P .github/probe-open-folder.py target/release [quick|fresh|again]   (the rows of the second probe, the third or the fourth)
 """
 import json
 import os
@@ -79,6 +79,9 @@ class Screen:
     def go_on(self, found):
         for number in found:
             os.kill(number, signal.SIGCONT)
+
+    def front(self):
+        pass
 
     def windows(self):
         return []
@@ -194,6 +197,9 @@ said"""
 
     def clear(self):
         self.ask('tell application "Finder" to close every window')
+
+    def front(self):
+        self.ask('tell application "Finder" to activate')
 
 
 class Thunar(Screen):
@@ -922,6 +928,53 @@ def patient(s):
     return good
 
 
+def again(s):
+    """The file manager is stopped for a while, one press or three meanwhile, and goes on. Does its window come by itself, up to a minute
+    later? Does it come when a person looks at the file manager? Does the next press bring it? Its windows are closed before each round."""
+    good, pressed = True, 0
+
+    def window(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            shown = screen.windows()
+            if shown:
+                return shown
+            time.sleep(0.5)
+        return []
+    for hold, presses, patience, front in ((40, 1, 60, False), (40, 1, 20, True), (40, 3, 20, False), (25, 1, 20, False), (15, 1, 20, False)):
+        screen.clear()
+        stopped, began = screen.stop(), time.time()
+        for _ in range(presses):
+            s.click('Open folder')
+            time.sleep(3)
+        pressed += presses
+        time.sleep(max(0, hold - (time.time() - began)))
+        screen.go_on(stopped)
+        went = time.time()
+        shown = window(patience)
+        text = f'the window came {time.time() - went:.1f} s after it went on' if shown else f'no window within {patience} s'
+        if not shown and front:
+            screen.front()
+            shown = window(10)
+            text += ', it came when the file manager was brought to the front' if shown else ', nor when the file manager was brought to the front'
+        if not shown:
+            s.click('Open folder')
+            pressed, asked = pressed + 1, time.time()
+            shown = window(20)
+            text += f'; the next press brought it after {time.time() - asked:.1f} s' if shown else '; NOR DID THE NEXT PRESS BRING IT'
+        back = s.answers(pressed)
+        print(f'      stopped for {hold} s, {presses} press{"es" if presses > 1 else ""}: {text}; {back} of {pressed} presses are back: {shown}')
+        good = good and bool(shown) and back == pressed
+    return good
+
+
+def again_rows():
+    if not MAC:
+        linux_desktop()
+    row, name = ('M18', 'Kunden') if MAC else ('L12', 'Kunden\\Mai')
+    session(f'{row} the file manager has not answered for a while, then it goes on', 'main', HOME / row / 'main/files' / name, True, again)
+
+
 def fresh_rows():
     if not MAC:
         linux_desktop()
@@ -961,7 +1014,7 @@ print(f'{platform.platform()}, the app is {app.name}')
 if WINDOWS:
     print('Explorer runs:', run('tasklist', '/fi', 'imagename eq explorer.exe', '/nh')[0].split()[:2])
 screen = Explorer() if WINDOWS else Finder() if MAC else Thunar()
-(quick_rows if sys.argv[2:] == ['quick'] else fresh_rows if sys.argv[2:] == ['fresh'] else windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
+({'quick': quick_rows, 'fresh': fresh_rows, 'again': again_rows}[sys.argv[2]] if sys.argv[2:] else windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
 
 print()
 if WINDOWS and measured:

@@ -88,5 +88,5 @@ jobs:
         run: |
           pnpm build
           pnpm tauri build --no-bundle
-      - name: Press "Open folder" twice in many fresh starts, and while Finder does not answer
-        run: python3 -P .github/probe-open-folder.py target/release fresh
+      - name: Press "Open folder" while Finder does not answer, and once more when it does again
+        run: python3 -P .github/probe-open-folder.py target/release again
