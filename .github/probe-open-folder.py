@@ -7,7 +7,7 @@ the bare folder with nothing looked up, and has to start the program there: else
 does not exist on this system.
 
 Exit 0 only when every judged row holds; what is only measured says so. One row that fails does not end the others.
-Usage: python3 -P .github/probe-open-folder.py target/release [quick]   ("quick" plays the rows of the second probe instead)
+Usage: python3 -P .github/probe-open-folder.py target/release [quick|fresh]   (the rows of the second probe, or of the third)
 """
 import json
 import os
@@ -624,7 +624,7 @@ def harmless(name):
 # ---------------------------------------------------------------------------------------------------- the second probe: many presses
 # In the first one the second of two quick presses never came back on macOS. Here the script leads the app step by step, in one session.
 BUTTON = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === %s && !b.disabled && !b.closest('[inert]'))"
-CLICK = '(() => { const b = ' + BUTTON + '; if (!b) return false; for (let i = 0; i < %d; i++) setTimeout(() => b.click(), i * 60); return true; })()'
+CLICK = '(() => { const b = ' + BUTTON + '; if (!b) return false; for (let i = 0; i < %d; i++) setTimeout(() => { window.__sent = (window.__sent || 0) + 1; b.click(); }, i * %d); return true; })()'
 SAYS = "((document.querySelector('main') || {}).innerText || '').startsWith(%s)"
 # The page asks the core for something harmless five times a second. How long did it wait at most, and how often was it answered?
 HEART = """(() => { window.__slow = 0; window.__beats = 0; window.__told = [];
@@ -642,8 +642,8 @@ class Ended(Exception):
 class Session:
     """One start of the app that does what this script tells it, up to its end."""
 
-    def __init__(self, row, form, folder, name='Liste.csv'):
-        self.base, self.n = HOME / row.split()[0] / form, 0
+    def __init__(self, row, form, folder, name='Liste.csv', place=None):
+        self.base, self.n = HOME / row.split()[0] / (place or form), 0
         file = lay(folder / name)
         self.out, self.orders, self.printed = self.base / 'said', self.base / 'orders', self.base / 'printed'
         self.orders.touch()
@@ -654,8 +654,9 @@ class Session:
             self.env.update(LIBGL_ALWAYS_SOFTWARE='1', WEBKIT_DISABLE_DMABUF_RENDERER='1')
         with open(self.printed, 'wb') as printed:
             self.process = subprocess.Popen([str(app), str(file)], env=self.env, stdout=printed, stderr=printed, cwd=str(HOME))
-        self.convert()
-        self.do(HEART)
+        self.convert(result=not place)
+        if not place:
+            self.do(HEART)
 
     def said(self):
         out = []
@@ -678,23 +679,27 @@ class Session:
             time.sleep(0.05)
         return False
 
-    def do(self, js=None, until=None, seconds=1, **more):
-        """Lets the driver ask the page, and gives what it answered."""
+    def order(self, js, until=None, seconds=1):
+        """Tells the driver what to ask the page, and does not wait for the answer. The number of the order."""
         self.n += 1
-        number = self.n
         with open(self.orders, 'a', encoding='utf-8') as orders:
-            orders.write(json.dumps({'id': number, 'js': js, 'until': until, 'seconds': seconds, **more}) + '\n')
+            orders.write(json.dumps({'id': self.n, 'js': js, 'until': until, 'seconds': seconds}) + '\n')
+        return self.n
+
+    def do(self, js, until=None, seconds=1):
+        """Lets the driver ask the page, and gives what it answered."""
+        number = self.order(js, until, seconds)
         self.wait(lambda said: any(x.get('id') == number for x in said), seconds + 15)
         return next((x['value'] for x in self.said() if x.get('id') == number), None)
 
     def click(self, name, times=1):
-        return self.do(CLICK % (json.dumps(name), times))
+        return self.do(CLICK % (json.dumps(name), times, 60))
 
-    def convert(self):
+    def convert(self, result=True):
         for name in ('Continue', 'Convert'):
-            if self.do(CLICK % (json.dumps(name), 1), until=True, seconds=90) is not True:
+            if self.do(CLICK % (json.dumps(name), 1, 0), until=True, seconds=90) is not True:
                 raise RuntimeError(f'no button "{name}"')
-        if self.do(SAYS % json.dumps('Results'), until=True, seconds=120) is not True:
+        if result and self.do(SAYS % json.dumps('Results'), until=True, seconds=120) is not True:
             raise RuntimeError('no result')
 
     def answers(self, count, seconds=12):
@@ -836,7 +841,7 @@ def next_file(s):
         for _ in range(lines // 100_000):
             file.write('Miller;12.50\n' * 100_000)
     s.do(BEATS)
-    s.do(CLICK % (json.dumps('Open folder'), 1) + ' && ' + CLICK % (json.dumps('Convert more'), 1))
+    s.do(CLICK % (json.dumps('Open folder'), 1, 0) + ' && ' + CLICK % (json.dumps('Convert more'), 1, 0))
     if s.do(SAYS % json.dumps('Drop files here'), until=True, seconds=20) is not True:
         raise RuntimeError('"Convert more" did nothing')
     subprocess.run([str(app), str(big)], env=s.env, cwd=str(HOME), timeout=60)  # hands the file over to the first and ends
@@ -848,6 +853,85 @@ def next_file(s):
     print(f'      the new file:       {read} of {lines} lines in {time.time() - began:.1f} s; the main thread took nothing for {s.stood(before):.2f} s at most; '
           f'the page waited {slow if slow is None else round(slow, 2)} s at most for the core, {beats} answers')
     return read == lines and s.answers(1) == 1
+
+
+def fresh(row, form, judged, starts=40):
+    """Many starts of the app, in each two quick presses as its very first ones, at once when the result is there or a moment later. Is each click
+    sent, does it reach the core, does it come back? In every fourth start the driver asks for each press by itself, as in the first probe."""
+    print(f'\n--- {row}, {FORMS[form]}')
+    unsent, lost, hung, ended, odd = [], [], [], [], []
+    for n in range(starts):
+        place, s = f'{form}-{n}', None
+        try:
+            s = Session(row, form, HOME / row.split()[0] / place / 'files/Kunden', place=place)
+            time.sleep((0, 0, 0.5)[n % 3])
+            for times, apart in (((1, 0), (1, 0)), ((2, 0),), ((2, 30),), ((2, 100),))[n % 4]:
+                s.order(CLICK % (json.dumps('Open folder'), times, apart), until=True, seconds=60)
+            back = s.answers(2)
+            # "Continue" and "Convert" are clicks as well
+            sent, calls = (s.do('window.__sent || 0', seconds=20) or 0) - 2, sum('call' in x for x in s.said())
+            for list_, bad in ((unsent, sent != 2), (lost, calls < sent), (hung, back < calls)):
+                if bad:
+                    list_.append(n)
+            if not sent == calls == back == 2:
+                print(f'      start {n}: {sent} clicks sent, {calls} calls reached the core, {back} came back: {s.calls()}')
+                if MAC and len(unsent) + len(lost) + len(hung) < 4:
+                    s.sample()
+                time.sleep(3)
+                s.click('Open folder')
+                print(f'      one more press after it: {"back" if s.answers(back + 1) > back else "NOT BACK"}; {s.calls()}')
+        except Ended as error:
+            ended.append(n)
+            print(f'      start {n}: THE APP HAS ENDED BY ITSELF: {error}')
+        except Exception as error:  # noqa: BLE001  (one start that fails does not end the others)
+            odd.append(n)
+            print(f'      start {n}: NOT PLAYED: {type(error).__name__} {error}')
+        if s:
+            clean, words = s.ends()
+            if not clean and n not in ended:
+                odd.append(n)
+                print(f'      start {n}: the end of the app: {words}')
+    good = not (unsent or lost or hung or ended or odd)
+    print(f'      of {starts} starts: in {len(unsent)} a click was not sent, in {len(lost)} one never reached the core, in {len(hung)} a call never came back, in {len(ended)} the app ended by itself, {len(set(odd))} odd otherwise')
+    print(f'{"ok   " if good else "WRONG" if judged else "no   "} {row}, {FORMS[form]}{"" if judged else " (measured, not judged)"}')
+    if judged and not good:
+        wrong.append(f'{row}, {FORMS[form]}')
+
+
+def patient(s):
+    """The file manager is stopped for 8, 40 and 100 seconds, its windows are closed in between. Does the folder's window come once it goes on?"""
+    good = True
+    for number, hold in enumerate((8, 40, 100), 1):
+        screen.clear()
+        s.do(BEATS)
+        before, stopped = len(s.said()), screen.stop()
+        began = time.time()
+        s.click('Open folder')
+        alone = s.answers(number, 5) >= number
+        time.sleep(max(0, hold - (time.time() - began)))
+        slow, beats = s.do(BEATS, seconds=20) or [None, None]
+        screen.go_on(stopped)
+        back = s.answers(number, 60) >= number
+        end, shown = time.time() + 20, []
+        while time.time() < end and not shown:
+            time.sleep(1)
+            shown = screen.windows()
+        print(f'      stopped for {hold} s: ' + ('back at once' if alone else 'back when it went on' if back else 'NEVER BACK') + f'; the main thread took nothing for {s.stood(before):.2f} s at most, '
+              f'the page waited {slow if slow is None else round(slow, 2)} s at most for the core; then: {shown or "NO WINDOW within 20 s"}')
+        good = good and back and bool(shown)
+    return good
+
+
+def fresh_rows():
+    if not MAC:
+        linux_desktop()
+        fresh('L10 many starts, two quick presses each', 'main', True, 6)
+        session('L11 the file manager does not answer', 'main', HOME / 'L11/main/files/Kunden\\Mai', False, patient)
+        return
+    for form in ('main', 'blocking'):
+        fresh('M16 many starts, two quick presses each', form, form == 'main')
+    for form in ('main', 'blocking', 'bare'):
+        session('M17 Finder does not answer', form, HOME / 'M17' / form / 'files/Kunden', False, patient)
 
 
 def quick_rows():
@@ -877,7 +961,7 @@ print(f'{platform.platform()}, the app is {app.name}')
 if WINDOWS:
     print('Explorer runs:', run('tasklist', '/fi', 'imagename eq explorer.exe', '/nh')[0].split()[:2])
 screen = Explorer() if WINDOWS else Finder() if MAC else Thunar()
-(quick_rows if sys.argv[2:] == ['quick'] else windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
+(quick_rows if sys.argv[2:] == ['quick'] else fresh_rows if sys.argv[2:] == ['fresh'] else windows_rows if WINDOWS else mac_rows if MAC else linux_rows)()
 
 print()
 if WINDOWS and measured:
