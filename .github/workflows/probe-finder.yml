@@ -1,0 +1,35 @@
+# The second probe of P4.108, on a branch that never lands: what Finder does when something in the folder it is to show cannot
+# answer. It builds nothing. .github/probe-finder.py measures and prints what it saw as text. The actions are those of ci.yml.
+name: probe-finder
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-finder-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  finder:
+    name: finder
+    if: startsWith(github.head_ref, 'probe/')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, xcode-27]  # xcode-27 is macOS 27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Links and drives that cannot answer, in Finder
+        run: python3 -P .github/probe-finder.py
