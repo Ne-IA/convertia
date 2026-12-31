@@ -257,7 +257,7 @@
   > On Windows the release opens a console window beside the app, seen in the header of the built program (subsystem 3): `main.rs` names no `windows_subsystem`. Closing it ends the app with whatever is running (not tried).
   > A double click acts twice: two dialogs over each other from the empty drop area, "Or choose a folder" and "Change destination", and "Open folder" opens it twice, on a drive that does not answer once for each press when it is back. A held Enter key presses 20 times a second, and when nobody answers 512 presses the next file waits as well: a press has to do nothing while the one before still waits.
   > When nothing comes after "Open folder" (the folder is gone, its drive or the file manager does not answer), the window does not say so.
-  > What takes the folder's place after the look of the core and before the file manager's own, on Linux up to a second, is still opened, on Windows and on Linux (§7.7.3). It closes at its source on Linux where the file manager is asked over D-Bus with `ShowItems` and what lies in the folder, before the launcher: with a file in the folder's place nothing started with five real ones (`ShowFolders` opens a page there with one of them); on Windows with a handle that lets nobody rename or delete the folder until the call is back (not tried).
+  > What takes the folder's place, or an `AppRun` that comes into it, after the look of the core and before the file manager's own, on Linux up to a second, is still opened, on Windows and on Linux (§7.7.3). On Linux it closes with four of five real file managers when they are asked over D-Bus with `ShowItems` and what lies in the folder, before the launcher; the fifth still opens what comes within a second after that call (`ShowFolders` opens a page in the folder's place with one of the four). On Windows a handle that lets nobody rename or delete the folder until the call is back would close it (not tried).
   > After a detour both folder buttons stand below the source path, so the line right above "Open saved-to folder" names the other folder.
   > Paths on the screen lose repeated spaces ("My  Data" reads "My Data", while the right one opens), and a character that turns the writing direction scrambles the path shown.
   > The copy of a file dropped over a link lies beside the real file, and "Open folder" shows the folder of the link, where nothing new lies.
@@ -418,7 +418,7 @@
 - [ ] **P4.26** [TEST] Build the G31 macOS T11 first-accessor sub-test over a real spawn (the core reads first; the engine argv carries only the staged kind-2 path) · §3.5.0 §7.2.6 §0.11 · G31
   needs: P4.25, P4.85, P4.32, P4.38
   > The G31 macOS T11 first-accessor sub-test over a real spawn (§3.5.0 T11 verification posture): on macos-26, drive a real engine through the conductor and assert (1) argv/stdin carries only the staged kind-2 path, (2) the core read the source first.
-  > The real-spawn leg stays the behavioural proof; additively, a `#[cfg(test)]` argv capture at the single `run_confined` door and a portable staging twin assert the same on every OS. Its tests join P4.38's test module, in its own commit after P4.38.
+  > The real-spawn leg stays the behavioural proof; additively, a `#[cfg(test)]` argv capture at the single `run_confined` door and a portable staging twin assert the same on every OS. The other door of that module, for `open -R` (§7.7.1), stays outside: it is no engine's and reads no file. Its tests join P4.38's test module, in its own commit after P4.38.
 
 ## Patent-disposition matrix & availability wiring (§3.4)
 

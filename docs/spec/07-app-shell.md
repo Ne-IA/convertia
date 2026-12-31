@@ -1149,8 +1149,9 @@ Every `OpenTarget` variant maps to a concrete resolution + `OpenerExt` call (the
 | **(C10, no `OpenTarget`)** | — (no resolution; the URL is a compiled-in constant) | `app.opener().open_url(URL, None)` (JS API name `openUrl`) — opens the canonical Ne-IA URL in the default browser | C10 → About link (§5.9 / §7.6.2) |
 
 **One exception `[DECIDED]`:** on macOS every reveal runs the system's own
-`/usr/bin/open -R <path>`, a program of its own for each press
-(`crate::isolation::reveal_in_finder`: no shell, an empty environment, no input). The plugin
+`/usr/bin/open -R -- <path>`, a program of its own for each press
+(`crate::isolation::reveal_in_finder`: no shell, an absolute path or no call, an empty
+environment, no input, no output). The plugin
 asks Finder inside our process. In the probes two quick presses ended the app there in 30 of
 80 fresh starts on macOS 15 and 26, and a Finder that hung held our window for up to 58
 seconds and put a message box of the system in front of it.
@@ -1234,13 +1235,14 @@ is security-relevant (§0.11 maps this threat to §7.7). Constraints:
     itself: right before the call it looks whether a folder still lies there and refuses
     when none does, and it hands nothing to an opener that could take it for something else
     (§7.7.1). What remains is the time until the file manager itself has looked, on Linux up
-    to a second: what takes the folder's place in it is still opened, on Windows and on
-    Linux. Look and call run on a blocking thread (`spawn_blocking`, as C4 does), and only
-    the folder and what lies directly in it are asked for: on a drive that has stopped
-    answering only a press for what lies there waits, unless 512 of them wait at once. The
-    resolution rule therefore admits a *root / residue location* for the browse targets and
-    an *output file* for the file-launch target; it does **not** treat the source-containing
-    root as forbidden.
+    to a second: what takes the folder's place in it, or makes the folder a program, is still
+    opened, on Windows and on Linux. Look and call run on a blocking thread
+    (`spawn_blocking`, as C4 does), and only the folder and what lies directly in it are
+    asked for: on a drive that has stopped answering only a press for what lies there waits,
+    or for a folder in which the first output lies on that drive, mounted there or behind a
+    link, unless 512 of them wait at once. The resolution rule therefore admits a
+    *root / residue location* for the browse targets and an *output file* for the
+    file-launch target; it does **not** treat the source-containing root as forbidden.
     "Never a source" means **no source file is ever handed to a default app**, not
     "the folder holding sources is never browsable".
 - **It hands off to the OS default app** (we do not pick the program, except the

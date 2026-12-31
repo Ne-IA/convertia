@@ -261,7 +261,8 @@ pub async fn run_confined(
     // ADJUDICATED (Co-Pilot ruling, 2026-08-30 — closes the P4.25 obligation-(a) escalation; the full
     // ruling is recorded in spec §3.5.0 + the build-gates G29 row): rule (d) keeps its refined form
     // UNCHANGED and deliberately has ZERO in-scope production call sites — it is the armed tripwire on
-    // the one module any future macOS-conditional spawn is homed into (rule (c) routes every spawn into
+    // the one module any future macOS-conditional spawn of an engine is homed into (`reveal_in_finder` below
+    // is none: it marks in Finder and reads no file of a stranger, §7.7.1; rule (c) routes every spawn into
     // `crate::isolation`; check-sast's `misplaced_macos_cfg` routes every mac-conditional isolation
     // slice carrying its literal `target_os`/`consts::OS` "macos" spellings into `isolation/macos.rs`
     // — a literal-free OS predicate or an audited `nosemgrep` sits outside that net and is the G31
@@ -854,15 +855,20 @@ async fn read_bytes<R: AsyncRead + Unpin>(mut reader: R) -> Vec<u8> {
 /// it reads no file, so nothing of the confinement above. A program of its own: a Finder that hangs holds up that one
 /// and not the app.
 pub(crate) fn reveal_in_finder(path: &Path) -> bool {
-    finder(path).status().is_ok_and(|end| end.success())
+    finder(path).is_some_and(|mut open| open.status().is_ok_and(|end| end.success()))
 }
 
-/// `-R` only marks. Without it `open` starts what lies there, a program package too.
-fn finder(path: &Path) -> std::process::Command {
+/// `-R` only marks. Without it `open` starts what lies there, a program package too. No path is taken for a switch:
+/// one that is not absolute gives `None`, and `--` stands before it. What `open` says goes nowhere, for it holds the
+/// path (§7.5).
+fn finder(path: &Path) -> Option<std::process::Command> {
     let mut open = std::process::Command::new("/usr/bin/open");
     open.env_clear();
-    open.arg("-R").arg(path).stdin(Stdio::null());
-    open
+    open.arg("-R").arg("--").arg(path);
+    open.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    path.is_absolute().then_some(open)
 }
 
 // §6.4.1/§6.4.2 (G15): the §2.12.3 cheap-tier floor exercised against a REAL subprocess + a REAL temp
@@ -892,10 +898,17 @@ mod confined_spawn_tests {
     // §7.7.3: without `-R` the program package that lies there would start. The empty environment is G29's (b1).
     #[test]
     fn finder_is_asked_to_mark_and_never_to_open() {
-        let path = Path::new("/a/Kunden.app");
-        let open = finder(path);
+        let path = std::env::temp_dir().join("Kunden.app");
+        let open = finder(&path).expect("an absolute path");
         assert_eq!(open.get_program(), "/usr/bin/open");
         assert_eq!(open.get_args().next(), Some(std::ffi::OsStr::new("-R")));
+    }
+
+    #[test]
+    fn a_path_that_could_be_a_switch_never_gets_to_finder() {
+        for path in ["-aTerminal", "a.tsv", ""] {
+            assert!(finder(Path::new(path)).is_none(), "{path:?}");
+        }
     }
 
     // As one argument, whatever the name says, also where it is no text.
@@ -905,9 +918,10 @@ mod confined_spawn_tests {
         use std::os::unix::ffi::OsStrExt;
         for name in [&b"-a"[..], b"a\nb", b"a  b", b"50% \"c\" $(d)", b"\xff"] {
             let path = Path::new("/a").join(std::ffi::OsStr::from_bytes(name));
-            let open = finder(&path);
+            let open = finder(&path).expect("an absolute path");
             let told: Vec<_> = open.get_args().skip(1).collect();
-            assert_eq!(told, [path.as_os_str()]);
+            // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] `--` stands before the path now.
+            assert_eq!(told, [std::ffi::OsStr::new("--"), path.as_os_str()]);
         }
     }
 

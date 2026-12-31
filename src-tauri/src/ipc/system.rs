@@ -8,7 +8,7 @@
 //! resolution over the `RunResultStore` paths — is this box P3.79, and only the live `AppHandle` +
 //! `State<RunResultStore>` + `OpenerExt` reveal/open wire is P3.51). Thin by design (§0.7): the handler
 //! validates, delegates, and maps the `Result` onto the §0.4.3 `IpcError`. No `opener:*` WebView grant exists
-//! — every shell-out is Rust-side via `OpenerExt` (§0.10).
+//! — every shell-out is Rust-side, via `OpenerExt` but for the reveal on macOS (§7.7.1, §0.10).
 
 // §0.4 / T10: unchecked arithmetic on an untrusted wire field must be a compile error in every IPC handler
 // (the `crate::ipc` arithmetic-overflow deny cascades here; restated at the T10 boundary). The C9 contract
@@ -242,7 +242,9 @@ fn show_folder<'a>(
 /// The first thing in the folder that leads to a result and is still there, else the folder itself. Its path tells
 /// whether a result lies in the folder: it begins with the folder as it was dropped or chosen, or as the disk spells
 /// it, which is how a copy beside its source is recorded. The disk is asked for that first step alone, never for a
-/// result further down or elsewhere: its drive may have stopped answering.
+/// result further down or elsewhere: its drive may have stopped answering. A link there is followed, for `open` does
+/// so too and marks none that leads nowhere. After fifty steps that are gone the disk is not asked any more: on a
+/// slow drive each takes its time.
 fn what_to_mark<'a>(
     folder: &Path,
     results: impl IntoIterator<Item = &'a PathBuf>,
@@ -254,7 +256,7 @@ fn what_to_mark<'a>(
         let inside = inside.or_else(|_| result.strip_prefix(&real)).ok()?;
         Some(folder.join(inside.components().next()?))
     };
-    let mut steps = results.into_iter().filter_map(leads_to);
+    let mut steps = results.into_iter().filter_map(leads_to).take(50);
     let marked = steps.find(|step| there(step));
     Some(marked.unwrap_or_else(|| folder.to_path_buf()))
 }
@@ -837,6 +839,32 @@ mod c9_resolution {
         let marked = what_to_mark(dir.path(), results, there);
         assert_eq!(marked, Some(deeper.clone()));
         assert_eq!(asked.into_inner(), [gone, deeper]);
+    }
+
+    #[test]
+    fn after_fifty_that_are_gone_the_folder_itself_is_marked() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let gone: Vec<_> = (0..60).map(|n| dir.path().join(format!("{n}"))).collect();
+        let asked = std::cell::Cell::new(0);
+        let there = |_: &Path| {
+            asked.set(asked.get() + 1);
+            false
+        };
+        let marked = what_to_mark(dir.path(), &gone, there);
+        assert_eq!(marked.as_deref(), Some(dir.path()));
+        assert_eq!(asked.get(), 50);
+    }
+
+    // Its drive was unplugged, say. macOS does not mark such a link, and nothing at all would come.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_that_leads_nowhere_is_not_marked() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink("/nowhere", &link).expect("the link");
+        let marked = Some(OpenerOp::RevealInFinder(dir.path().to_path_buf()));
+        let result = link.join("a.tsv");
+        assert_eq!(show_folder(dir.path(), [&result], "macos"), marked);
     }
 
     #[test]

@@ -1408,7 +1408,8 @@ Tier 2 is now FINAL, not provisional. [Build-Session-Entscheidung: P2.10 — own
 - **`run`** — per-run / per-instance scratch ownership + cleanup (§2.4 / §2.6),
   keyed on `RunId` / `InstanceId` (§7.1).
 - **`isolation`** — the §2.12 decoder-isolation wrapper every engine spawn routes
-  through (the sole `Command::new` site; §1.7 calls it, §3.5 builds args inside it).
+  through (the sole `Command::new` site; §1.7 calls it, §3.5 builds args inside it), and
+  the door for the one program of the system the core starts, which marks in Finder (§7.7.1).
 - **`outcome`** — the §2.8 conversion-outcome taxonomy + message catalog and the
   §2.9 lossy-disclosure catalog, mirrored onto the wire as the §0.4.3
   `IpcError`/`ErrorKind` (renamed from `error` — there is no `crate::error`); the
