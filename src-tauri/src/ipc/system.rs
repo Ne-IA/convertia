@@ -63,7 +63,7 @@ use crate::outcome::{ConversionErrorKind, IpcError};
 #[tauri::command]
 #[specta::specta]
 pub async fn open_path(app: AppHandle, target: OpenTarget) -> Result<(), IpcError> {
-    let opener = app.clone();
+    let (opener, main) = (app.clone(), app.clone());
     off_the_runtime(
         // move || resolve_open_request(&app.state::<RunResultStore>(), &target), with the driver behind it
         move || {
@@ -76,12 +76,21 @@ pub async fn open_path(app: AppHandle, target: OpenTarget) -> Result<(), IpcErro
         },
         move |op| {
             let done = match op {
-                OpenerOp::RevealItemInDir(path) => opener.opener().reveal_item_in_dir(&path),
+                OpenerOp::RevealItemInDir(path) => {
+                    let mark = move || {
+                        crate::probe::marks();
+                        opener.opener().reveal_item_in_dir(&path).ok()
+                    };
+                    // on_its_thread(OS, |work| main.run_on_main_thread(work), mark), when the script does not ask for the other form
+                    let os = crate::probe::system(OS);
+                    on_its_thread(os, |work| main.run_on_main_thread(work), mark)
+                }
                 OpenerOp::OpenPath(path) => opener
                     .opener()
-                    .open_path(path.to_string_lossy(), None::<&str>),
+                    .open_path(path.to_string_lossy(), None::<&str>)
+                    .ok(),
             };
-            crate::probe::say(&serde_json::json!({ "answer": format!("{done:?}") }));
+            crate::probe::answered(&format!("{done:?}"));
             done
         },
     )
@@ -90,14 +99,33 @@ pub async fn open_path(app: AppHandle, target: OpenTarget) -> Result<(), IpcErro
 
 /// The look at the disk, then the call, on a blocking thread (§1.1): a drive that has stopped answering holds
 /// that thread and no worker of the async runtime, which every command of the app needs.
-async fn off_the_runtime<E>(
+async fn off_the_runtime(
     look: impl FnOnce() -> Result<OpenerOp, IpcError> + Send + 'static,
-    call: impl FnOnce(OpenerOp) -> Result<(), E> + Send + 'static,
+    call: impl FnOnce(OpenerOp) -> Option<()> + Send + 'static,
 ) -> Result<(), IpcError> {
     let failed = || open_error("Could not open the requested location.");
-    let work = move || call(look()?).map_err(|_err| failed());
+    let work = move || call(look()?).ok_or_else(failed);
     let done = tauri::async_runtime::spawn_blocking(work).await;
     done.unwrap_or_else(|_join| Err(failed()))
+}
+
+/// Marking goes to the main thread on macOS and stays where it is elsewhere. The plugin asks Finder through AppKit
+/// there, and off the main thread that call ends the app on macOS 26.4 (FB22340592). The look went before it, so a
+/// drive that has stopped answering does not get this far.
+fn on_its_thread(
+    os: &str,
+    to_main: impl FnOnce(Box<dyn FnOnce() + Send>) -> tauri::Result<()>,
+    mark: impl FnOnce() -> Option<()> + Send + 'static,
+) -> Option<()> {
+    if os != "macos" {
+        return mark();
+    }
+    let (told, heard) = std::sync::mpsc::channel();
+    let work = move || {
+        told.send(mark()).ok();
+    };
+    to_main(Box::new(work)).ok()?;
+    heard.recv().ok()?
 }
 
 /// The C9 resolve/refuse DECISION (§7.7.2 / §7.7.3, P3.51) — fetch the CURRENT run's off-wire
@@ -369,8 +397,9 @@ mod c9_contract {
     //! §6.4.1 unit (G15): the P3.51 C9 `open_path` LIVE WIRE. The handler is AppHandle-coupled boot-glue (§1.1a;
     //! no `tauri::test` mock BY DECISION), so its resolve/refuse DECISION lives in `resolve_open_request`
     //! — unit-tested here over a REAL `RunResultStore` (the C8 `resolve_run_summary` precedent) — while the
-    //! handler's `AppHandle`/`State` injection + the §7.7.1 `OpenerExt` invoke are SOURCE-SCAN-pinned (the C10
-    //! `open_project_page` pattern); the runtime shell-out is the §1.6 E2E / §6.6 walkthrough.
+    //! handler's `AppHandle` injection, its way to the store and the §7.7.1 `OpenerExt` invoke are
+    //! SOURCE-SCAN-pinned (the C10 `open_project_page` pattern); the runtime shell-out is the §1.6 E2E / §6.6
+    //! walkthrough.
     //!
     //! [Test-Change: P3.51 — old-obsolete+new-correct, §0.4.1] the P3.79 shell contract test
     //! (`block_on(open_path(OpenTarget::CommonRoot))` → the honest pre-wire `Err(InternalError)`) is OBSOLETE: the
@@ -473,22 +502,50 @@ mod c9_contract {
         );
     }
 
-    // By thread ids, as `run_in_core` is held. A handler that no longer goes through `off_the_runtime` leaves it
-    // unused, and that is red as well.
+    // Both may wait: `block_on` panics on a worker of any runtime and does nothing on a blocking thread. A handler
+    // that no longer goes through `off_the_runtime` leaves it unused, and that is red as well.
     #[tokio::test]
     async fn the_look_and_the_call_leave_the_runtime_free() {
-        let here = || std::thread::current().id();
-        let (looks, heard) = std::sync::mpsc::channel();
-        let calls = looks.clone();
+        let waits = || tokio::runtime::Handle::current().block_on(async {});
+        // Two thread ids that differ do not say that neither is a worker: a task of its own on another runtime
+        // passed. [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3]
         let look = move || {
-            looks.send(here()).expect("the test listens");
+            waits();
             Ok(OpenerOp::OpenPath(PathBuf::from("/a")))
         };
-        let outcome = off_the_runtime(look, move |_op| calls.send(here())).await;
-        assert_eq!(outcome, Ok(()));
-        let threads: Vec<_> = heard.iter().collect();
-        assert_eq!(threads.len(), 2, "one look, one call");
-        assert!(!threads.contains(&here()), "neither on the runtime");
+        let call = move |_op| {
+            waits();
+            Some(())
+        };
+        assert_eq!(off_the_runtime(look, call).await, Ok(()));
+    }
+
+    // Another thread stands in for the main one.
+    #[test]
+    fn macos_alone_marks_on_the_main_thread() {
+        let here = std::thread::current().id();
+        for (os, moves) in [("macos", true), ("windows", false), ("linux", false)] {
+            let (told, heard) = std::sync::mpsc::channel();
+            let mark = move || told.send(std::thread::current().id()).ok();
+            let to_main = |work: Box<dyn FnOnce() + Send>| {
+                std::thread::spawn(work).join().expect("it ran");
+                Ok(())
+            };
+            assert_eq!(on_its_thread(os, to_main, mark), Some(()), "{os}");
+            assert_eq!(heard.recv() != Ok(here), moves, "{os}");
+        }
+    }
+
+    #[test]
+    fn a_mark_that_fails_or_never_comes_is_a_failure() {
+        let main = |work: Box<dyn FnOnce() + Send>| {
+            work();
+            Ok(())
+        };
+        assert_eq!(on_its_thread("macos", main, || None), None);
+        // While the app ends the main thread takes the work and never does it.
+        let gone = |_work| Ok(());
+        assert_eq!(on_its_thread("macos", gone, || Some(())), None);
     }
 
     #[tokio::test]
@@ -496,11 +553,13 @@ mod c9_contract {
         let found = || Ok(OpenerOp::OpenPath(PathBuf::from("/a")));
         let refuses = || Err(open_error("refused"));
         let breaks = || Ok(std::hint::black_box(None::<OpenerOp>).unwrap());
-        let opens = |_op| Ok::<_, ()>(());
+        let opens = |_op| Some(());
         let refused = off_the_runtime(refuses, opens).await;
         assert_eq!(refused, Err(open_error("refused")));
         let failed = Err(open_error("Could not open the requested location."));
-        assert_eq!(off_the_runtime(found, |_op| Err(())).await, failed);
+        // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] a call that fails gives `None` now: what the
+        // error behind it says was never read.
+        assert_eq!(off_the_runtime(found, |_op| None).await, failed);
         assert_eq!(off_the_runtime(breaks, opens).await, failed);
     }
 
@@ -530,6 +589,7 @@ mod c9_contract {
                 "request(&app.state::<RunResultStore>()"
             ),
             concat!("reveal_item_in_", "dir(&path)"),
+            concat!("on_its_thread(OS, |work| main.run_on_", "main_thread(work)"),
             concat!("open_", "path(path.to_string_lossy"),
         ] {
             assert!(
@@ -775,6 +835,23 @@ mod c9_resolution {
             assert_eq!(shown("windows"), opened, "{names:?}");
             let marked = OpenerOp::RevealItemInDir(folder.join(marked));
             assert_eq!(shown("macos"), marked, "{names:?}");
+        }
+    }
+
+    // Marked is every folder on macOS, and on Linux one with a line break in its name.
+    #[cfg(unix)]
+    #[test]
+    fn what_is_marked_is_the_result_of_the_run_itself() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path().join("a\nb");
+        std::fs::create_dir(&folder).expect("the folder");
+        let result = folder.join("b.tsv");
+        std::fs::write(&result, b"x").expect("the result");
+        let [folder, file] = [&folder, &result].map(|path| path.to_str().expect("text"));
+        let paths = paths_with(&[(0, file)], folder, Some(folder), &[]);
+        for target in [OpenTarget::CommonRoot, OpenTarget::DivertRoot] {
+            let marked = Some(OpenerOp::RevealItemInDir(result.clone()));
+            assert_eq!(resolve_open_target(&target, &paths), marked);
         }
     }
 

@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26, windows-2022, windows-2025]
+        os: [ubuntu-24.04, macos-15, macos-26, xcode-27, windows-2022, windows-2025]  # xcode-27 is macOS 27
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -88,5 +88,5 @@ jobs:
         run: |
           pnpm build
           pnpm tauri build --no-bundle
-      - name: Press "Open folder", with the call of before and with the change
-        run: python3 -P .github/probe-open-folder.py target/release
+      - name: Press "Open folder" many times in one session, and while the file manager does not answer
+        run: python3 -P .github/probe-open-folder.py target/release quick

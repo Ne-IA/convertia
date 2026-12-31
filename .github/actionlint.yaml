@@ -1,0 +1,4 @@
+# On the branch of the probe alone: the pinned actionlint does not know GitHub's image with macOS 27 yet.
+self-hosted-runner:
+  labels:
+    - xcode-27
