@@ -1147,6 +1147,9 @@ Every `OpenTarget` variant maps to a concrete resolution + `OpenerExt` call (the
 | **`OpenTarget::Residue(ItemId)`** | that item's recorded cleanup-residue location (§2.6.4) | `app.opener().reveal_item_in_dir(residue)` — reveal only, never a launch | C9 → the "reveal residue" link (§5.3 ResultSummary) |
 | **(C10, no `OpenTarget`)** | — (no resolution; the URL is a compiled-in constant) | `app.opener().open_url(URL, None)` (JS API name `openUrl`) — opens the canonical Ne-IA URL in the default browser | C10 → About link (§5.9 / §7.6.2) |
 
+On macOS every reveal is called on the main thread: the plugin goes through AppKit there, and
+off that thread the call can end the app (macOS 26.4, reported to Apple as FB22340592).
+
 **"Open folder" target (per SSOT *How It Feels* 8):** `OpenTarget::CommonRoot`
 resolves to the **common root of the dropped selection** (the mapping is owned by
 §1.12/§2.7); for a chosen-destination it is that destination root. On Windows/macOS the
@@ -1227,9 +1230,10 @@ is security-relevant (§0.11 maps this threat to §7.7). Constraints:
     when none does, and it hands nothing to an opener that could take it for something else
     (§7.7.1). What remains is the instant between that look and the opener's own: what takes
     the folder's place in it is still opened on Windows, and on Linux where the opener drops
-    the separator. Look and call run on a blocking thread (`spawn_blocking`, as C4 does): on
-    a drive that has stopped answering only the press waits. The resolution rule therefore
-    admits a *root / residue location* for the browse targets and an *output file* for the
+    the separator. Look and call run on a blocking thread (`spawn_blocking`, as C4 does), a
+    reveal on macOS alone goes on to the main one (§7.7.1): on a drive that has stopped
+    answering only the press waits. The resolution rule therefore admits a
+    *root / residue location* for the browse targets and an *output file* for the
     file-launch target; it does **not** treat the source-containing root as forbidden.
     "Never a source" means **no source file is ever handed to a default app**, not
     "the folder holding sources is never browsable".
