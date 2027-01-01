@@ -4,9 +4,10 @@
 //! `tokio::process::Command` (the async spawn the §2.12 confined runner awaits under the §0.4.4 cancel
 //! token): the G9 repo-invariant (b) scopes its qualified `process::Command::new` grep to this module, and the G29 spawn rule excludes
 //! `**/isolation/**` from the spawn-outside-isolation ban — keeping every spawn inside this module is what
-//! makes those two gates honest. A §0.7 tier-2 module: the §1.7 invocation lifecycle CALLS it and §3.5
-//! builds the engine args INSIDE it; it depends DOWN only, never up on IPC / orchestrator / the engine
-//! registry. Unsafe-free — the crate-root `#![deny(unsafe_code)]` (main.rs) covers it; the §2.12.3
+//! makes those two gates honest. Inside it the gates look at the environment of a spawn, not at WHAT it starts: a
+//! further door is held by the review, in its look at the guard. A §0.7 tier-2 module: the §1.7 invocation lifecycle
+//! CALLS it and §3.5 builds the engine args INSIDE it; it depends DOWN only, never up on IPC / orchestrator / the
+//! engine registry. Unsafe-free — the crate-root `#![deny(unsafe_code)]` (main.rs) covers it; the §2.12.3
 //! privilege-drop tier reaches its per-OS confinement through SAFE wrapper crates (`process-wrap`
 //! group-kill / Job-Object teardown) and through SAFE `crate::platform` shims (the best-effort Linux
 //! seccomp / Landlock / net-namespace legs, P4.15; the Windows intermediate-integrity write confinement +

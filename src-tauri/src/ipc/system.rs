@@ -236,8 +236,8 @@ fn show_folder<'a>(
         };
         return Some(OpenerOp::OpenPath(path));
     }
-    // Off macOS no link: the plugin makes a path real before it marks it, so the window of another folder would come.
-    // On macOS one that leads somewhere: `open` marks the link itself, but looks through it first.
+    // Off macOS no link: on Linux the plugin makes a path real before it marks it, so the window of another folder
+    // would come. On macOS one that leads somewhere: `open` marks the link itself, but looks through it first.
     let there = |step: &Path| (os == "macos" || !step.is_symlink()) && step.exists();
     Some(mark(what_to_mark(folder, results, there)?, os))
 }
@@ -264,8 +264,9 @@ fn what_to_mark<'a>(
 }
 
 /// Not on macOS, where opening starts a folder that is a program package, and no name tells which one is. On Linux
-/// not with an `AppRun` in it, which makes it a program for some file managers, and not with a control character or a
-/// backslash in its path: an opener script may read such a name as something else. Windows asks no script.
+/// not with an `AppRun` in it, which makes it a program for some file managers, not with an ending that makes it one
+/// for GNUstep's opener, and not with a control character or a backslash in its path: an opener script may read such
+/// a name as something else. Windows asks no script.
 fn opens_only_as_a_folder(folder: &Path, os: &str) -> bool {
     folder.to_str().is_some_and(|path| match os {
         "macos" => false,
@@ -275,7 +276,10 @@ fn opens_only_as_a_folder(folder: &Path, os: &str) -> bool {
             // disk does not say it.
             let look = folder.join("AppRun").symlink_metadata();
             let none = look.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
-            none && !path.contains(|sign: char| sign.is_control() || sign == '\\')
+            // The three `gopen` starts. Like there, separators at the end do not count, and no other spelling does.
+            let ending = folder.extension().and_then(std::ffi::OsStr::to_str);
+            let program = matches!(ending, Some("app" | "debug" | "profile"));
+            none && !program && !path.contains(|sign: char| sign.is_control() || sign == '\\')
         }
     })
 }
@@ -954,6 +958,16 @@ mod c9_resolution {
     fn a_folder_whose_name_an_opener_could_misread_is_not_opened() {
         for (path, os, opens) in [
             ("/Dr. Müller 12.2026", "linux", true),
+            ("/Kunden 2.0", "linux", true),
+            // What GNUstep's opener starts, in these letters alone and as the ending of the folder's own name.
+            ("/Kunden.app", "linux", false),
+            ("/Kunden.app/", "linux", false),
+            ("/Kunden.debug", "linux", false),
+            ("/Kunden.profile", "linux", false),
+            ("/Kunden.APP", "linux", true),
+            ("/Kunden.app/2026", "linux", true),
+            ("/a/.app/", "linux", true),
+            ("/a/.x.app", "linux", false),
             // No name Windows can look for.
             #[cfg(unix)]
             ("/50% #1?x=1 \"a\" $(id)", "linux", true),

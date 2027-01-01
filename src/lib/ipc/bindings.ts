@@ -1589,7 +1589,7 @@ export type LossyKind =
  *  `OpenTarget` and the core resolves it to its OWN recorded `PathBuf`, so membership IS successful
  *  resolution and an unresolvable target is the §7.7.3 refusal (no WebView path exists to validate,
  *  canonicalize or race — §7.7.2). §7.7 owns the per-variant open-vs-reveal mechanics; the C9 resolution
- *  (`crate::ipc::system::resolve_open_target`) selects the concrete §7.7.1 `OpenerExt` op.
+ *  (`crate::ipc::system::resolve_open_target`) selects the concrete §7.7.1 way to open or to mark it.
  *  [Build-Session-Entscheidung: P3.79]
  */
 export type OpenTarget =
