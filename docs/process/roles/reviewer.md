@@ -22,12 +22,17 @@ you run, trial tests too, you run in your own working copy and container.
   does not (one item, short, a header line, nothing skipped, no link, English)? Was a test weakened, and is the proof
   right? Does a test read source text instead of running it? What could be left out with the same tests green?
 - **Guard.** What could pass tomorrow that is stopped today? Write exactly that into the real tree, the way we write
-  code, and run the real call, not the self-test: it must turn red. Nothing seen, or a skipped part, is red. Then say
-  plainly, yes or no: **does a protection get weaker by this change?** With a yes the owner is asked before it lands.
+  code, and run the real call, not the self-test: it must turn red. Nothing seen, or a skipped part, is red. Then answer
+  in your report, on a line of its own and exactly as `weaker: yes` or `weaker: no`: **does a protection get weaker by
+  this change?** A program reads that line, and with a yes the owner is asked before it lands.
 - **Words.** Hold every changed line against the program, the places it names or what was measured, not its words alone:
   is it true, and could somebody build the wrong thing from it? For a spec sentence ask, as under *promise*, what shows
   that the old one was wrong; the program alone does not. Then the texts that go public, whole. What is merely not nice
   is no finding.
+
+**In a box of versions** every reader also says plainly whether anything but versions moves, an advisory is accepted
+instead of repaired, a package is new, a licence, a permission or a registry is another one, or the box is named after
+the wrong advisory or month. One yes, and the owner is asked before it lands.
 
 **A finding** has: place, what happens, its weight, who is harmed and how likely, the evidence, and the answers to the
 two questions (`CLAUDE.md` §2). Run the same thing on the base to know. For a suspicion say what would settle it. What

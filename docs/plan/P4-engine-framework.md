@@ -195,18 +195,12 @@
 
 ## The app runs, then each of the four large programs once through every station
 
-> Each box ends with the built app doing it on Windows, macOS and Linux; one that is ticked before P4.106 did it on
-> Linux, and P4.106 takes its run over to all three. What a box needs of a later one it builds here, no more; the
-> later box then keeps the rest. Nearly all conversions hang on these four programs, so none of them is widened
-> before it has run once.
+> Each box of the app ends with the built app doing it on Windows, macOS and Linux; one that is ticked before P4.125
+> did it on Linux, and P4.125 takes its run over to all three. What a box needs of a later one it builds here, no
+> more; the later box then keeps the rest. Nearly all conversions hang on these four programs, so none of them is
+> widened before it has run once.
+> The boxes stand in the order in which they are built, the tool boxes among them; each names its own end.
 
-- [ ] **P4.106** [TEST] Drive the built app on all three OS — file in, real buttons, output read back, one picture · §6.4.6 · G30
-  > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on the three OS of every pull request, and each planted break of the app's edge turns the run red.
-  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
-  > And for the window itself: a dropped link opened and a drag answered with "moved" (both on Linux, on the drop area as well as beside it); the window let go elsewhere when its own page tries to leave.
-  > It changes §6.4.6 in the open: that section leaves macOS with a smoke test, because `tauri-driver` cannot drive it, and this run needs one driver for all three OS.
-  > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
-  > axe-core is there through `vitest-axe` alone: if the driver uses it, it gets a line of its own in `package.json`.
 - [x] **P4.107** [RUST,UI] Show the result after every run — also after "Skip" and after a very fast one · §5.2 §5.8 · G31 G33a
   > Done when: in the release build the result stands there within five seconds, after "Skip" thirty times and after a hundred tiny files; a test plays every order of the answer and the end.
 - [x] **P4.119** [RUST,UI] Keep the window on its own page, whatever is dropped on it · §0.10 §0.11 §2.11.1 §5.4 · G15
@@ -216,20 +210,6 @@
   > Left to P4.114: a drop that does not reach the listeners of the page.
 - [ ] **P4.108** [RUST] Open the folder, never the file, with "Open folder" · §2.7.1 §7.7.1 · G31
   > Done when: one file, two files, a dropped folder, a chosen destination and a folder that cannot be written each bring the folder to the screen, and the button does nothing rather than start a program that the folder, its name or what took its place picks.
-- [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
-  > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
-  > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
-- [x] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
-  > Done when: both themes have no contrast error, measured with the real colours.
-- [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
-  > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
-  > It changes §2.5.1 in the open: the key there sees neither of the two.
-- [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
-  needs: P4.106
-  > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
-  > To settle here, in the open: §04/documents.md#md-markdown embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
-  > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs`, `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
-  > `check-sast` asks for pandoc's `--sandbox` only once P7.25 is ticked: that row wakes with this box (protected file).
 - [ ] **P4.120** [CI] Hold an advisory against what a change brings, not against every pull request · §6.3.4 · G17 G18
   > Done when: a new advisory or a yanked package turns the daily run red, a pull request answers only for what its own lock files change, and a release checks everything again. Today each one stops every pull request, the app's too. Protected files.
   > From then on an advisory on a tool that only checks may wait 7 days when it is high or critical, otherwise 30; one on what we ship or build with never waits.
@@ -240,10 +220,15 @@
   > G18 alone looks for withdrawn crates, with a fresh index. G17 stops asking what G18 answers, so that a red word in its output always means red.
   > To be tried besides: an advisory scanner over the installed packages, not over the lock files alone.
   > It lands with `Landing-Exception: blocks-app`: until then every advisory blocks the product boxes too (build-loop §3).
+- [x] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
+  > Done when: both themes have no contrast error, measured with the real colours.
 - [ ] **P4.123** [GATE,CI] Let GitHub check the whole pull request before it lands · §6.7.1 · G11 G27 G28 G70 G71 G74
   > Done when: three trial pull requests are red, each at the check that is to catch it, and each stays red after a further push: a title too long, a protected file without its mark, a deleted test file. What a pull request can answer is no longer looked at on `main` alone. Protected files.
   > One step makes the commit that would land, all changes on top of `main` with title and text, and the checks judge that one as they do on `main`; the look for deleted tests (G70) too.
   > With it the end of §6.7 says "on every pull request, and again on `main`" and no longer "where the job runs there".
+- [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
+  > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
+  > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
 - [ ] **P4.124** [GATE,CI] Give the session its own access to GitHub · §6.7.1 §0.11 · G56a G71
   > Done when: the session pushes and lands with an access of its own, for this repository alone, that can change no rule, setting, tag or release, and no longer with the owner's login. Protected files.
   > Tried, and lands: a green change after its last pass, and one that changes a workflow. Tried, and stays: one whose last pass is open or was for an earlier commit; a red one, on Windows alone too; a skipped or cancelled job; a direct push; a rule, a setting, a tag or a release by the session.
@@ -258,6 +243,18 @@
 - [ ] **P4.121** [RUST] Let a bundled program on Linux read its source and write its result, and nothing else · §2.12.3 §2.14.1 §2.14.2 · G42 G42b
   > Done when: on Ubuntu with its factory setting, which `ci` leaves on for this run, a program under our lock reads its source and its own folder and writes its result, while a file beside the source and the network stay closed. Both Landlock grants of P4.37 come here. Protected files.
   > The network lock on Linux holds because user and network namespace come from one `unshare` call; with two calls the network stays open on Ubuntu (measured). A test holds that, and the probe in `ci` makes the program's own call, not `unshare --map-root-user`.
+- [ ] **P4.106** [TEST] Drive the built app on Linux — file in, real buttons, output read back, one picture · §6.4.6 · G30
+  > Done when: CSV to TSV and the runs of the boxes ticked before this one go through the window on Linux in every pull request, and each planted break of the app's edge turns the run red.
+  > The breaks: the drop deleted, switched off, commented out or losing its first file; window events never delivered; the window never told of new files; a second start that loses its files; a window never shown; Convert, Cancel or "Open folder" without effect; `RunStarted` ignored; the output left out.
+  > And for the window itself: a dropped link opened and a drag answered with "moved" (both on Linux, on the drop area as well as beside it); the window let go elsewhere when its own page tries to leave.
+  > It changes §6.4.6 in the open: this run needs one driver for all three OS from the start, and P4.125 takes it to Windows and macOS.
+  > The runner lies in `tests/app-run/` (protected), the flow of each box in `tests/app-flows/` (free on purpose).
+  > A driver that moves a real mouse: a press within 16 px of where the last one was let go, and within half a second after that, counts as its double click and does nothing on a new screen (§5.2).
+  > The same run can be started by hand for one probe on one system that is named then.
+  > axe-core is there through `vitest-axe` alone: if the driver uses it, it gets a line of its own in `package.json`.
+- [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
+  > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
+  > It changes §2.5.1 in the open: the key there sees neither of the two.
 - [ ] **P4.125** [TEST] Drive the built app on Windows and macOS too, in every pull request · §6.4.6 · G30
   needs: P4.106
   > Done when: the runs of P4.106 and of the boxes ticked since go through the window on Windows and macOS in every pull request, and each planted break that can happen on those systems turns the run red there. Protected files.
@@ -268,6 +265,12 @@
   > Done when: pandoc starts on the three OS from verified bytes, a wrong checksum turns the run red, and its licence text and the offer of its source lie beside it. Protected files.
   > Until the packaging boxes pandoc lies beside the built app and nowhere else: an `externalBin` entry stops every Rust build that lacks the file, a staging row stops the plan job of `ci`, and `stage-engines` knows one path per archive where pandoc has four (measured).
   > pandoc 3.2 serves this proof only: its four files are byte-equal on two hosts (measured), newer versions lie on one.
+- [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
+  needs: P4.106, P4.125, P4.121, P4.122
+  > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
+  > To settle here, in the open: §04/documents.md#md-markdown embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
+  > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs` (its pointer from an `unreachable!` to CLAUDE.md goes too), `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
+  > `check-sast` asks for pandoc's `--sandbox` only once P7.25 is ticked: that row wakes with this box (protected file).
 - [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
   needs: P4.112
   > Done when: the multiset of items is the same before and after, every test is green, and a further program adds one line where the programs meet. Only a test that reads a source file by its name changes: it is pointed to the new one.
@@ -279,6 +282,8 @@
   > Sentences that do not fit the number of files: "All 0 files converted." after "Skip", "All 1 files converted.", "None of the 1 files could be converted.", "You already converted these" when that holds for two of four, and "the rest were not started" when the one file had been started. They change §2.8.2, §5.2 row 6 and §5.6(f) in the open.
   > A start that is refused takes the files with it, so a second "Convert" is refused too.
   > The window is told of the end of a run before the core has kept its result and let go of the run (read in the sources).
+  > On Linux each press on "Reveal residue" holds a worker thread while the file manager does not answer, and after as many presses as there are threads the next file waits. P4.108 takes that call off these threads: first look whether anything is left.
+  > On Linux a second start waits without a limit and without a window while the first does not answer.
   > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
   > The menu of the right mouse button offers "Reload": it empties the window, a result is gone, and a run goes on unseen. On Windows F5 and Ctrl+R may do the same (read in the sources).
   > A link let go before its page is there (half a second after the start, longer on a slow computer) leaves the window white for good, and one made for it shows there what its maker wrote; that can ask the net, but it reaches no command of the app and none of the files handed to it. The window has to be shown together with its page (§7.2.1), on all three systems.
@@ -805,7 +810,7 @@
   > Same commit: the sentence in §5.8 *Throttling for large batches*, which names the `itemProgress` ticks alone.
   > Sync the `ItemRow`/`fraction` docs in `src/state/store.ts`, and the two there that give the batch bar to the machine (`batchProgress` lies in this store); each changed `toEqual` row pin in `src/state/store.test.ts` carries `[Test-Change: P4.66 — old-obsolete+new-correct, §1.11 §5.3 §0.4.2]` (G70).
   > The staged-bar legs drive synthetic `ItemProgress { fraction: null, stage }` fixtures; the core's coarse stages are §1.7's (P4.101).
-  > A `<progress>` without a value shows an empty bar that does not move, so nobody sees that something is going on.
+  > A `<progress>` without a value shows an empty bar that does not move; only the word "Converting…" above it says that something is going on.
   > A bar built of `bg-accent` without a text in it turns `src/styles/contrast.test.ts` red though nothing is wrong: the test learns it in the same commit.
   > Under a contrast theme of Windows a bar loses its filled part and keeps its frame alone, because the browser puts the system's colours in the place of ours there (read in Chromium's sources, to be tried). For a single file nothing else says how far it is.
 - [ ] **P4.67** [UI] Build the cancel surface + the optimistic→confirmed round-trip + the 7a Cancelling sub-state · §1.11 §5.8 §5.3 §5.2 · G33a
@@ -856,7 +861,7 @@
     > The Ctrl/⌘+O and Ctrl/⌘+Shift+O chords bind through `a11y/keymap.ts` in Idle only; state 9 re-drops via Enter/Space (§5.10 *Split semantics*).
     > New: focus-on-entry to the drop surface on every entry into Idle (1), one focus leg per path: the initial mount, the post-C13 return, Esc/Dismiss from MixedDropRefusal (9) onto the new Idle instance's DropZone, Dismiss/Esc from UnsupportedNotice (10), Esc from Confirm (3), and the Ctrl/⌘+N / Start-over returns from 4/5/8/12 (§5.6, §5.10).
     > Collecting (2) focuses its cancel-collect control (§5.6), never the drop affordance.
-    > On the empty window the ring of the keyboard shows at the lower edge of the drop area only, because the area fills the window from side to side. Its rule in `src/styles/app.css` stands outside of Tailwind's layers: a class moves the ring only when it is marked as important.
+    > On the empty window the ring of the keyboard shows at the lower edge of the drop area only, because the area touches the other three edges of the window. Its rule in `src/styles/app.css` stands outside of Tailwind's layers: a class moves the ring only when it is marked as important.
   - [ ] **P4.70.2** [UI] Build the FormatPicker + OptionsPanel structural a11y (radiogroup/roving-tabindex/aria-checked + aria-disabled patent-gap tiles + labelled option widgets) · §5.6 §5.2 §1.6 · G33a
     > FormatPicker: a `role="radiogroup"` of `role="radio"` tiles with `aria-checked` and roving tabindex (one tab stop, arrow keys), focus on the default tile on entering Targets; the OptionsPanel widgets (P4.64) each labelled and keyboard-operable. Both are the P4.64/P4.65 rebuilds.
     > Render source (§5.2 *Patent-gapped / unavailable target rendering*): a tile's disabled state and reason come from the C3 `Target.availability`; `Unavailable { reason }` → `aria-disabled="true"`, kept in the arrow-key order with `tabindex="-1"`, the reason shown verbatim and linked by `aria-describedby` (§5.6.1(1) *Target tile*).

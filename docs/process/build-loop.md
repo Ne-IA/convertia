@@ -161,9 +161,9 @@ box was closed unbuilt.
 What the change touches decides. In doubt the line applies. Every pass has two Claude models, today Opus and Sonnet; a
 model of another maker needs the owner's word. Three kinds of change need less, as long as they touch neither the app
 nor `tests/`. **Words only** (documents alone, nothing build-loop §5 counts as behaviour, no protected file; plan lines
-are words): the checks and one reader. **Only versions and lists:** the proof that nothing else moved, attack and tests.
-**Only checks, `ci`, rules or documents that are behaviour:** attack and guard, no user look. The last two end with two
-empty passes in a row, one fresh reader each, another model each time, for all questions and **attack**.
+are words): the checks and one reader. **Only versions and lists:** the proof that nothing else moved, attack, tests and
+guard. **Only checks, `ci`, rules or documents that are behaviour:** attack and guard, no user look. The last two end
+with two empty passes in a row, one fresh reader each, another model each time, for all questions and **attack**.
 
 **When it does not get quiet.** The second finding of the same kind, here or somewhere else: close it at its source, not
 at the next place. If the third last pass still proves something in the same part, the shape is wrong: back to step 1,
@@ -226,7 +226,7 @@ them, the cards are corrected and the sweep runs again. What builds on a phase n
 
 ## 10. Maintenance
 
-The monthly round and urgent advisories: [`roles/maintainer.md`](roles/maintainer.md).
+See [`roles/maintainer.md`](roles/maintainer.md).
 
 ## 11. Numbers
 

@@ -186,7 +186,7 @@
 - [ ] **P8.25** [UI] Polish the FormatPicker target-tile selection styling · §5.3 §5.5
   needs: P8.7, P8.8
   > scope (ii) — NON-BLOCKING, may trail the P11 RC. The modern-clean visual pass on the FormatPicker target tiles (tile selection transition, the pre-highlighted-default emphasis, disabled-tile dimming-with-reason styling). The radiogroup/roving-tabindex/ARIA + descriptor-driven rendering were built in P4/P5–P7; this is visual taste only — disabled tiles stay visible-with-reason (never just dimmed, §5.6).
-  > On "Convert to" the chosen format looks exactly like the button "Convert".
+  > On "Convert to" the chosen format looks like the button "Convert".
 - [ ] **P8.26** [UI] Polish the progress / convert-screen chrome styling · §5.3 §5.5
   needs: P8.7, P8.8
   > scope (ii) — NON-BLOCKING, may trail the P11 RC. The visual pass on the `Converting` screen — the determinate per-item + aggregate ProgressBar smooth value animation (never a fake crawl), current-item label, the calm `ConvertingNote` banner styling, the live Cancel button. The progress/cancel mechanics + a11y (`role="progressbar"` + `aria-valuemin/max/now`) were built in P4; this is styling only, honouring `prefers-reduced-motion`.

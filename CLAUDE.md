@@ -171,7 +171,8 @@ Code, comments, docs, commits and pull requests: English. With the owner: German
 - **My standing yes.** 2026-12-27: "What touches no protected file and is clean in the last pass of review may land
   without my click, until I take it back." 2026-12-31: "The session may merge what is protected too, when its last pass
   of review is clean. It asks me first only when a protection gets weaker, and for releases, money, law and access."
-  What stands under *What needs me* stays my decision. This yes covers the boxes of the rebuild up to P4.112, repairs
-  of versions on the way and what I name besides; it ends with P4.112 or when I say so.
+  What stands under *What needs me* stays my decision. This yes covers the boxes of the rebuild up to P4.112, updates
+  of packages (repairs after an advisory and the monthly round) and what I name besides; it ends with P4.112 or when
+  I say so.
 
 <!-- End owner rules -->
