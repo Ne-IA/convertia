@@ -557,7 +557,7 @@ record("a git+https from a FOREIGN host -> caught",
        m.lockfile_url_problems("repo: git+https://evil.example.com/pkg.git") != [])
 
 # --- G18c (2026-09-24; the gate's module comment): every spelling the reviews measured through pnpm 10.13.1's
-# actual loader (@zkochan/js-yaml 0.0.7; the repo's js-yaml 4.3.2 agrees on every form but `!!binary`) + Node's
+# actual loader (@zkochan/js-yaml 0.0.7; js-yaml 4.3.2 agreed on every form but `!!binary`) + Node's
 # URL parser is replayed here; the resolution SHAPE control is the closure, the YAML-indicator refusal guards the
 # key, and the posture stays: a deprecation notice's URL is a RED by design, never excised. Every leg drives
 # lockfile_url_problems (the function main() calls), never a helper alone.

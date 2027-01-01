@@ -61,9 +61,7 @@ binaries for a local run are documented in [DEVELOPMENT.md](DEVELOPMENT.md).
 ## Known gate traps
 
 A gate that fires for a reason other than a real defect costs a contributor, human or agent, a round
-trip. One line per trap: the trigger, the gate, the fix. An entry here is the closure the root-cause rule
-([CLAUDE.md](CLAUDE.md) §10) accepts for a gate-trap class that guards no security control, has not
-recurred and never turned `main` red; a class that does gets a mechanical catcher instead.
+trip. One line per trap: the trigger, the gate, the fix.
 
 - **A new doc linked only inside backticks** (`` `[x](y)` ``) — `plan-lint` check 25 strips inline code
   before reading links, so the doc is an orphan — link it with a plain markdown link.
@@ -108,8 +106,9 @@ recurred and never turned `main` red; a class that does gets a mechanical catche
   wants `SAFETY:` on the `unsafe` line or the 3 lines above, and `// nosemgrep:` sits directly above
   the `unsafe` — keep the SAFETY text to 2 lines.
 - **A Semgrep false positive** — `check-sast` (G29) honours `// nosemgrep: <rule-id>` on the finding's
-  first line or the line above it — write the rule id alone there, the reason and the decision tag on
-  the lines above; the rule corpus `scripts/semgrep-rules/` is caged, never the fix.
+  first line or the line above it — repair a wrong rule in its own pull request; where an exception
+  stays, write the rule id alone there, the reason, the box that removes it and the decision tag on
+  the lines above (it counts as a protected file).
 - **A double-quoted `"app://…"` under `src-tauri/src`, comments included** — `plan-lint` check 28
   reads it as an event literal, allowed only as one of the three event names in
   `src-tauri/src/ipc/mod.rs` — use backticks.
@@ -126,8 +125,9 @@ recurred and never turned `main` red; a class that does gets a mechanical catche
   compound form, so an `expect` inside it reds G4/G14 — stack `#[cfg(test)]`, then `#[cfg(unix)]`.
 - **`#[expect(dead_code)]` on an item that gains a caller** — the expectation turns unfulfilled, an
   error under `-D warnings` (G4/G14) — remove it, or turn it into `allow` in place where another
-  target or build still leaves the item dead (always `allow` for an item only another target calls);
-  the removed `expect(` line needs the G70 tag.
+  target or build still leaves the item dead (always `allow` for an item only another target calls;
+  it names the box that removes it and counts as a protected file); the removed `expect(` line needs
+  the G70 tag.
 - **A source-scan test** (a `.rs` file read through `include_str!`) — a needle that also occurs in a
   comment, a string or another file passes on the wrong site — strip comments and strings before
   cutting at `#[cfg(test)]`, and use a needle that occurs once in the scanned file.
@@ -137,16 +137,23 @@ recurred and never turned `main` red; a class that does gets a mechanical catche
   for taskkill; POSIX `Popen.wait(timeout)` sleeps through `time.sleep`), so that OS's G10 canary reads the
   wrong call, on its L4 lane alone — let the double act only on the call its leg means (match its
   arguments) and pass every other call through, or hand the code under test its double as a parameter.
+- **The name of a role card right in front of a `§`** (`user`, `builder`, `reviewer`, `scout`, `prover`,
+  `sceptic`, `maintainer`) — `plan-lint` check 2 reads `tells the user §2.8.2` as a section of
+  `docs/process/roles/user.md` — put another word between them.
+- **A new workflow with a retry loop** — the self-test `g24-net-retry.py` pins the loops of every
+  workflow — name the new one there.
 
 ## How to contribute
 
-External contributions come as **GitHub pull requests against `main`**. Keep the change focused,
-make CI green, and a maintainer reviews it and lands it on `main` as a commit that names you as its
-co-author (`Co-authored-by`) and keeps your `Signed-off-by` — every
-commit on `main` must pass the repo's review gates (our own review; owner-ack on protected files),
-which a fork commit cannot carry as pushed. Requests for **new file formats** default
-to **Future Ideas (Parked)** per the project's inclusion test — please open an issue to discuss
-before sending a PR that adds a format.
+External contributions come as **GitHub pull requests against `main`**. Keep the change focused and
+make CI green; on a pull request from a fork it starts only after a maintainer has read the change.
+A commit that touches a protected file (`.github/CODEOWNERS`) carries the line `L-neg1-ack: owner`;
+it marks the file and claims no approval. A maintainer reviews it and builds it again as a pull
+request of the project; GitHub squashes that into one commit on `main`, which names you as its
+co-author (`Co-authored-by`) and keeps your `Signed-off-by`. A pull request from a fork is not
+merged itself: every change passes our own review, and nothing from outside lands without the
+owner's approval. Requests for **new file formats** default to **Future Ideas (Parked)** per the
+project's inclusion test — please open an issue to discuss before sending a PR that adds a format.
 
 ## Conduct and security
 

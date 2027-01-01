@@ -134,7 +134,7 @@ Every v1 `(source → target)` pair is satisfied by **exactly one** engine in
 **one** invocation — **no multi-step/chained conversions in v1** (a `A→(X)→B`
 pipeline is out). Every `04-formats/*` file has already proven its cells obey this
 (images' `HEIC↔AVIF` resolved via vips `heifsave compression=hevc|av1`; documents'
-`DOC/RTF→markup` reassigned to LibreOffice because pandoc can't read them;
+`DOC→markup` reassigned to LibreOffice because pandoc can't read it;
 spreadsheets' `CSV↔TSV` carved out to the native engine). **Reachability audit
 (this section's job): every non-`out`, non-diagonal cell across all six category
 files maps to a single engine — verified, no pair is left reachable only by
@@ -516,7 +516,7 @@ pair's single owner (decided in `04`), or `None` for a marked cell (§3.4.4a).
   fallbacks (poppler's GS backstop *within* `PDF→TXT`) are an
   implementation detail of one engine, not a registry-level alternate, and do not
   violate single-engine-per-pair.
-- The few `04` engine-ownership items for a pair (`MD→PDF` LO-vs-pandoc `[DEFER: corpus]`;
+- The few `04` engine-ownership items for a pair (`MD→PDF`, LibreOffice or parked, `[DEFER: corpus]`;
   `RTF→markup` pandoc-vs-LO `[DEFER: corpus]`; HEIC/AVIF encode standardised on vips
   `heifsave` `[DECIDED]`) are **owned by their `04` files**, referenced here: whichever
   way the deferred ones resolve, it remains a *single* registry owner — the trait and
@@ -1408,9 +1408,8 @@ proves the structural half; a §0.11 T11 runtime check covers the rest, and the 
   passes `--resource-path <the item's working directory>`, never a user or home
   directory (G29 (b)).
 - **Reader limits honored (not re-decided):** pandoc **cannot** read legacy binary
-  `.doc` and has gaps reading RTF → those down-conversions are **not** assigned to
-  pandoc (documents.md reassigns them to LibreOffice); the registry (§3.2) never
-  hands pandoc a `.doc`.
+  `.doc` → those down-conversions are **not** assigned to pandoc (documents.md
+  reassigns them to LibreOffice); the registry (§3.2) never hands pandoc a `.doc`.
 - **Network / file-read restriction `[DECIDED — always-on `--sandbox`]`:** every pandoc
   invocation runs with **`--sandbox`** (pandoc ≥2.15), which confines readers/writers to
   the file(s) named on the command line and **blocks all network access and file-system
@@ -1657,7 +1656,7 @@ source where required), so the MIT core stays clean.
 | Engine/component | Licence | Linked into MIT core? | Mechanism that keeps MIT clean |
 |---|---|---|---|
 | ConvertIA orchestrator + native CSV/TSV | MIT | — | it *is* the core |
-| **libvips** + **librsvg** | **`LGPL-2.1-or-later`** (both) | **NO — inside the separate image-worker process** (§3.5.5), where they may be **statically** linked (aggregation, not a link into the MIT core); never linked into the MIT core | LGPL §6 satisfied by aggregation (separate process) **+** the relinkable-source bundle the static image-worker ships (§6.1.3 carve-out ii / §3.6.2); we ship the LGPL libs + their source/offer (§3.7). **No LGPL is linked into the MIT core** (where one ever is, it must be a shared object — §6.1.3 carve-out i). librsvg is the `librsvg` crate compiled into the worker: a crate-scoped cargo-deny `LGPL-2.1-or-later` exception lands with it (G18), and G53 keeps it out of the core's closure |
+| **libvips** + **librsvg** | **`LGPL-2.1-or-later`** (both) | **NO — inside the separate image-worker process** (§3.5.5), where they may be **statically** linked (aggregation, not a link into the MIT core); never linked into the MIT core | LGPL §6 satisfied by aggregation (separate process) **+** the relinkable-source bundle the static image-worker ships (§6.1.3 carve-out ii / §3.6.2); we ship the LGPL libs + their source/offer (§3.7). **No LGPL is linked into the MIT core** (where one ever is, it must be a shared object — §6.1.3 carve-out i). librsvg is the `librsvg` crate compiled into the worker: a crate-scoped cargo-deny `LGPL-2.1-or-later` exception lets it in (G18), and G53 keeps it out of the core's closure |
 | **libheif** + **libde265** | **`LGPL-3.0-or-later`** (both) | NO — inside the image-worker process (§3.5.5), static-link-as-aggregation OK | as above (aggregation + relinkable-source bundle, §6.1.3 carve-out ii). **Per-component SPDX ids are split out** (libvips/librsvg = `LGPL-2.1-or-later`; libheif/libde265 = `LGPL-3.0-or-later`) so §3.7.2 emits the **correct distinct SBOM rows** rather than a lumped "LGPL-2.1/3.0" |
 | **libaom / dav1d / kvazaar** (built into libheif) | libaom `BSD-2-Clause AND LicenseRef-AOMPL-1.0`; dav1d `BSD-2-Clause`; kvazaar `BSD-3-Clause` | link OK | BSD permissive; libaom's `PATENTS` (AOM Patent License 1.0, no registered SPDX id → `LicenseRef-AOMPL-1.0`, §6.3.3 carve-out) is carried in the SBOM/NOTICE alongside the BSD-2 text (§3.7) |
 | **libimagequant** (PNG/GIF palette quantisation) — **BSD-2-Clause `lovell/libimagequant` v2.4.x fork ONLY** | **BSD-2-Clause** (the frozen `lovell/libimagequant` v2.4.x fork). **Upstream 4.x is GPLv3-or-commercial and MUST NOT ship** — if a GPL-leg 4.x build slipped in it would taint the LGPL image-worker (the §6.1.3/§6.3.3 COPYRIGHT-text assertion fails the build on that). | link OK (inside the image-worker) | BSD permissive; **the v2.4.x BSD fork** vendored/linked inside the image-worker process, not the MIT core |
@@ -1829,8 +1828,9 @@ gate is **§6.3**. This section produces the *data* those consume.
      the recorded SHA-256 MUST be corroborated against the upstream project's own
      published checksum/signature (FFmpeg/LibreOffice/poppler all publish these), with
      the corroboration **source URL recorded beside the pin** — pinning a hash of an
-     *unverified* first download only launders provenance (the xz/liblzma class). Any
-     `engines.lock` SHA edit is a hard Co-Pilot escalation (§6.3.4).
+     *unverified* first download only launders provenance (the xz/liblzma class).
+     `engines.lock` is a protected file (§6.3.4): before a changed checksum lands, the look
+     *guard* reads it ([build-loop.md](../process/build-loop.md) §6).
 2. A build script (`cargo xtask sbom` / a Node build step, §6.1) reads the
    manifest + Rust crate licences (via `cargo about` / `cargo-cyclonedx`) +
    the bundled-engine entries → emits the **CycloneDX SBOM** and concatenates
@@ -1965,7 +1965,7 @@ blocker).
     every §3.1 row-2a library (`libdav1d` for AV1 decode among them) link into the one binary
     (§3.9.1), each a sub-component row (§3.7.2 item 4). Its anchor is the signed `ffmpeg.org`
     source tarball (`detached-signature`) + the digest-pinned build container. The chosen
-    mode and anchor are recorded in `engines.lock` and surfaced to the dual review on any
+    mode and anchor are recorded in `engines.lock` and named in the pull request on any
     change.
     build-gates **G37** references this policy and must name a satisfiable corroboration
     source for every engine, FFmpeg included.
@@ -2003,8 +2003,8 @@ blocker).
     which carries userinfo and port (`https://ffmpeg.org@evil.invalid/x` connects to
     `evil.invalid`). A `mirrors` row also fails unless its `corroboration_urls` are pairwise on
     distinct hostnames: the ≥ 2 count alone admits the same URL twice, or two URLs on one host.
-    An origin is widened only by an owner-acked edit of the committed allow-list, never in a
-    script.
+    An origin is widened only in the committed allow-list, never in a script, and only after the
+    owner's yes, for a wider origin is a weaker protection.
   - **Independence by acquisition mode `[DECIDED]`.** No `engines.lock` field records whether
     an upstream publishes its checksum on a separate channel, so the gate reads the
     independence clause above per mode. For `mirrors` it is the pairwise rule plus the count

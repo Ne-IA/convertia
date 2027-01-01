@@ -47,6 +47,8 @@ One glossary for every spec file; per-file headers point here.
 - `[REC]` — an `[OPEN]` resolved with a recommended default; it ranks below `[DECIDED]`. It binds
   like `[DECIDED]`; the rank only orders a contradiction between the two (the pre-check of
   [roles-and-escalation §4(a)](../process/roles-and-escalation.md)).
+- What carries no tag binds as well; between two that contradict each other `[DECIDED]` wins. A
+  change to it is named in the pull request, one to a `[DECIDED]` sentence is quoted there.
 - `[DEFER: post-v1]` — decided: out of v1 scope. It returns only through an SSOT scope change.
 - `[DEFER: <what>]`, also written bare as `[DEFER]` — the design is decided; only the empirical
   value or real-world validation the sentence names remains, calibrated by the §6.5 corpus, the
@@ -56,11 +58,11 @@ One glossary for every spec file; per-file headers point here.
   the box that rules it, or the first box whose build needs the answer. No other `[OPEN` spelling
   marks a live fork, and no `[PROPOSED` tag is written: a proposal is decided (`[DECIDED]`) or it
   is an `[OPEN: …]` fork. Every live fork has a row in the *Open-decision register* below.
-- A Co-Pilot ruling reads `[DECIDED — Co-Pilot ruling <YYYY-MM-DD>]`, the date being the day its
-  commit landed (it names the ruling: "the 2026-09-15 ruling"), and
-  `[DECIDED — Co-Pilot ruling <YYYY-MM-DD>, owner-ratified]` once the owner ratified it. A ruling
-  binds from landing and carries no reopen clause; the owner overturns it by an ordinary edit
-  ([roles-and-escalation §4](../process/roles-and-escalation.md)).
+- `[DECIDED — Co-Pilot ruling <YYYY-MM-DD>]`, with or without `owner-ratified`, marks a decision of
+  the former second session. It reads like `[DECIDED]`, and no new one is written. What is
+  `[DECIDED]` changes only in the open: the pull request quotes the old sentence and shows what
+  proves it wrong ([build-loop.md](../process/build-loop.md) §8). What carries
+  `owner-ratified`, or what a document records as the owner's decision, changes only with his yes.
 - A decision label such as `[XCAT-A]` (cross-category), `[IMG-1]` (images) or `[PRES-1]`
   (presentations) names a decision so other files can cite it; the tag beside it states its
   status.
@@ -100,7 +102,9 @@ One glossary for every spec file; per-file headers point here.
 > `[DECIDED]`. A `[DEFER: …]` item (the design is decided; a measured number or a validation
 > remains) lives only in its owning §; `git grep -n "\[DEFER" docs/spec` lists them.
 > Resolved decisions live in their owning § as `[DECIDED]`; the retired open-questions log is
-> read with `git show 15d8e29a5ac3:docs/spec/README.md`.
+> read with `git show 15d8e29a5ac3:docs/spec/README.md`. A question to the owner on a point the
+> SSOT or this spec has already decided is no open fork: it stands in the plan, at the box that
+> needs the answer, and what is decided holds until he gives it.
 
 | Open item | Owning § | Deciding box |
 |---|---|---|

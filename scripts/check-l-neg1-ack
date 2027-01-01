@@ -7,7 +7,9 @@ the owner-acked Co-Pilot makes the caged edit and records an `L-neg1-ack: owner`
 (build-loop Step 7). This pre-push gate (L2, + the L4 CI mirror) audits the TRAILER's presence on every commit
 in the push range whose diff touches an L(-1) file (per the authoritative glob list
 scripts/l-neg1-files.toml - itself L(-1), so the cage cannot be silently narrowed). It checks the
-EVIDENCE, not the intent: a leaked token or a unilateral cage edit cannot pass unseen.
+EVIDENCE, not the intent: a leaked token or a unilateral cage edit cannot pass unseen. The line is owed
+for every file `.github/CODEOWNERS` names (build-loop.md section 7), and the landing tool asks for it
+before the push.
 
 The trailer is the **only** sanctioned escape (security-concept §2): there is NO check-off or
 `[!extern]` exemption for an L(-1)-touching commit. A commit that touches **no** L(-1) file needs no
@@ -72,8 +74,8 @@ name's end, which a Windows path call drops too, stays part of it: git for Windo
 no path with a segment that ends in a dot or a space (core.protectNTFS, its default; read from its
 source). A commit's list holds the whole tree of a commit without a parent (a root commit, a shallow
 clone's boundary), the paths a merge commit changes against every parent (the commits it merges are
-audited one by one; a merge that keeps one parent's older content of a caged path lists nothing:
-docs/plan/residual-ledger.md) and a submodule entry whatever .gitmodules says; a commit whose paths
+audited one by one; a merge that keeps one parent's older content of a caged path lists nothing,
+a named residual) and a submodule entry whatever .gitmodules says; a commit whose paths
 git cannot list fails closed.
 
 stdlib-only (tomllib, Python 3.11+). L(-1) security-critical (matched by `scripts/**`).
@@ -666,13 +668,13 @@ def main(argv: list[str] | None = None) -> int:
                      f"`L-neg1-ack: owner` trailer: {shown}")
         if args.enforce:
             fail(f"G71: {len(violations)} commit(s) with an L(-1) edit or a ratchet weakening lack the "
-                 "owner-ack trailer - FAILED (enforced)")
+                 "`L-neg1-ack: owner` trailer - FAILED (enforced)")
             return 1
-        out(f"G71: {len(violations)} commit(s) with an L(-1) edit or a ratchet weakening lack the owner-ack "
-            "trailer; fail-SOFT during the P0 bootstrap (becomes hard with --enforce from P1)")
+        out(f"G71: {len(violations)} commit(s) with an L(-1) edit or a ratchet weakening lack the "
+            "`L-neg1-ack: owner` trailer; fail-SOFT during the P0 bootstrap (becomes hard with --enforce from P1)")
         return 0
     out(f"G71: {len(commits)} commit(s) in range - every L(-1)-touching or ratchet-weakening commit carries "
-        "the owner-ack trailer")
+        "the `L-neg1-ack: owner` trailer")
     return 0
 
 

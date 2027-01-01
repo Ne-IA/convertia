@@ -483,8 +483,8 @@ def load_ignores(text: str, limit: int | None = None) -> tuple[dict[str, Ignore]
         ignores[adv] = Ignore(reason.strip(), held)
     if len(entries) > cap:
         problems.append(f"scripts/osv-ignores.toml holds {len(entries)} entr(ies), above EXPECTED_IGNORE_COUNT = {cap} "
-                        "- raise EXPECTED_IGNORE_COUNT in scripts/check-osv-advisories in the same reviewed edit "
-                        "(the growth guard; both files are caged)")
+                        "- raise EXPECTED_IGNORE_COUNT in scripts/check-osv-advisories in the same reviewed edit, a pull "
+                        "request of its own (the growth guard; both files are caged)")
     return ignores, problems
 
 

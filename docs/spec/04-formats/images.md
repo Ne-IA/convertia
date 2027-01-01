@@ -58,7 +58,7 @@ loss, SVG→WEBP adds its lossy-codec note. The disclosure derivation MUST emit
 
 SVG→HEIC / SVG→AVIF are `·` (not offered; matrix and offered set agree — see *Pairs
 deliberately out* and the SVG entry): no everyday demand to rasterise a vector to
-HEIC/AVIF. They are **not** in the offered set (SVG offers PNG/JPG/WEBP/BMP/TIFF/ICO),
+HEIC/AVIF. They are **not** in the offered set (SVG offers PNG/JPG/WEBP/GIF/BMP/TIFF/ICO),
 so the §6.4.3a corpus↔pair bijection guard does not enumerate them. (Technically the
 SVG loader could rasterise to pixels for `heifsave` in one vips process, but the pair
 is deliberately excluded.)
@@ -500,7 +500,7 @@ redistributable HEVC encoder) flows from that matrix, not from this file.
 - **Role:** **source only.** SVG-as-target (vector output) is reverse/
   reconstructive → **parked** (SSOT). The whole `* → SVG` column is **out**.
 - **As source → targets:** **PNG★** (lossless, keeps the crisp edges + alpha),
-  JPG, WEBP, BMP, TIFF, ICO. *(HEIC/AVIF technically possible but **out** — no
+  JPG, WEBP, GIF, BMP, TIFF, ICO. *(HEIC/AVIF technically possible but **out** — no
   everyday demand to rasterise a vector to HEIC/AVIF; kept off the offered set to
   stay uncluttered.)*
 - **As target ← sources:** **none** (source-only).

@@ -375,7 +375,7 @@ are the **concrete option lists and defaults** this file owns (§1.6).
   `[DEFER: corpus]`** (design fixed = LO 26.2 Markdown import; only its reliability is
   empirical) — see below.
   **No chain-free fallback for `MD→PDF` `[DECIDED — flag explicitly]`:** `MD→DOCX/ODT/RTF`
-  fall back to **pandoc** (single engine), but **`MD→PDF` has NO single-engine fallback** —
+  are **pandoc**'s own (single engine), but **`MD→PDF` has NO single-engine fallback** —
   the `MD→pandoc-HTML→LibreOffice-PDF` chain is **explicitly disallowed** (no chains). So if
   the LO 26.2 Markdown-import corpus gate **fails**, `MD→PDF` must be **demoted to parked**
   (per the SSOT v1-DoD second exception — a pair may be parked rather than shipped broken),
@@ -511,18 +511,14 @@ nag.
 
 ### Open / deferred decisions
 
-1. **`MD→PDF` and `MD→ODT/DOCX/RTF` engine ownership — `[DEFER: corpus]`.** Native
-   LibreOffice Markdown *import* landed only in **LibreOffice 26.2 (Mar 2026)** and
-   is unproven on the v1 corpus. The v1 default is **(a) LibreOffice imports `.md`
-   and exports PDF/ODT/DOCX directly** (single-engine); the documented fallback,
-   **only if the corpus shows LO MD import unreliable**, is **(b) pandoc owns
-   `MD→DOCX/ODT/RTF/HTML/TXT`**. A `MD→(pandoc HTML)→(LO PDF)` chain is
-   **disallowed** (§3.2). **`MD→PDF` has NO chain-free fallback `[DECIDED]`:** unlike
-   `MD→DOCX/ODT/RTF` (which fall back to pandoc), `MD→PDF` can ONLY be served by LO's
-   Markdown import — pandoc has no single-engine PDF path here without the disallowed chain.
-   So **if the LO 26.2 corpus gate fails, `MD→PDF` is DEMOTED TO PARKED** (per the SSOT
-   v1-DoD second exception), not chained and not shipped broken. Genuinely empirical →
-   deferred to corpus validation, not an open design question.
+1. **`MD→PDF` reliability — `[DEFER: corpus]`.** Who converts Markdown is decided by the matrix
+   above: **pandoc** owns `MD→DOCX/ODT/RTF/HTML/TXT`, **LibreOffice** owns `MD→PDF` alone, through
+   its native Markdown *import*. That import landed only in **LibreOffice 26.2 (Mar 2026)** and is
+   unproven on the v1 corpus. **`MD→PDF` has NO chain-free fallback `[DECIDED]`:** pandoc has no
+   single-engine PDF path here, and a `MD→(pandoc HTML)→(LO PDF)` chain is **disallowed** (§3.2).
+   So **if the corpus gate fails, `MD→PDF` is DEMOTED TO PARKED** (per the SSOT v1-DoD second
+   exception), not chained and not shipped broken. Genuinely empirical → deferred to corpus
+   validation, not an open design question.
 2. **`RTF→TXT/MD/HTML` engine ownership — `[DEFER: corpus]`.** pandoc owns the RTF
    down-conversions **unless** corpus testing shows its RTF reader too lossy
    (super/subscript, complex tables), in which case **LibreOffice** takes them.

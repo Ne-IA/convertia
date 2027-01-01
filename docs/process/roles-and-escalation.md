@@ -1,5 +1,9 @@
 # ConvertIA — Roles & Escalation
 
+> **Superseded in part on 2026-12-31.** Where this text contradicts [CLAUDE.md](../../CLAUDE.md) or
+> [build-loop.md](build-loop.md), they win; what is no longer in force stands at the head of
+> CLAUDE.md.
+
 > **Who decides what, and who escalates to whom.** The two-session working model,
 > the decide-it-yourself default, the small set of triggers that send a decision
 > *up*, and the hard-stops. This is the **operational companion** to
@@ -24,14 +28,14 @@
 
 | Role | What it is | What it decides | What it never does |
 |---|---|---|---|
-| **Build-Loop session** | The autonomous builder. Reads [build-loop.md](build-loop.md) top to bottom, then works the plan box by box (**P1 onward**), writes tests, runs every gate + the [dual review](build-loop.md#step-5--pre-commit-opus--sonnet-dual-review-g1) (G1), and commits **directly to `main`**: its commits land by the build-loop.md Step 6 landing path, where, after the owner's own Freigabe message, a session signs them at the signing hop on the owner's PC with his key and the signer repo pushes them. The gates are the protection — no second branch, no merge step. | Routine implementation, pattern, naming, path, and default-value choices — **itself**, after a codebase/process-doc pattern lookup (§3), each tagged `[Build-Session-Entscheidung: <box-id>]` at the code site. Phase-cut / "which phase owns this" questions answered from the plan. | Merge, rewrite history, force-push, `--no-verify`, `core.hooksPath` redirection, pick a side in a spec contradiction the §4(a) pre-check cannot rank, author a caged line (§4(g)), or build **P0** (DECISION B, §5). It escalates *to* Co-Pilot — it never resolves a genuine fork on its own. |
-| **Co-Pilot session** | The owner's partner. The Build-Loop's **escalation & clarification target**; the home of strategic / cross-phase / architecture decisions and high-level review. Completes the caged part of a parked box under the owner's ack (§4(g)). Executes the standing **phase-end hardening sweep** box that closes every phase `P2`..`P11` ([test-strategy §11](test-strategy.md#11-the-phase-end-co-pilot-hardening-sweep)). | Cross-phase architecture with no spec/SSOT source; how to *resolve* a spec/SSOT contradiction once the owner has ruled on the fork; whether a misfiring gate is scoped or quarantined ([build-loop.md §6](build-loop.md#6-hard-stops-token-notbremse-and-the-gate-quarantine-escape)). | Override the conflict order, or change scope / SSOT intent. A genuine fork (§4) goes to the **owner**; Co-Pilot frames it, the owner calls it. |
-| **Owner** | Final authority. | The genuine forks: scope, legal/license posture, the [reviewer-family flip](../security/security-concept.md#2-working-model--two-sessions-one-branch), the [security-critical-file L(-1) ack policy](../security/security-concept.md#2-working-model--two-sessions-one-branch), the v1 cut, and any decision a doc records as "owner decision / owner call". Drives the start/stop vocabulary ([build-loop.md §7](build-loop.md#7-escalation-conversation-and-the-startstop-vocabulary)). | — |
+| **Build-Loop session** | The autonomous builder. Reads [build-loop.md](build-loop.md) top to bottom, then works the plan box by box (**P1 onward**), writes tests, runs every gate + the [dual review](build-loop.md#old-steps-and-sections) (G1), and commits **directly to `main`**: its commits land by the build-loop.md Step 6 landing path, where, after the owner's own Freigabe message, a session signs them at the signing hop on the owner's PC with his key and the signer repo pushes them. The gates are the protection — no second branch, no merge step. | Routine implementation, pattern, naming, path, and default-value choices — **itself**, after a codebase/process-doc pattern lookup (§3), each tagged `[Build-Session-Entscheidung: <box-id>]` at the code site. Phase-cut / "which phase owns this" questions answered from the plan. | Merge, rewrite history, force-push, `--no-verify`, `core.hooksPath` redirection, pick a side in a spec contradiction the §4(a) pre-check cannot rank, author a caged line (§4(g)), or build **P0** (DECISION B, §5). It escalates *to* Co-Pilot — it never resolves a genuine fork on its own. |
+| **Co-Pilot session** | The owner's partner. The Build-Loop's **escalation & clarification target**; the home of strategic / cross-phase / architecture decisions and high-level review. Completes the caged part of a parked box under the owner's ack (§4(g)). Executes the standing **phase-end hardening sweep** box that closes every phase `P2`..`P11` ([test-strategy §11](test-strategy.md#11-the-phase-end-co-pilot-hardening-sweep)). | Cross-phase architecture with no spec/SSOT source; how to *resolve* a spec/SSOT contradiction once the owner has ruled on the fork; whether a misfiring gate is scoped or quarantined ([build-loop.md §6](build-loop.md#old-steps-and-sections)). | Override the conflict order, or change scope / SSOT intent. A genuine fork (§4) goes to the **owner**; Co-Pilot frames it, the owner calls it. |
+| **Owner** | Final authority. | The genuine forks: scope, legal/license posture, the [reviewer-family flip](../security/security-concept.md#2-working-model--two-sessions-one-branch), the [security-critical-file L(-1) ack policy](../security/security-concept.md#2-working-model--two-sessions-one-branch), the v1 cut, and any decision a doc records as "owner decision / owner call". Drives the start/stop vocabulary ([build-loop.md §7](build-loop.md#old-steps-and-sections)). | — |
 
 **Escalation path:** **Build-Loop → Co-Pilot → owner.** A finding never skips a
 rung: the Build-Loop does not address the owner directly through the loop's output;
 it raises a Co-Pilot item, and Co-Pilot brings a genuine fork to the owner. The
-[dual review (G1)](build-loop.md#step-5--pre-commit-opus--sonnet-dual-review-g1) is a
+[dual review (G1)](build-loop.md#old-steps-and-sections) is a
 **quality amplifier, not a security control** — the only security controls are the
 deterministic gates (every `Gnn` except G1), so an escalation is a quality / blocker
 signal, not the thing that keeps insecure code out (the gates do that on a clean
@@ -40,7 +44,7 @@ checkout regardless of who is watching).
 **Clones and landing.** **Two sessions commit to `main`, each from its own clone**: the Co-Pilot
 pushes only while every loop `ci` run is completed, and re-checks that window after any
 rebase (a newer push cancels an in-progress `ci` run); the loop fast-forwards every iteration and
-rebases before its signing hop ([build-loop.md §0](build-loop.md#0-who-runs-this-and-what-it-is-not)).
+rebases before its signing hop ([build-loop.md](build-loop.md)).
 Each session runs repo code only in a throwaway container ([CLAUDE.md](../../CLAUDE.md) §10), and
 every commit of theirs reaches `main` by the landing path of build-loop.md Step 6, signed at its
 hop only after the owner's own Freigabe message. A caged part reaches the Co-Pilot as a parked
@@ -51,7 +55,7 @@ landed commits, and an agent message is never the owner's ack, Freigabe or stop 
 are deliberately given **different amounts of the security/gate corpus**:
 
 - **The Build-Loop runs LEAN.** Its prompt
-  ([build-loop.md §2](build-loop.md#2-read-these-at-session-start-mandatory))
+  ([build-loop.md §2](build-loop.md#old-steps-and-sections))
   **references** [build-gates.md](../security/build-gates.md) +
   [security-concept.md](../security/security-concept.md) for a **per-box / red-CI
   gate lookup** — it reads only the `Gnn` rows a box cites, on demand — and does
@@ -102,10 +106,10 @@ commit body:
 
 - **`[Build-Session-Entscheidung: <box-id>]`** — at every non-spec
   pattern / naming / path / default choice the loop made itself. It lives **directly
-  at the code site**, not only in the commit body (DoD item (f),
-  [build-loop.md §5](build-loop.md#5-definition-of-done-the-canonical-8-point-list--this-file-is-canonical)),
-  and it **also suppresses G8** at a documented choice site (a bare `[!extern]` does
-  **not** suppress G8 in production code).
+  at the code site**, not only in the commit body; the decision itself stands in the
+  spec, with its reason ([CLAUDE.md](../../CLAUDE.md) §4 (f)). The tag **also suppresses
+  G8** at a documented choice site (a bare `[!extern]` does **not** suppress G8 in
+  production code).
 - **`[Derived-Assumption: <box-id> — <what was assumed, from where>]`** — at a place
   where the loop **filled a gap the spec left open** by deriving from a higher layer
   (SSOT intent, an adjacent spec `§`, an established sibling pattern) rather than
@@ -121,9 +125,9 @@ commit body:
 - **`Spec-Reconcile: <lower §> → <higher §> wins (<rule>)`** — a commit-body line, not a code-site
   tag, placed right after the `Decisions:` line so the review brief carries it: the record of a
   rank-ordered spec difference the loop reconciled under §4(a). The rewritten spec text carries no
-  tag; the phase-end sweep lists these lines for the owner (test-strategy §11.2).
+  tag; the pull request names the change.
 
-[build-loop.md Step 4](build-loop.md#step-4--build-per-spec--write-tests-at-the-highest-sensible-level)
+[build-loop.md Step 4](build-loop.md#old-steps-and-sections)
 names all three and places them; this section defines them.
 
 A tagged choice is the loop **owning** a decision in the open. An escalation is the
@@ -149,9 +153,9 @@ proceed, tagged** (§3).
      text, restates a CLAUDE.md §3 guardrail or sits in spec §0.10, §0.11 or §2.12, or where the lower
      text sits in an L(-1) file.
   3. **Same-rank fork** — a `SPEC-CONTRADICTION` (the finding class **above P0** in the
-     [reviewer rubric](build-loop.md#step-5--pre-commit-opus--sonnet-dual-review-g1)): a **scoped
+     [reviewer rubric](build-loop.md#old-steps-and-sections)): a **scoped
      stop** — the loop parks the box (the
-     [build-loop.md §6](build-loop.md#6-hard-stops-token-notbremse-and-the-gate-quarantine-escape) park
+     [build-loop.md §6](build-loop.md#old-steps-and-sections) park
      procedure), posts one Co-Pilot line (§6) and keeps building outside that box's `needs:` closure.
      **Never a working-tree fix.**
 - **(b) A decision observable outside the crate that binds later phases, with no spec/SSOT source** —
@@ -170,7 +174,7 @@ proceed, tagged** (§3).
   by the loop pausing on it. A ruling is therefore not a decision a doc reserves as an owner decision,
   and no wording of its tag reopens it.
 - **(d) A `needs:` dependency that genuinely cannot be followed/built** — DECISION C
-  ([build-loop.md §3 step 2](build-loop.md#step-2--unpack-the-box-anatomy)) says a
+  ([build-loop.md §3 step 2](build-loop.md#old-steps-and-sections)) says a
   `needs: P<x>.<y>` on a *buildable* box is **built in place, then returned to** —
   that is **not** an escalation. Escalate only when the prerequisite is something the
   loop **cannot** build: it requires an owner action or external input (an `[!extern]`
@@ -179,10 +183,10 @@ proceed, tagged** (§3).
   continues with the open boxes outside it, and the Co-Pilot works the collected owner
   acts per phase (each owner-act box and the caged-preconditions act as its own act,
   test-strategy §11.4; the caged tails at the sweep box)
-  ([build-loop.md §3 step 1](build-loop.md#step-1--find-the-next-buildable-box), §9) —
+  ([build-loop.md §3 step 1](build-loop.md#old-steps-and-sections), §9) —
   except the phase-end sweep box, which blocks its WHOLE successor phase
   (test-strategy §11.3). A parked box's `needs:` closure is skipped likewise
-  ([build-loop.md §6](build-loop.md#6-hard-stops-token-notbremse-and-the-gate-quarantine-escape)
+  ([build-loop.md §6](build-loop.md#old-steps-and-sections)
   park procedure).
 
 Further blockers route the same way (their mechanics live in build-loop.md, the
@@ -192,12 +196,12 @@ Further blockers route the same way (their mechanics live in build-loop.md, the
   false positive**. The only sanctioned unblock is an owner-acked Co-Pilot act (gate code
   and `lefthook.yml` are caged): a fix, or a narrow scope with a restore box id — the
   **gate quarantine** of
-  [build-loop.md §6](build-loop.md#6-hard-stops-token-notbremse-and-the-gate-quarantine-escape).
+  [build-loop.md §6](build-loop.md#old-steps-and-sections).
   The loop parks the box and escalates. **Never** `--no-verify`.
 - **(f) Reviewer unavailability** — two **live** reviews cannot be obtained after the
   bounded retry. **NEVER** auto-emit a `GO` trailer with fewer than two live reviews;
   hard-stop + escalate
-  ([build-loop.md §3 step 5](build-loop.md#step-5--pre-commit-opus--sonnet-dual-review-g1)).
+  ([build-loop.md §3 step 5](build-loop.md#old-steps-and-sections)).
 - **(g) A needed L(-1) security-critical-file edit** — the loop never authors a caged line or
   lowers or removes a `[[monotone]]` ratchet row (a spec §0.8 floor, G71's monotone rule)
   (the gates' own cage, [security-concept §2](../security/security-concept.md#2-working-model--two-sessions-one-branch),
@@ -206,7 +210,7 @@ Further blockers route the same way (their mechanics live in build-loop.md, the
   — per phase the caged-preconditions act (test-strategy §11.4; P4.89 is the pattern); a
   **same-push caged part** → the loop parks the box, and the owner-acked Co-Pilot completes
   it in one commit
-  ([build-loop.md Step 7](build-loop.md#step-7--check-off-the-box)); caged text that **reds
+  ([build-loop.md Step 7](build-loop.md#old-steps-and-sections)); caged text that **reds
   nothing** until it lands (a build-gates row) → pre-declared in the box, closed by the
   phase-end sweep box (test-strategy §11.2). `L-neg1-ack: owner` is written only in the session
   where the owner gave the ack, and the owner's Freigabe message of the landing path
@@ -215,9 +219,9 @@ Further blockers route the same way (their mechanics live in build-loop.md, the
   caged edit, not the loop, which continues outside the blocked closure (except the phase-end
   sweep box, which blocks its WHOLE successor phase, test-strategy §11.3).
 - **(h) G1 non-convergence** — a P0/P1 is still open when review round 4 ends
-  ([build-loop.md §3 step 5](build-loop.md#step-5--pre-commit-opus--sonnet-dual-review-g1)). The loop
+  ([build-loop.md §3 step 5](build-loop.md#old-steps-and-sections)). The loop
   parks the box (the
-  [build-loop.md §6](build-loop.md#6-hard-stops-token-notbremse-and-the-gate-quarantine-escape) park
+  [build-loop.md §6](build-loop.md#old-steps-and-sections) park
   procedure) and posts one Co-Pilot line. The Co-Pilot answers with a landed commit — a split, a
   ruling on the disputed point, or a `>` note naming the points narrowed rounds may examine — then
   releases the park; the box restarts at R1. The stop is scoped: the loop continues outside the
@@ -249,7 +253,7 @@ The Build-Loop's range is `P1`..`P11` (`_format.md` §6 step 1); the exit record
 ## 5a. Incoming pull requests & Dependabot bumps — owned by Co-Pilot, never the loop
 
 **The autonomous Build-Loop never reviews or merges an incoming PR.** The loop
-commits **directly to `main`** and has **no merge step** ([build-loop.md §0](build-loop.md#0-who-runs-this-and-what-it-is-not)) —
+commits **directly to `main`** and has **no merge step** ([build-loop.md](build-loop.md)) —
 it builds plan boxes, it does not process the inbound-PR queue. Yet this is a
 *public* OSS repo with two real incoming-PR sources that need an explicit owner so
 the queue cannot grow silently while the loop builds forever:
@@ -257,11 +261,11 @@ the queue cannot grow silently while the loop builds forever:
 - **Dependabot dependency-bump PRs** — the `dependabot.yml` stood up in P0.2.6 covers
   **github-actions + cargo + npm + pip**, so green bumps arrive as PRs against `main`.
 - **External fork pull-requests** — the only surviving "PR" concept in the single-branch
-  model ([build-loop.md §0](build-loop.md#0-who-runs-this-and-what-it-is-not)); they land
+  model ([build-loop.md](build-loop.md)); they land
   the way a bump does (below): reviewed, then re-landed by a maintainer as a commit on `main`
   that names the contributor as co-author (`Co-authored-by`) and keeps their `Signed-off-by`,
-  because a contributor's commit cannot carry, on caged files, the owner-ack that every `main`
-  commit must pass (CONTRIBUTING.md says so to contributors).
+  because a pull request from a fork is never merged itself (CONTRIBUTING.md says so to
+  contributors).
 
 **Ownership (DECIDED):** **incoming-PR triage / review / re-landing is the Co-Pilot
 (owner) session's job, not the autonomous loop's.** The loop has no authority to
@@ -300,30 +304,25 @@ prints and commits the rewritten `scripts/action-pins.toml` in the same commit; 
 without its row. That review covers the recorder behaviour its caged canary does not pin (the canary's docstring
 lists the shapes it pins).
 
-**Maintenance policy (DECIDED).** A bump commit is the pin, lock or hash change plus the recipe
-that produced it, targeting one G1 round; a code change the bump forces is its own box; gate
-hardening the bump reveals goes to the [residual ledger](../plan/residual-ledger.md). Non-security
-bumps re-land at the phase-end sweep under one owner word naming each PR; a G17 advisory or a
-security update re-lands at once under its own owner word. A Rust toolchain refresh counts as
-landed once its macOS lane is green.
+**Maintenance policy (DECIDED).** When a bump is taken, and what it goes through, stands in
+[maintainer.md](roles/maintainer.md). A bump commit is the pin, lock or hash change plus the
+recipe that produced it; a code change the bump forces is its own box, and so is gate hardening
+the bump reveals. A Rust toolchain refresh counts as landed once its macOS lane is green.
 
-**Hold for `engines.lock` bumps (DECIDED — r15):** until **G72** is wired on `main` (the caged
-wiring of P4.61) a Dependabot/CVE `engines.lock` bump is **HELD as a Co-Pilot review item
-(surfaced, never auto-merged)**, not landed unvalidated. Once it is wired, the bump runs the
-§6.5 re-validation and G72 requires a regenerated-green pair-status-ledger proof before it
-lands — closing the gap where an untested engine version could pin on `main` before the
-validation machinery exists.
+**`engines.lock` bumps (DECIDED):** until **G72** is wired on `main` (P4.61) a bump lands with
+a green run over the samples of all its pairs ([maintainer.md](roles/maintainer.md), point 6).
+Once it is wired, G72 requires a regenerated-green pair-status-ledger proof before it lands.
 
 ---
 
 ## 6. Hard-stops
 
 The stop list is
-[build-loop.md §6](build-loop.md#6-hard-stops-token-notbremse-and-the-gate-quarantine-escape):
+[build-loop.md §6](build-loop.md#old-steps-and-sections):
 the loop stops itself only on the owner's stop word, nothing buildable, a red `main` it did not
 cause, or a hard-stop class, and parks a box for a scoped stop (§4(a), (e), (g), (h)). Each stop
 or park reaches the Co-Pilot as one line
-([build-loop.md §8](build-loop.md#8-output-discipline)); the Co-Pilot takes the line, frames a
+([build-loop.md §8](build-loop.md#old-steps-and-sections)); the Co-Pilot takes the line, frames a
 genuine fork for the owner, and the owner restarts the loop.
 
 ---

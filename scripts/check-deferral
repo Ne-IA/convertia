@@ -6,7 +6,7 @@ literal `TODO` (a prior-project audit found 308 such untracked gaps). This gate 
 (the product source — NOT docs, NOT the gate tooling, so it never flags its own marker list or the
 CLAUDE.md/spec anti-pattern catalogues) for:
 
-  HARD markers (CLAUDE.md §5 hard rules; forbidden ANYWHERE in a production line):
+  HARD markers (the build-gates G8 row; forbidden ANYWHERE in a production line):
     TODO / FIXME, the Rust macros unimplemented! / todo! / unreachable! / dbg! / println! /
     compile_error!, console.log, the TS type-escapes `: any` / `as any`, inline `style=` / `style:`.
   SOFT deferral phrasings (matched ONLY inside COMMENT text, so a legit `placeholder=` attribute or

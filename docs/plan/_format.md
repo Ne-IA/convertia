@@ -1,5 +1,15 @@
 # ConvertIA — Plan Box Format (the machine-checkable spec `plan-lint` enforces)
 
+> **Superseded in part on 2026-12-31.** Where this text contradicts [CLAUDE.md](../../CLAUDE.md) or
+> [build-loop.md](../process/build-loop.md), they win; what is no longer in force stands at the head
+> of CLAUDE.md. A box that touches a protected file is an ordinary box: its pull request names the
+> files. Here and in the phase files an `l-neg1:` line, a caged tail and an owner act for a protected
+> file order nothing any more. What such a line, tail or act names is still owed: it belongs to its
+> box, or gets its own box if that is ticked. "Uncaged" says only that G71 asks for no line; whether
+> a file is protected, [`.github/CODEOWNERS`](../../.github/CODEOWNERS) alone decides. `[!extern]`
+> marks only what the owner or somebody outside has to supply, and the sweep box of a phase, because
+> `plan-lint` asks for it there.
+
 > **The contract for every `[ ]` box in `docs/plan/`.** This file defines the
 > *shape* of a plan box — its markers, its anatomy, its tags, and its dependency
 > annotations — so that two readers agree on it: the **Build-Loop** session, which
@@ -28,7 +38,7 @@
 
 The Build-Loop is autonomous: it scans `docs/plan/P*.md`, finds the next buildable
 box, reads the spec `§§` and gate IDs the box points at, builds, and checks the box
-off — with **no human in the selection loop** (`build-loop.md` §0). Three properties
+off — with **no human in the selection loop** (`build-loop.md` §3). Three properties
 have to hold mechanically, or the loop either stalls or silently skips work:
 
 1. **Selectable.** The loop must find *the* next box deterministically — lowest
@@ -64,7 +74,7 @@ other bracketed token at a box position — a stray `[X]`, `[-]`, `[~]`, `[wip]`
 
 > **`[!]` is the exception, not the tool of first resort.** When the next box needs an
 > unbuilt but buildable box, the loop follows the `needs:` edge and builds it first
-> (DECISION C, `build-loop.md` Step 2) — no hole. `[!]`/`[!extern]` are for a block the
+> (DECISION C, §5.1) — no hole. `[!]`/`[!extern]` are for a block the
 > loop cannot resolve by building: a separable owner or external act is its own
 > `[!extern]` box that the dependent box names in `needs:`; a box with nothing to build
 > yet is itself `[!]` (or `[!extern]`), with a one-line `>`-note saying why and, when a
@@ -145,8 +155,7 @@ A box that decomposes into ordered steps lists them as **indented** child boxes:
   parent waits for every sub-box, an `[!extern]` one included (§2); a box that needs
   only the buildable part names that sub-box. A parent whose own `needs:` closure is
   blocked blocks every sub-box under it (the P4.44 / P4.46 shape).
-- An owner act is a top-level `[!extern]` box (P4.56.3 is the one legacy `[!extern]`
-  sub-box).
+- An owner act is a top-level `[!extern]` box.
 
 ### 3.3 The `>`-note
 
@@ -164,7 +173,8 @@ independently. A `[!]` / `[!extern]` box is never a **silent** block: it carries
   releaser; in practice a clear `[!]` box carries **both** — the `unlocked-by:` for
   the auto-unlock scan and a one-line `>`-note saying why (§5.2).
 
-**A note on a box that is not `[x]` carries only:** the scope, in and out, in one line; a
+**A note on a box that is not `[x]` carries only:** in a new box first "Done when:" with what will
+show it, then what is wrong today, one line for each defect; the scope, in and out, in one line; a
 decided literal the spec does not carry (a pre-decided choice, a measured fact the build
 needs), in one line, pointing to its home; for a `[!]`/`[!extern]` box, what the block
 waits on.
@@ -173,8 +183,9 @@ waits on.
 mechanism) goes to its spec `§` or gate row in the same commit, and the box keeps a
 one-line pointer — a diet never drops a ruling. An implementation choice the Loop may
 make itself is not written: the Loop tags it `[Build-Session-Entscheidung: <box-id>]` at
-the code site. Evidence, provenance, review records and the tests a commit added go to
-the commit body. A dependency is the `needs:` line, never a forward-ref note:
+the code site. Evidence and review records stay in the folder of the box; the pull
+request names each pass and finding ([build-loop.md](../process/build-loop.md)
+§7). A dependency is the `needs:` line, never a forward-ref note:
 `plan-lint --show` prints the box's unmet needs and the roots that block its closure. A
 caged-file route is the `l-neg1:` line (§5.3).
 
@@ -203,7 +214,7 @@ and `plan-lint --show <id>` lists that commit. A deviation from the box as writt
 recorded in its spec home in the same commit, and the box keeps at most one `>` line
 pointing there. A box whose delivery notes predate these rules may be condensed to the
 single note `> Delivered: <short-sha>` once every live obligation they carry has its home
-(a spec `§`, a gate row, an open box or a residual-ledger line). A note that a `plan-lint`
+(a spec `§`, a gate row or an open box). A note that a `plan-lint`
 check reads is never condensed; each such check names its box in its own code.
 
 ---
@@ -252,7 +263,7 @@ be `[x]` first. It is what makes a forward dependency **detectable** — and det
 is the whole point of **DECISION C, dependency-following**:
 
 > `needs:` is followed, never skipped: the loop builds an unbuilt prerequisite first and
-> returns (DECISION C, `build-loop.md` Step 2).
+> returns (DECISION C).
 
 - `needs:` targets are **other box-ids** (`P<x>.<y>` or a sub-box `P<x>.<y>.<z>`),
   comma-separated. **Every target must exist** in the plan (§7) — a dangling
@@ -327,9 +338,9 @@ selectable again automatically, without a manual edit.
   l-neg1: same-push
 ```
 
-A box whose work edits a file in the L(-1) cage (`scripts/l-neg1-files.toml`,
-CLAUDE.md §5) states how those caged bytes land before the Loop selects it; the Loop
-never authors a caged line (G71). The line carries exactly one route:
+A box whose work edits a file in the L(-1) cage (`scripts/l-neg1-files.toml`) states how
+those caged bytes land before the Loop selects it; the Loop never authors a caged line
+(G71). The line carries exactly one route:
 
 | Route | Meaning |
 |---|---|
@@ -354,7 +365,8 @@ An edit to a phase file follows these rules:
 - A new box takes the next free number of its phase (max+1) and sits at its build
   position, before the phase-end sweep box (`plan-lint` check 31, `build-gates.md` §6,
   fails a later box that does not `needs:` the sweep). Existing boxes may move within
-  their phase file; ids never change.
+  their phase file; ids never change. No box says its weight, its place shows it
+  ([build-loop.md](../process/build-loop.md) §3).
 - Never renumber, never delete: a duplicate or obsolete box becomes `[x]` with the single
   note `> RECONCILE: <where the work lives, or why it is void>` and drops its annotation
   lines (`needs:`, `unlocked-by:`, `l-neg1:`; a box after its phase's sweep box keeps its
@@ -377,6 +389,9 @@ An edit to a phase file follows these rules:
 
 ## 6. How the loop selects the next box
 
+In one sentence: the first `[ ]` in the lowest phase, from top to bottom; when it `needs:` an open
+box, that one first; `[!extern]` and what hangs on it is skipped.
+
 The single home of the Build-Loop's selection algorithm (`build-loop.md` Step 1 adds
 the loop's actions), stated against this format so a box author knows exactly how their
 box will be picked. `scripts/plan-lint --next` computes this algorithm from plan data
@@ -388,7 +403,7 @@ prerequisites in build order, the skipped closures with their roots and the pend
 1. **Scan all `docs/plan/P*.md`, lowest phase first, top to bottom.** Phase order is
    numeric (`P1` before `P2` … before `P11`); within a file, document order. The
    loop's range is **`P1`..`P11`** — **`P0` is bootstrapped manually** (DECISION B,
-   `build-loop.md` §0); the loop never builds a `P0.x` box, and an open one in a `needs:`
+   `roles-and-escalation.md` §5); the loop never builds a `P0.x` box, and an open one in a `needs:`
    closure stops that closure like an `[!extern]` box (step 4).
 2. **The target is the first `[ ]` box** in that scan that is **not**
    `[!]`/`[!extern]` — the document-order-next open box, *before* checking its deps.
@@ -414,8 +429,8 @@ prerequisites in build order, the skipped closures with their roots and the pend
 5. **Sub-boxes** are worked top to bottom under their parent; each inherits the
    parent's own `needs:`, never a sibling's, and an `[!extern]`/`[!]` sub-box is
    skipped (§3.2).
-6. **Zero open boxes** → emit the convergence report and **stop** (never loop
-   forever); a genuine all-blocked deadlock → escalate (`build-loop.md` §3 step 1).
+6. **Zero open boxes** → say so and **stop** (never loop forever); a genuine all-blocked
+   deadlock → escalate (`build-loop.md` §3 step 1).
 
 Because selection is deterministic, the **numbering and reference integrity that
 `plan-lint` enforces (§7) are load-bearing** — a gap in numbering or a dangling
@@ -497,7 +512,6 @@ The plan is **split per phase**, indexed by a README:
 |---|---|
 | [`docs/plan/README.md`](README.md) | **The index:** the conflict rule, how the plan is used, the sequencing philosophy and one table row per phase (goal, file, spec homes). No `[ ]` boxes and no scope prose. |
 | [`docs/plan/P0-build-and-security.md`](P0-build-and-security.md) | **P0** — the bootstrap phase (clusters P0.1–P0.7). Built **manually** (DECISION B), not by the loop. |
-| [`docs/plan/residual-ledger.md`](residual-ledger.md) | **The residual ledger** — what boxes and Co-Pilot acts left outside their work at hand (CLAUDE.md §6), one plain bullet each, triaged per phase at the sweep (test-strategy §11.2). No `[ ]` boxes; the loop never builds from it. |
 | `docs/plan/P<n>-<slug>.md` | **One file per later phase** (`P1-foundation.md`, …, `P11-acceptance.md`): the atomic `[ ]` boxes for that phase; its header carries the phase's scope and exit criterion. |
 
 - **File naming:** `P<n>-<kebab-slug>.md` (e.g. `P5-images.md`); the slug is a short
@@ -557,9 +571,9 @@ pass it.
 
 ## 10. References
 
-- The loop that reads this format (selection, DoD, hard-stops, the reviewer rubric):
-  [`build-loop.md`](../process/build-loop.md) — §3 step 1 (selection), step 2
-  (DECISION C / sub-boxes), §0 (P1..P11 range / DECISION B).
+- How a box is picked, built and landed: [`build-loop.md`](../process/build-loop.md)
+  §3, §4 and §7. DECISION C is §5.1 here, DECISION B and the range P1..P11 are
+  [`roles-and-escalation.md`](../process/roles-and-escalation.md) §5.
 - Who follows a `needs:` vs who escalates a block:
   [`roles-and-escalation.md`](../process/roles-and-escalation.md) §4.
 - The gate that enforces this format (`plan-lint`, G7/G20) + the doc-wide

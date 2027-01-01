@@ -273,7 +273,7 @@ _FLOOR_ACK = "(owner-acked, G71 monotone rule)"
 # decodes a double-quoted scalar's escapes (`\x2f`, `\u002f`, `\/`, `\N`, ..., and an escaped line break that
 # JOINS two source lines), and the URL parser DELETES every tab / LF / CR of its input, reads `\` as `/` and
 # `http:host` as `http://host`. The 2026-09-24 G1 review measured each of these through pnpm 10.13.1's actual
-# loader and dumper - @zkochan/js-yaml 0.0.7, extracted from pnpm.cjs; the repo's js-yaml 4.3.2 agrees on
+# loader and dumper - @zkochan/js-yaml 0.0.7, extracted from pnpm.cjs; js-yaml 4.3.2 agreed on
 # every form but the `!!binary` key, a YAML error in the zkochan loader - and Node's URL under G1 review: a
 # line-based excision of the `deprecated:` notice was built and WITHDRAWN (aliases, multi-line flows, explicit
 # keys, colon-bearing keys - the YAML-vs-line-model class), and a first escape decoder that turned `\t` / `\n`
@@ -1137,7 +1137,7 @@ def main() -> int:
         problems.append(f"the build-script allowlist holds {n} entr(ies) over package.json and "
                         f"pnpm-workspace.yaml, summed, > the frozen "
                         f"{EXPECTED_ONLYBUILT_COUNT} - a build-script allowlist growth must raise "
-                        "EXPECTED_ONLYBUILT_COUNT here with a box-id + its reason (G18d)")
+                        "EXPECTED_ONLYBUILT_COUNT here, in a pull request of its own, with a box-id + its reason (G18d)")
 
     problems += _pinned_floor_assertion()                # §0.8 JS relied-upon floors (package.json)
 

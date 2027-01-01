@@ -1,5 +1,9 @@
 # ConvertIA — Test Strategy (living)
 
+> **Superseded in part on 2026-12-31.** Where this text contradicts [CLAUDE.md](../../CLAUDE.md) or
+> [build-loop.md](build-loop.md), they win; what is no longer in force stands at the head of
+> CLAUDE.md.
+
 > **How we write tests for a converter of untrusted files.** The doctrine the
 > Build-Loop applies at **step 4 of every box** ([build-loop.md](build-loop.md) §3):
 > *which* level a change is tested at, *what* each level owns, and the one bar that
@@ -112,9 +116,10 @@ not a free pass).
 ## 1. Test levels and what each owns
 
 From cheapest/most-frequent to most-expensive. Each level names its **spec §**
-home and its **verifying gate(s)**. The Build-Loop chooses the **highest
-technically sensible level** for a change (DoD item (c)); for a *conversion* that
-always includes the §0.2 output-validity bar.
+home and its **verifying gate(s)**. A change is tested at the **highest
+technically sensible level** (§10), and a test that turns red without it stays
+([CLAUDE.md](../../CLAUDE.md) §4 (c)); for a *conversion* that always includes the §0.2
+output-validity bar.
 
 | Level | Owns | Tooling | Spec § | Gate(s) |
 |---|---|---|---|---|
@@ -320,8 +325,9 @@ IPC-handler module makes unchecked arithmetic a compile warning. *(If a future c
 ships a hand-written `Deserialize` with non-trivial logic — none exists in v1's derived-serde
 IPC — that specific deserializer could merit its own fuzz target.)*
 
-**Crash-corpus persistence + cross-platform replay.** Every libFuzzer-found crash
-is minimized and committed under tracked `fuzz/corpus/` + `fuzz/crashes/`, and a
+**Crash-corpus persistence + cross-platform replay.** Every libFuzzer-found crash is
+minimized and committed together with its repair, under tracked `fuzz/corpus/` +
+`fuzz/crashes/`, and a
 **plain `cargo test` replay suite — the crate-root `#[cfg(test)]` module
 `crate::fuzz_replay`** (`src-tauri/src/fuzz_replay.rs`; in-crate because the minimal-pub
 library keeps `crate::detection`/`fs_guard` out of a `tests/`-dir target's reach) feeds
@@ -332,8 +338,7 @@ reverted. The committed corpus/crash files are plain git-tracked files (never LF
 by git content addressing; `check-fuzz-contract` requires each named bound-firing seed (§3).
 
 **Resource bounds are PINNED** on every fuzz leg (the G48 row). A libFuzzer
-**OOM or timeout is a FINDING** (minimized + committed to `fuzz/crashes/`),
-**never retried**.
+**OOM or timeout is a FINDING** like a crash, **never retried**.
 
 **No `unsafe` census runs** (`cargo-geiger` is declined for v1, gate-status.md). The
 enforced unsafe policy is **G29**: `#![deny(unsafe_code)]` at every first-party
@@ -454,16 +459,15 @@ production line containing `TODO`/`FIXME`/`unimplemented!`/`todo!`/`unreachable!
 `dbg!`/`println!`/`console.log`/`": any"`/`as any`/inline `style=`/"stub"/
 "placeholder"/"phase 2" — **plus the broadened semantic-deferral vocabulary**
 ("later"/"for now"/"temporary"/"not yet"/"will add"/"comes in P\<n\>"/"deferred
-to"/"once \<phase\>"/"currently absent") — fails unless a **box-id or
-`[Build-Session-Entscheidung]`** marker sits within ±6 lines. In production code a
-bare `[!extern]` does **not** suppress; only a `[Build-Session-Entscheidung:
-box-id]` tag at a documented choice site does.
+to"/"once \<phase\>"/"currently absent") — fails unless a
+`[Build-Session-Entscheidung: <box-id>]` tag sits within ±6 lines, at a documented
+choice site. In production code neither a bare box id nor a bare `[!extern]` suppresses.
 
 **Applied to tests specifically:** a `#[test]` body that is `assert!(true)`, a
 `todo!()`, a skipped/`#[ignore]`d test without a box-id justification, a Vitest
 `it.todo`/`it.skip`, or an integration test that asserts only "the engine returned
-no error" (the §0.2 anti-pattern) is a **deferral**, not a test — it fails the box's
-DoD item (c) and, where it carries a marker phrase, **G8**. The output-validity bar
+no error" (the §0.2 anti-pattern) is a **deferral**, not a test — it fails
+`CLAUDE.md` §4 (c) and, where it carries a marker phrase, **G8**. The output-validity bar
 (§0.2) is the concrete floor that makes "wrote a real test" checkable: a conversion
 box whose test does not read the output back with a structural reader has **not**
 tested the conversion.
@@ -620,14 +624,9 @@ with retries. The policy is narrow on purpose:
   `tauri-driver` connect, a clone/checkout error. A retry is allowed only when the
   failure class is provably non-deterministic *infrastructure*, never a test
   assertion.
-- **Auto-retry is E2E-ONLY.** The §1.6 WebDriver / window-launch level — the only
-  level with genuine OS-timing nondeterminism (window paint, driver handshake) —
-  may auto-retry a bounded number of times. **Unit / property / integration / fuzz
-  levels NEVER auto-retry**; a red there is a real finding.
 - **A property failure is NEVER retried to pass** (§1.3). The seed is pinned; a
   reproduction is the point.
-- **A libFuzzer OOM/timeout is a FINDING, never a retry** (§1.5) — minimized and
-  committed to `fuzz/crashes/`.
+- **A libFuzzer OOM/timeout is a FINDING, never a retry** (§1.5).
 - **Engineer determinism instead of retrying.** A test injects the clock, timezone
   and locale it reads instead of taking the host's (a paused or fake clock for a
   timing rule, a fixed timezone and locale), and every engine subprocess runs in a
@@ -648,10 +647,9 @@ root cause and the same fix: remove the nondeterminism, do not retry around it.
 
 ### 7.1 Observed flakes become boxes
 
-An observed non-infra flake on a never-auto-retry level (unit / property /
-integration / fuzz) is a determinism bug (§7). The observing session records it as a
-`[TEST]` box in the phase that owns the flaky test (the current phase when that one is
-closed) — appended at max+1 before the phase's sweep box, its note naming the test,
+An observed non-infra flake is a determinism bug (§7). The observing session records it
+as a `[TEST]` box in the phase that owns the flaky test (the current phase when that one
+is closed) — appended at max+1 before the phase's sweep box, its note naming the test,
 the observed failure and the suspected mechanism — and that box's commit engineers the
 nondeterminism out. The phase-end sweep triages open flake boxes (§11.2).
 
@@ -692,11 +690,10 @@ stays a normal, first-class move; it just has to be **verified and recorded**, n
 - A **test-change that flips a test red→green** (a rewritten/relaxed assertion, a
   newly-added suppression marker, a removed/commented-out assertion) is a
   **HIGH-SCRUTINY event for the G1 dual review**
-  ([build-loop.md §3 step 5](build-loop.md#step-5--pre-commit-opus--sonnet-dual-review-g1),
-  rubric item 5): the two reviewers explicitly ask **"is this suppressing a real
+  ([build-loop.md §6](build-loop.md#6-who-looks), the look *tests*): the readers
+  explicitly ask **"is this suppressing a real
   regression?"**, and the (1) cite sits in the G70 `[Test-Change]` tag at the changed
-  test and the (2) read-back evidence on the commit's `Tests:` line, which the
-  reviewers receive in the review brief.
+  test and the (2) read-back evidence in the text of the pull request.
 
 ### 8.2 It does NOT forbid — it flags + requires justification
 
@@ -723,14 +720,13 @@ so the dual review and the commit reader cannot miss it.
 
 ### 8.3 Why this is not a new DoD item
 
-The doctrine here is **already inside** DoD item (c) ("tests at the highest
-technically sensible level are green" + the output-validity bar) and item (b)
-("spec/docs synced in the same commit" — the spec-`§`/decision that obsoleted the old
-expectation). This section makes the **handling under failure** explicit and gives it
-a mechanical signal (G70) + a dual-review scope, exactly as the
-no-skeleton rule (§4) is enforced by G8 without being a DoD item. The **8-point DoD
-is unchanged** — this is an anti-pattern + a gate + a dual-review scope, not a ninth
-item.
+The doctrine here is **already inside** *Done* ([CLAUDE.md](../../CLAUDE.md) §4): point (c)
+(a test that turns red without the change stays, with the output-validity bar of §0.2),
+point (d) (no check is weakened or skipped for it) and point (b) (the spec-`§` or decision
+that obsoleted the old expectation moves in the same change). This section makes the
+**handling under failure** explicit and gives it a mechanical signal (G70) and a reader's
+look, exactly as the no-skeleton rule (§4) is enforced by G8 without being a point of its
+own.
 
 ---
 
@@ -766,9 +762,9 @@ not a DoD bar.
 
 ## 10. How a box picks its level (the per-box decision)
 
-At **step 4 of the loop** ([build-loop.md](build-loop.md) §3), the Build-Loop picks
-the **highest technically sensible level** (DoD item (c)). The decision is
-mechanical:
+Before the program is written ([build-loop.md](build-loop.md) §4, step 2), whoever builds
+picks the **highest technically sensible level**; the test stays ([CLAUDE.md](../../CLAUDE.md)
+§4 (c)). The decision is mechanical:
 
 1. **Pure logic** (naming, detection, defaults, error mapping, a reducer) →
    **unit** (§1.1 / §1.2), `proptest`/`fast-check` where an invariant holds over a
@@ -793,12 +789,11 @@ mechanical:
    adversarial output-validity leg + the **G32** determinism floor for its
    output-format categories, and re-run the §6.5 reliability gate before it can ship
    (§6.5.4).
-7. **A build or staging script** (an uncaged `scripts/` Loop tool such as
+7. **A build or staging script** (one of the four build tools under `scripts/`, such as
    `stage-engines`) → its own `--selftest` legs plus the monotone leg-name pin
    (`scripts/gate-selftests/_monotone_pin.py`); the planted positive that drives the
-   tool from outside is caged (`scripts/gate-selftests/**`) and lands on the box's
-   `l-neg1:` route (`_format.md` §5.3) — the caged part of the box (build-loop.md
-   Step 7), a named act or a sweep tail (§11.2). **A gate** → its `[GATE]` box ships
+   tool from outside is protected (`scripts/gate-selftests/**`) and lands in the same
+   pull request. **A gate** → its `[GATE]` box ships
    its positive + negative G24 self-test (`_format.md` §4).
 
 **If a chosen test box's prerequisite is unbuilt, build it first — never leave a
@@ -806,16 +801,20 @@ hole.** A test box often needs an unbuilt support box: the single-source corpus
 helper (§3), a `manifest.toml` entry, a `tests/detect-kat.toml` row, a fixture. When
 the chosen box carries a **`needs: P<x>.<y>`** pointing at an unbuilt box, the loop
 **builds that prerequisite first** (recursively, following its own `needs:`), then
-**RETURNS** to the original box — per [build-loop.md](build-loop.md) DECISION C
-(dependency-following, **not** box-skipping). A `needs:` on a *buildable* box is a
+**RETURNS** to the original box — DECISION C ([`_format.md`](../plan/_format.md) §5.1:
+dependency-following, **not** box-skipping). A `needs:` on a *buildable* box is a
 dependency to satisfy in place, never a `[!]`/`[!extern]` skip-and-report.
 
-If the spec is ambiguous about *what* the level must assert → **escalate** (§7 of
-build-loop.md), do not improvise a weaker test.
+If the spec is ambiguous about *what* the level must assert → **escalate**
+([build-loop.md](build-loop.md) §8), do not improvise a weaker test.
 
 ---
 
 ## 11. The phase-end Co-Pilot hardening sweep
+
+> The sweep is now [build-loop.md](build-loop.md) §9: the leading session runs it with
+> fresh searchers. Of §11.2 the mechanical run and *Findings* stay, without the caged tails; of
+> §11.4 the probes (e) to (g) stay.
 
 Every phase `P2`..`P11` closes with one standing box — the phase-end Co-Pilot
 hardening sweep (`[!extern]`, `[TEST]`, the last work box of its phase). Once every
@@ -828,7 +827,7 @@ session's host ([CLAUDE.md](../../CLAUDE.md) §10).
 
 ### 11.1 Why a phase-level pass exists
 
-The per-box bar (DoD item (c), §10) proves each box at its own highest sensible
+The per-box bar (`CLAUDE.md` §4 (c), §10) proves each box at its own highest sensible
 level; **nobody owns the phase as a system**. The sweep attacks exactly the
 residue the per-box bar structurally leaves behind (this section motivates Leg A;
 Leg B's rationale is §11.4's own):
@@ -843,12 +842,9 @@ Leg B's rationale is §11.4's own):
   AppHandle-coupled boot glue, whose runtime behaviour no `cargo test` reaches,
   is exercised **live** here ahead of the scheduled §1.6 E2E infrastructure.
 
-It is a **quality amplifier in the G1 family, not a gate** — it carries **no
-`Gnn`** (judgment work a deterministic gate cannot encode; the deterministic
-gates stay the only security controls), and it **composes with** the
-phase-boundary G1 spot-audit cadence (security-concept §2): same boundary,
-different object — the spot-audit reads review *evidence*, the sweep attacks the
-delivered *system*.
+It is a **quality amplifier in the G1 family, not a gate** — it carries **no `Gnn`**
+(judgment work a deterministic gate cannot encode; the deterministic gates stay the only
+security controls).
 
 ### 11.2 Mandate
 
@@ -888,19 +884,7 @@ plus its background jobs.
      (`plan-lint --report owner-acts` skips `[x]` boxes);
    - the build-gates Status cells: every cell that names an `[x]` box of the phase is re-pointed,
      to `live` or to the box that still owes the rest, no later than the commit that flips the
-     sweep box (plan-lint check 34 reds that commit otherwise);
-   - the phase-boundary G1 spot-audit (build-loop.md Step 5, the reviewer-family
-     decision): a random ≥ 1-in-10 sample of the phase's box commits plus every `GO/GO`
-     commit whose Review record carries no finding on a non-trivial diff, each record
-     checked against its diff; a mismatch goes to the owner as reviewer-family evidence
-     (the flip option), and the commit is never rewritten;
-   - the triage of the phase's section of the [residual ledger](../plan/residual-ledger.md):
-     every `Open P2/P3:` line of the phase's commits (`git log --grep='^Open P2/P3:'` over
-     the phase range) is copied there and given one outcome (the ledger defines the three
-     outcomes and the per-phase cap); the flip needs every line triaged, not executed. The
-     same pass lists the phase's `Spec-Reconcile:` body lines
-     (`git log --grep='^Spec-Reconcile:'`) for the owner's one-pass bless, which the flip
-     does not wait on.
+     sweep box (plan-lint check 34 reds that commit otherwise).
 2. **Adversarial gap-hunt** over the whole delivery at the hardest technically possible
    level, with unrestricted session tooling (Docker, WebDriver/Playwright,
    property/fuzz/mutation probes, real-OS live runs, packet capture). Boxes that cross two
@@ -912,7 +896,7 @@ plus its background jobs.
 **Findings.** A regression or a broken invariant of a delivered contract is fixed, with
 tests, before the box flips (normal commits: the DoD, G1 and §8 apply). A gap in a
 capability the phase never promised becomes a named successor-phase box with its `needs:`
-edge. A P2/P3 finding goes to the residual ledger. A genuine fork or spec contradiction
+edge. Every other finding is fixed, refuted or its own box. A genuine fork or spec contradiction
 escalates on the normal path (roles-and-escalation §4).
 
 **Evidence.** One findings list per landing commit body — attacked, tooling, found,
@@ -1029,8 +1013,8 @@ vacuous.
 - Threat model the security tests defend:
   [security-concept.md](../security/security-concept.md) §4–§5 (T1, T2, T5, T7, T8,
   T9b, T10, T11).
-- The loop that applies this doctrine: [build-loop.md](build-loop.md) §3 step 4,
-  §5 (DoD item (c)).
+- Where this doctrine is applied: [build-loop.md](build-loop.md) §4, step 2, and
+  [CLAUDE.md](../../CLAUDE.md) §4 (c).
 - Roles the §11 phase-end sweep binds (Co-Pilot executes it; the loop stops at
   the boundary): [roles-and-escalation.md](roles-and-escalation.md) §1, §4(d);
   the box marker + stop semantics: [`_format.md`](../plan/_format.md) §2, §6.

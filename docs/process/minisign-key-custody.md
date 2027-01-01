@@ -27,7 +27,7 @@
 > **SSOT > spec > security/process docs > plan > code > conversation.**
 > When two layers disagree, the higher one wins — never silently: a difference the
 > pre-check in [roles-and-escalation.md](roles-and-escalation.md) §4(a) can rank is
-> reconciled in the open, in the same commit; anything it cannot rank escalates.
+> reconciled in the open, in the same commit.
 
 ---
 
@@ -71,8 +71,8 @@ secret key that ever touches that host is not trustworthy. So:
    cannot silently substitute a key — build-gates G39 / G44).
 3. **Inject the secret half from that off-host generation** straight into the
    `MINISIGN_SECRET_KEY` (the `minisign.key` contents) and `MINISIGN_PASSWORD` secrets
-   of the **`release` GitHub Environment** — the approval-gated home that keeps the
-   secret structurally unreachable by the autonomous loop until a human approves
+   of the **`release` GitHub Environment** — the approval-gated home: no job gets the
+   secret until the owner approves
    (build-gates **G56**, security-concept §2; provisioned per P0.7.18). The secret is
    **never committed, never placed in the bundle, never written to the shared VPS**.
 

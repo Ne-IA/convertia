@@ -27,9 +27,8 @@ This record carries three fields:
   run completed green** (the P0 exit criterion). `plan-lint` check 24 asserts it matches
   the immutable Actions-run shape `https://github.com/Ne-IA/convertia/actions/runs/<id>`.
 - **`date`** — the P0-exit date (ISO 8601), filled at exit.
-- **`box_state_at_exit`** — the box-state summary the [build-loop.md](build-loop.md) §9
-  convergence report names — boxes completed + their commit SHAs + the consolidated
-  `[!extern]` owner-action list — filled at exit.
+- **`box_state_at_exit`** — the box-state summary at that point — boxes completed +
+  their commit SHAs + the consolidated `[!extern]` owner-action list — filled at exit.
 
 **Integrity.** check 24 reds a missing record, a record without the `run_url` field and a
 `run_url` value that is not an Actions-run URL; any edit to this file needs the owner's

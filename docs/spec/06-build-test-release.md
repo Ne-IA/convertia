@@ -1015,6 +1015,8 @@ presentations + cross-category extract-audio/to-GIF), against the §6.4.5 corpus
 - **Patent-gapped pairs (§3.4):** on a platform where §3.4 marks a target
   unavailable, the integration test asserts the target is **absent/disabled** (not
   attempted) rather than failing — honest unavailability, not a test failure.
+- **The other points of §6.5.1** (2, 5 and 6) are tried on the same pair; 6 is met where our
+  own core does the work.
 
 #### 6.4.3a Corpus↔pair bijection guard (the non-circular gate, made concrete) `[DECIDED]`
 
@@ -1418,9 +1420,16 @@ source format**:
    *expected* failure kind, batch continues), **and**
 3. its **lossy disclosure** matches §04 (fires iff flagged), **and**
 4. content fidelity holds for the properties the corpus exercises (CJK/RTL,
-   orientation, tags, channels, remux-when-possible).
+   orientation, tags, channels, remux-when-possible), **and**
+5. cancelling in the middle leaves nothing behind, and progress is reported as §1.11
+   fixes it for that engine, **and**
+6. a program that is not our own core reaches no other file of the user and no network:
+   tried, not assumed. On Linux the privilege-drop tier of §2.12.3 refuses both, with the
+   distribution's default settings. On macOS and Windows that tier locks neither reading nor
+   the network; there a sample that asks for a file beside it and for an address on the
+   network (§6.4.2) gets neither.
 
-A pair that meets all four on all three (available) platforms is marked `reliable`
+A pair that meets all of them on all three (available) platforms is marked `reliable`
 in the **pair-status ledger** (§6.5.2). **No pair is "done" until the corpus run
 backs it** — this is what makes the gate non-circular.
 
@@ -1439,11 +1448,12 @@ row outside the enumerated release-gate set: the release predicate ignores it, a
 never takes one of the four release-gate cell values.
 
 **Runner record `[DECIDED]`:** the §6.4.3 runner emits one record per leg and per corpus file,
-carrying the §6.5.1 items 1–4 outcomes and the §6.4.3 patent-gap (`unavailable-per-§3.4`)
-assertion, keyed by this ledger's platform, never the §3.4.5 triple. The generator folds one or
-more legs' records into `(source, target, platform)` cells and computes the release predicate
-in the JSON; a patent-gapped cell comes from the record, never from a second read of
-`engines.lock` (§3.4.4a). `demoted` is never a runner output (§6.5.3).
+carrying the outcome of each §6.5.1 point the leg ran (a point without one counts as not met)
+and the §6.4.3 patent-gap (`unavailable-per-§3.4`) assertion, keyed by this ledger's platform,
+never the §3.4.5 triple. The generator folds one or more legs' records into
+`(source, target, platform)` cells and computes the release predicate in the JSON; a
+patent-gapped cell comes from the record, never from a second read of `engines.lock`
+(§3.4.4a). `demoted` is never a runner output (§6.5.3).
 
 This directly realises the SSOT *v1 DoD* conversions clause. Because v1 is **one
 large all-or-nothing release with no deadline** (SSOT), the gate has no
@@ -1627,21 +1637,15 @@ green-`main` deploy-gate) adapted from a
 *server-deploy* model to a *desktop-release* model (there is **no server deploy** —
 ConvertIA is a downloadable artifact; the "deploy" is a GitHub Release).
 
-> **Single-branch model `[DECIDED — P0 review r3]`.** ConvertIA builds **direct to
-> `main`** in a single-Build-Loop model: **no second branch, no merge step, no
-> auto-merge** (security-concept §2). The enforcement is therefore **CI green on
-> `main` + required status checks on every push to `main`** — a red `main` is **fixed
-> immediately**, never bypassed. The reference's "branch-protection + auto-merge +
-> before-merge" framing does **not** apply to our flow; it is replaced throughout this
-> section by **per-push validation on `main`**. The **one** residual `PR` concept that
-> legitimately survives is the **external fork pull-request**: ConvertIA is a *public*
-> OSS repo, so an external contributor can still open a fork PR, and the **G56 fork-PR
-> secret guard** (the secret-bearing release job never runs on a fork PR) is retained —
-> justified by *external contributors*, **not** by our own direct-to-`main` flow. Where
-> a gate below reads "per-PR", read **"per-push (on `main`)"** unless it is explicitly
-> the fork-contributor guard.
+> **Pull requests `[DECIDED]`.** Every change reaches `main` as a pull request that GitHub squashes
+> once every required check is green; nobody bypasses it
+> ([build-loop.md](../process/build-loop.md) §7), but for the repair of a hole that is not
+> public yet ([vuln-response.md](../process/vuln-response.md) §4). A pull request from a fork is never
+> merged but built again as one of our own, and no secret reaches a job that runs on it (build-gates
+> **G50**). Where this file says "per push" or "per PR", read "on the pull request where the job
+> runs there, and always again on `main`".
 
-### 6.7.1 Lane A — per-push validation on `main` (fast, every change)
+### 6.7.1 Lane A — validation of every pull request, and again on `main` (fast, every change)
 
 Runs on the GitHub-hosted runners (§6.1.4) — the OS-agnostic checks on `ubuntu-24.04`, the
 gate tooling and compile-sanity on the three-OS matrix:
@@ -1680,12 +1684,9 @@ gate tooling and compile-sanity on the three-OS matrix:
    (advisory + licence policy, §6.3.4). The advisory legs of this step (the Rust audit, the OSV scan
    and cargo-deny) also run alone once a day on Linux (`advisories.yml`), so a new
    advisory against an unchanged lockfile reds within a day without a push.
-The enforcement is **CI green on `main` via required status checks on every push to
-`main`** (single-branch model, security-concept §2) — a red Lane A **fails the push /
-reddens `main`** and is **fixed immediately**, never bypassed; there is **no merge step
-and no auto-merge** to gate. (The set of Lane-A checks that are *required status checks*
-on `main` is asserted in CI by build-gates **G56a** — the branch-protection/ruleset
-config that makes a red run actually block is otherwise invisible repo state.)
+The set of Lane-A checks that are *required status checks* on `main` is asserted in CI by
+build-gates **G56a** (the ruleset that makes a red run block is otherwise invisible repo state);
+a red run is fixed at once, never bypassed.
 
 > **Lane-A blind spot (acknowledged) `[DECIDED]`:** the **offline-egress hard gate is
 > Lane-B-only** (tag-triggered, §6.7.3), so an accidental network call introduced on a push
@@ -1892,7 +1893,7 @@ All are English (public OSS repo). Mapping each to its SSOT origin and content o
 |------|------------------|---------------------|
 | **`LICENSE`** | MIT, header `Copyright (c) 2026 Ne-IA and ConvertIA contributors` (collective notice — inbound=outbound, **no assignment**). | SSOT *License & Openness*. Gate: present + name matches §6.9 clearance. |
 | **`NOTICE`** + **`THIRD-PARTY-LICENSES.txt`** | Per-engine name+version, full licence text, written-offer-of-source for GPL-family. **Generated** from `engines.lock` + SBOM (§6.3.2), never hand-drifted. | SSOT *Engine-license policy*; **data owned by §3.7**, assembly here (§6.3), display §5.9. **Release-blocking** (§6.3.3). |
-| **`CONTRIBUTING.md`** | Inbound=outbound under MIT; **no CLA**; **optional DCO sign-off** (`Signed-off-by`, *requested not required*); the **inbound-warranty clause** (contributors warrant submissions are their own work or compatibly-licensed for inbound MIT; incompatibly-licensed code is not accepted); how to run the test/lint lanes (§6.7.1); the quality bar **stated directly** in CONTRIBUTING (no `any`; no `// TODO`; no `console.log` in prod; no inline CSS; every change production-ready) — **not** by reference to a private `CLAUDE.md` (an internal file, not present in the public OSS repo). | SSOT *License & Openness* (contributions). |
+| **`CONTRIBUTING.md`** | Inbound=outbound under MIT; **no CLA**; **optional DCO sign-off** (`Signed-off-by`, *requested not required*); the **inbound-warranty clause** (contributors warrant submissions are their own work or compatibly-licensed for inbound MIT; incompatibly-licensed code is not accepted); how to run the test/lint lanes (§6.7.1); the quality bar **stated directly** in CONTRIBUTING (no `any`; no `// TODO`; no `console.log` in prod; no inline CSS; every change production-ready). | SSOT *License & Openness* (contributions). |
 | **`CODE_OF_CONDUCT.md`** | A standard CoC (Contributor Covenant-class) with the SECURITY/maintainer contact for enforcement. | SSOT *License & Openness* (a code of conduct accompanies the repo). |
 | **`SECURITY.md`** | **Private vulnerability reporting** channel (GitHub private advisories + a contact); scope statement = ConvertIA opens **untrusted files through third-party decoders** → references the §0.11 threat-surface map and the §2.12 isolation posture; best-effort patch posture **with no SLA** (SSOT); how a reporter can include a (redacted, §7.5) repro from the local log. | SSOT *Security posture* / *License & Openness*; ties to §2.12, §7.5, §0.11. |
 | **`PRIVACY.md`** | Plain-language restatement of **§2.11**: fully offline, **no network/telemetry/accounts/update-phone-home**; the only network is user-initiated (open project page, §7.7); the **cloud-sync caveat** (ConvertIA neither causes/prevents/detects your OneDrive/iCloud/Dropbox sync uploading files in a synced folder). | SSOT *Local/private/offline*; restates §2.11 (owner of the invariant). |

@@ -8,26 +8,23 @@
 
 ## How this plan is used
 
-- The autonomous Build-Loop works the plan **one phase at a time, lowest phase first,
-  box by box** in document order, under [`build-loop.md`](../process/build-loop.md) (the
-  runbook, the 8-point Definition of Done, the hard-stops) and
-  [`roles-and-escalation.md`](../process/roles-and-escalation.md). Every box runs the
-  gate system in [`build-gates.md`](../security/build-gates.md) (`G1..Gnn`) and the dual
-  review. `scripts/plan-lint --next` prints the next box; the box format and its selection
-  rule (§6) are [`_format.md`](_format.md). The repo's own rules are in
-  [`CLAUDE.md`](../../CLAUDE.md).
-- **P0 is bootstrapped manually** (DECISION B); the loop starts at P1.
-- A phase is done when every box in its file is `[x]`. Every phase `P2`..`P11` ends with
-  the standing `[!extern]` phase-end Co-Pilot hardening-sweep box
-  ([test-strategy §11](../process/test-strategy.md#11-the-phase-end-co-pilot-hardening-sweep)):
-  the Co-Pilot session, never the Build-Loop, re-tests the phase's whole delivery and
-  checks the next phase's readiness, and the next phase's first box (for `P11`, the RC
-  sign-off `P11.33`) `needs:` the sweep, so the loop stops at each phase boundary until
-  the sweep is `[x]`.
+- One leading session with subagents works the plan under
+  [`build-loop.md`](../process/build-loop.md) and [`CLAUDE.md`](../../CLAUDE.md). Every box lands as
+  one pull request that passes the gates in [`build-gates.md`](../security/build-gates.md)
+  (`G1..Gnn`). `scripts/plan-lint --next` prints the next box; the box format and its selection
+  rule (§6) are [`_format.md`](_format.md).
+- P0 was built by hand.
+- A phase is done when every box in its file is `[x]`. Every phase `P2`..`P11` ends with its sweep
+  box: fresh searchers go through everything the phase delivered
+  ([build-loop.md](../process/build-loop.md) §9), and the first box of the next phase (for
+  `P11`, the sign-off `P11.33`) `needs:` it. The box keeps the marker `[!extern]` until it is done,
+  because `plan-lint` asks for it.
 - Each phase file's header carries the phase's scope and exit criterion; the table below
   names the phase and points at its file.
-- What boxes and Co-Pilot acts leave outside their work at hand goes to the
-  [residual ledger](residual-ledger.md), triaged at each phase-end sweep.
+- What is found outside the work at hand becomes its own box at once, placed by its weight.
+  The [residual ledger](residual-ledger.md) holds what the old way left open, until each point
+  has its box; nothing new goes into it. The `Open P2/P3:` lines in the messages of the
+  commits since `08f13fb` belong to it.
 - **In scope:** the pure software plus the technical release mechanics that make
   verified downloads work. ConvertIA is offline and does not auto-update or phone home
   (SSOT Principle 4; §7.6.1). **Out of scope** (SSOT *Explicitly Out of Scope*):
