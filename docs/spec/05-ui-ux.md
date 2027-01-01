@@ -482,6 +482,10 @@ raw hex. Token groups:
   `--accent-contrast`, plus state colours `--success`, `--warn`, `--danger`,
   `--info`. Lossy/divert notes use `--info`/`--text-muted` (calm, **not**
   `--danger` — predictable loss is not an error). Failures use `--danger`.
+  The page, the focus ring and the bars take their colours from the tokens too.
+  **Every text colour in use can be read on every ground (at least 4.5:1), and
+  `--accent-contrast` stands on `--accent` alone**, where no other text stands. So
+  nobody has to know which ground a text will meet.
 - **Spacing scale:** 4-px base (`--space-1`=4 … `--space-8`=32) — Tailwind's
   default scale, kept.
 - **Radius:** `--radius-sm/md/lg` (cards, tiles, the DropZone — generous rounding
@@ -501,8 +505,9 @@ raw hex. Token groups:
 
 ### Light / dark `[DECIDED — both; follow OS by default; theme persists]`
 Support **light and dark**, defaulting to the **OS preference**
-(`prefers-color-scheme`), resolved into the colour tokens at the root. **Theme
-persistence is `[DECIDED]`:** §7.4 ships the **3-key prefs blob** (`theme` +
+(`prefers-color-scheme`), resolved into the colour tokens at the root, with
+`color-scheme` beside them for what the browser draws itself, the scroll bars above
+all. **Theme persistence is `[DECIDED]`:** §7.4 ships the **3-key prefs blob** (`theme` +
 `lastDestinationMode` + `verboseLog`) (core-owned, §7.4.2), so a chosen theme **does** persist
 across launches (a `theme` of `system` keeps following the OS). Because the `theme`
 key persists, **a minimal in-app Light/Dark/System toggle IS provided** (it sets the
@@ -667,9 +672,10 @@ with no-harm. Concrete requirements:
   reserved for supplementary labels, never body (§5.5 token floor); the token scale
   (§5.5) respects OS text-scaling; nothing critical is conveyed by **colour alone**
   (the lossy note has text + icon, failures have a label not just red). The
-  contrast half is gated by the §6.4.6a axe-core leg (≥4.5:1); the **text-size half
-  is verified by the §6.6 human walkthrough** against this `--text-base` floor (axe
-  does not measure font size).
+  contrast half is held twice: a unit test (`src/styles/contrast.test.ts`) holds the
+  values, every text colour in use against every ground in both themes, and a run of
+  the built app the screens (§6.4.6a). The **text-size half is verified by the §6.6
+  human walkthrough** against this `--text-base` floor (axe does not measure font size).
 - **Screen-reader announcements** via an ARIA-live region (`a11y/announcer.ts`):
   - `Collecting`/`Confirm`: announce the collected summary ("48 JPG files
     found"). **Confirm-gate assertive string pattern `[DECIDED]`** (a `strings/ui.ts`
