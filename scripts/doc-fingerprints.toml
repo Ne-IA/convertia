@@ -34,11 +34,11 @@
 
 # The authoritative L(-1) cage (patterns + the [[loop_tool]] escapes + the [[monotone]] ratchets).
 # security-concept §2 and the build-gates G71 row name its categories and point to it; neither
-# enumerates it. .github/CODEOWNERS names every file it cages, and more: that list decides the owner's
-# click. A cage edit (a pattern, an escape or a monotone entry added or removed) re-verifies those three
-# texts and re-greps every doc that cites a pattern by name
-# ("matched by", "via") — this fingerprint forces it. Both the cage and this ledger are L(-1),
-# so a cage change and this re-bless ride the one owner-acked commit.
+# enumerates it. .github/CODEOWNERS names every file it cages, and more: that list decides which files
+# are protected. A cage edit (a pattern, an escape or a monotone entry added or removed) re-verifies those
+# three texts and re-greps every doc that cites a pattern by name ("matched by", "via") — this
+# fingerprint forces it. Both the cage and this ledger are L(-1), so a cage change and this re-bless ride
+# the one owner-acked commit.
 [[source]]
 id = "l-neg1-cage"
 kind = "file"
@@ -48,5 +48,5 @@ describes = [
   "build-gates.md G71 row (the cage categories, the escape rule and the monotone rule)",
   ".github/CODEOWNERS (names every caged file)",
 ]
-fingerprint = "sha256:74fcd6ae68586314c63b975469ed79ac865aaa9ea33117f346303562b795b190"
+fingerprint = "sha256:699c4d2c7e3ccc5ff2372f6c399f129898ce31c37f15870e0e34c86d0d1637cd"
 # ^ Re-blessed at every cage edit; the commit body records what was re-verified.

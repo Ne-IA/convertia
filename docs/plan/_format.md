@@ -3,13 +3,12 @@
 > **Superseded in part on 2026-12-31.** Where this text contradicts [CLAUDE.md](../../CLAUDE.md) or
 > [build-loop.md](../process/build-loop.md), they win; what is no longer in force stands at the head
 > of CLAUDE.md. A box that touches a protected file is an ordinary box: its pull request names the
-> files and the owner merges it. Here and in the phase files an `l-neg1:` line, a caged tail and an
-> owner act for a protected file order nothing any more. What such a line, tail or act names is
-> still owed: it belongs to its box, or gets its own box if that is ticked. "Uncaged" says only that
-> G71 asks for no line; whether a file needs the owner's click,
-> [`.github/CODEOWNERS`](../../.github/CODEOWNERS) alone decides. `[!extern]` marks only what the
-> owner or somebody outside has to supply, and the sweep box of a phase, because `plan-lint` asks
-> for it there.
+> files. Here and in the phase files an `l-neg1:` line, a caged tail and an owner act for a protected
+> file order nothing any more. What such a line, tail or act names is still owed: it belongs to its
+> box, or gets its own box if that is ticked. "Uncaged" says only that G71 asks for no line; whether
+> a file is protected, [`.github/CODEOWNERS`](../../.github/CODEOWNERS) alone decides. `[!extern]`
+> marks only what the owner or somebody outside has to supply, and the sweep box of a phase, because
+> `plan-lint` asks for it there.
 
 > **The contract for every `[ ]` box in `docs/plan/`.** This file defines the
 > *shape* of a plan box — its markers, its anatomy, its tags, and its dependency

@@ -7,10 +7,10 @@ pull request, `machine.md` and your order. Do not repeat the checks to see them 
 You change nothing that is delivered. Whatever your look: read what goes public for what `CLAUDE.md` §5 keeps out. What
 you run, trial tests too, you run in your own working copy and container.
 
-- **Promise.** Does the page keep all that the box's line in the plan demands, and is a *no* to *attack* or *guard* in
-  its first line right for what the change touches (build-loop §6)? Does the program now do what the page says, the way
-  its spec sections demand, completely, for every case it names? Is it connected and used? For a spec sentence the
-  change alters: what shows that the old one was wrong? That the program does otherwise shows nothing.
+- **Promise.** Does the page keep all that the box's line in the plan demands, and is every *no* in its first line
+  (*attack*, *guard*, *weaker*) right for what the change touches (build-loop §6)? Does the program now do what the page
+  says, the way its spec sections demand, completely, for every case it names? Is it connected and used? For a spec
+  sentence the change alters: what shows that the old one was wrong? That the program does otherwise shows nothing.
 - **Failure.** Errors, cancel, crash, two at once, the order of events, the three systems. What does the user see when
   it goes wrong? For every number try 0, 1 and many, and every two conditions at once.
 - **Attack.** What can somebody do with a file, a name, a link, an archive or a foreign program they send? For every
@@ -22,7 +22,8 @@ you run, trial tests too, you run in your own working copy and container.
   does not (one item, short, a header line, nothing skipped, no link, English)? Was a test weakened, and is the proof
   right? Does a test read source text instead of running it? What could be left out with the same tests green?
 - **Guard.** What could pass tomorrow that is stopped today? Write exactly that into the real tree, the way we write
-  code, and run the real call, not the self-test: it must turn red. Nothing seen, or a skipped part, is red.
+  code, and run the real call, not the self-test: it must turn red. Nothing seen, or a skipped part, is red. Then say
+  plainly, yes or no: **does a protection get weaker by this change?** With a yes the owner is asked before it lands.
 - **Words.** Hold every changed line against the program, the places it names or what was measured, not its words alone:
   is it true, and could somebody build the wrong thing from it? For a spec sentence ask, as under *promise*, what shows
   that the old one was wrong; the program alone does not. Then the texts that go public, whole. What is merely not nice

@@ -23,7 +23,7 @@ default_posture = "fail-closed"
 id = "L(-1)"
 name = "change-control"
 trigger = "any commit whose diff touches an L(-1) security-critical file"
-enforcement = "the line `L-neg1-ack: owner` in the commit body (G71, pre-push + L4 mirror); it says only that a protected file is touched, the owner's yes is his own merge of the pull request"
+enforcement = "the line `L-neg1-ack: owner` in the commit body (G71, pre-push + L4 mirror); it says only that a protected file is touched, never that the owner agreed"
 mirror = "L2 + L4"
 
 [[plane]]

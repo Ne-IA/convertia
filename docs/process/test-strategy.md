@@ -793,7 +793,7 @@ picks the **highest technically sensible level**; the test stays ([CLAUDE.md](..
    `stage-engines`) → its own `--selftest` legs plus the monotone leg-name pin
    (`scripts/gate-selftests/_monotone_pin.py`); the planted positive that drives the
    tool from outside is protected (`scripts/gate-selftests/**`) and lands in the same
-   pull request, which the owner merges. **A gate** → its `[GATE]` box ships
+   pull request. **A gate** → its `[GATE]` box ships
    its positive + negative G24 self-test (`_format.md` §4).
 
 **If a chosen test box's prerequisite is unbuilt, build it first — never leave a

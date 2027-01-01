@@ -1829,8 +1829,8 @@ gate is **§6.3**. This section produces the *data* those consume.
      published checksum/signature (FFmpeg/LibreOffice/poppler all publish these), with
      the corroboration **source URL recorded beside the pin** — pinning a hash of an
      *unverified* first download only launders provenance (the xz/liblzma class).
-     `engines.lock` is a protected file: a changed checksum lands only with the owner's
-     approval (§6.3.4).
+     `engines.lock` is a protected file (§6.3.4): before a changed checksum lands, the look
+     *guard* reads it ([build-loop.md](../process/build-loop.md) §6).
 2. A build script (`cargo xtask sbom` / a Node build step, §6.1) reads the
    manifest + Rust crate licences (via `cargo about` / `cargo-cyclonedx`) +
    the bundled-engine entries → emits the **CycloneDX SBOM** and concatenates
@@ -2003,8 +2003,8 @@ blocker).
     which carries userinfo and port (`https://ffmpeg.org@evil.invalid/x` connects to
     `evil.invalid`). A `mirrors` row also fails unless its `corroboration_urls` are pairwise on
     distinct hostnames: the ≥ 2 count alone admits the same URL twice, or two URLs on one host.
-    An origin is widened only in the committed allow-list, by a pull request the owner merges,
-    never in a script.
+    An origin is widened only in the committed allow-list, never in a script, and only after the
+    owner's yes, for a wider origin is a weaker protection.
   - **Independence by acquisition mode `[DECIDED]`.** No `engines.lock` field records whether
     an upstream publishes its checksum on a separate channel, so the gate reads the
     independence clause above per mode. For `mirrors` it is the pairwise rule plus the count

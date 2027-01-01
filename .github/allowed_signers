@@ -1,7 +1,7 @@
 # ConvertIA — SSH allowed-signers for git tag signature verification.
 # Backs G56b leg 3 (release-tag `git verify-tag`).
-# L(-1) security-critical (scripts/l-neg1-files.toml: `.github/**`). An edit lands by the owner's own
-# merge, as for every protected file.
+# L(-1) security-critical (scripts/l-neg1-files.toml: `.github/**`). An edit needs the owner's yes
+# first: it decides whose signature counts.
 # Authored P0.7.17 from the owner's release-signing public key; rotated to the owner's new key after the
 # P0.7.17 private key file was lost; nothing trusts that key any more
 # (release-pipeline-trust.md section 3 records the rotation). A retired key

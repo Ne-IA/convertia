@@ -8,8 +8,8 @@ the owner-acked Co-Pilot makes the caged edit and records an `L-neg1-ack: owner`
 in the push range whose diff touches an L(-1) file (per the authoritative glob list
 scripts/l-neg1-files.toml - itself L(-1), so the cage cannot be silently narrowed). It checks the
 EVIDENCE, not the intent: a leaked token or a unilateral cage edit cannot pass unseen. The line is owed
-for every file the owner's click goes by (`.github/CODEOWNERS`; build-loop.md section 7), and the
-landing tool asks for it before the push.
+for every file `.github/CODEOWNERS` names (build-loop.md section 7), and the landing tool asks for it
+before the push.
 
 The trailer is the **only** sanctioned escape (security-concept §2): there is NO check-off or
 `[!extern]` exemption for an L(-1)-touching commit. A commit that touches **no** L(-1) file needs no

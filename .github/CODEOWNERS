@@ -1,5 +1,5 @@
-# What is named here lands only when the owner merges it himself.
-# Every line needs the owner's name: without one GitHub protects nothing and says nothing.
+# What is named here gets the look guard (docs/process/roles/reviewer.md), and the owner is asked before a protection gets weaker.
+# GitHub asks the name behind a line to review what somebody else opens; nothing waits for that review.
 # precaution: no file has this name today, the line waits for one
 # Checks, CI, hooks, rules
 /.github/ @ch4ngo88

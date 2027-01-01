@@ -83,11 +83,11 @@ it, the leading session decides every objection. A box that cannot be built with
 stand alone the page says why.
 
 **4. Checks.** First in the container. Then the change is held against `.github/CODEOWNERS` and what `CLAUDE.md` §10
-keeps for the owner: what it touches there goes on the page, under *For the owner*, or back out. Before every push and
-every text at the pull request somebody who did not write it, the leading session at least, reads it for what
-`CLAUDE.md` §5 keeps out of public and for what a changed workflow or script would do on GitHub. Then the branch goes
-out as a **draft** pull request and `ci` runs on three systems. Both green, then the readers start; while `main` is red
-for a reason that is not this box, the container alone is enough. A test that is red only sometimes is a defect.
+keeps for the owner: what it touches there goes on the page, as *guard* and under *For the owner*, or back out. Before
+every push and every text at the pull request somebody who did not write it, the leading session at least, reads it for
+what `CLAUDE.md` §5 keeps out of public and for what a changed workflow or script would do on GitHub. Then the branch
+goes out as a **draft** pull request and `ci` runs on three systems. Both green, then the readers start; while `main` is
+red for a reason that is not this box, the container alone is enough. A test that is red only sometimes is a defect.
 
 **5. First pass.** All looks of build-loop §6, each blind to the others. While they are out, neither the commit nor the
 page changes. A suspicion that would hold the box, or a report that contradicts itself, goes to the Prover. What only
@@ -127,7 +127,8 @@ build-loop §7 allows it. The rest, and the own boxes of a repair of versions, w
 request, which enters them; a hole that must not be public yet stays there, and the owner hears of it at once.
 
 **9. Show.** The owner gets one or two sentences and, for anything visible, a picture, and always hears what the promise
-lost, what got worse, which `[DECIDED]` changed, every new defect of weight 1, and which box was closed unbuilt.
+lost, what got worse, which `[DECIDED]` changed, which protection was touched, every new defect of weight 1, and which
+box was closed unbuilt.
 
 ## 5. Findings
 
@@ -184,16 +185,16 @@ smaller.
   fresh reader, who held each against the program or the measurement, found nothing more. Not for a rule, anything
   `[DECIDED]`, a protected file, a box of documents or a spec sentence that no run or outside source proves wrong: there
   even a wrong word needs the new pass.
-- **Protected files** need the owner's approval, for the difference shown. *No* means "Request changes", and only he
-  lifts it. Until the session has its own access to GitHub its pull requests run under his name: his yes is that he
-  merges one himself, a no he tells the session. He is asked when the branch is up to date and green, in at most five
-  German sentences: what changes, what gets worse, which protection is touched, which violation was planted and stopped,
-  what a No means. Between his click and the landing nothing else lands. As long as `scripts/l-neg1-files.toml` exists,
-  every commit that touches a protected file, and the text of the pull request, carry the line `L-neg1-ack: owner`.
-- **Everything else** the session lands with the tool, as long as his standing yes covers the box; where it does not, he
-  merges, told what changes, what it costs and what a No means. Lowering a protection is its own pull request. A new
-  exception from any check in the code (`#[allow]`, `#[expect]`, `nosemgrep`, `eslint-disable`, `@ts-ignore` and the
-  like) counts as a protected file.
+- **Protected files** ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)) land like the rest, with the look **guard**,
+  which also says whether a protection gets weaker. As long as `scripts/l-neg1-files.toml` exists, every commit that
+  touches one, and the text of the pull request, carry the line `L-neg1-ack: owner`. A new exception from any check in
+  the code (`#[allow]`, `#[expect]`, `nosemgrep`, `eslint-disable`, `@ts-ignore` and the like) counts as a protected
+  file.
+- **The session lands with the tool** what the owner's standing yes covers. **It asks him first** when a protection gets
+  weaker (a lowering is its own pull request), when the change touches what he decides (build-loop §8), or when his
+  standing yes does not cover the box. He is asked once the branch is up to date and green, in at most five German
+  sentences: what changes, what gets worse, which protection is touched, which violation was planted and stopped, what a
+  No means. His yes is his own message for exactly this pull request and the difference shown.
 - **Strangers and bots.** Their pull requests are never merged: [`when-something-breaks.md`](when-something-breaks.md).
 - The pull request says in a few plain paragraphs what was wrong, what changes and what it costs. GitHub makes the
   message on `main` of it; its title has at most 91 characters and names the box. Changed, skipped or deleted tests are
@@ -210,11 +211,11 @@ smaller.
 ## 8. Decide or ask
 
 The owner decides what [`CLAUDE.md` §10](../../CLAUDE.md#10-the-owners-own-rules) lists under *What needs me*, and his
-standing yes answers none of it; carrying out what SSOT and spec already say is no question. Spec §0.10, §0.11 and §2.12
-are on that list and have no lock of their own yet: before a change there lands he has seen the old sentence and the new
-one and said yes. Everything else the session decides itself. What the spec marks `[DECIDED]` changes only in the open:
-the pull request quotes the old sentence and shows what proves it wrong. Between two contradicting sentences of equal
-rank a run decides, and both places are corrected. Questions are collected, each with a recommendation.
+standing yes answers none of it; carrying out what SSOT and spec already say is no question. Before a change in spec
+§0.10, §0.11 or §2.12 lands he has seen the old sentence and the new one and said yes. Everything else the session
+decides itself. What the spec marks `[DECIDED]` changes only in the open: the pull request quotes the old sentence and
+shows what proves it wrong. Between two contradicting sentences of equal rank a run decides, and both places are
+corrected. Questions are collected, each with a recommendation.
 
 ## 9. The sweep at the end of a phase
 

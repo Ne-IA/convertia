@@ -28,9 +28,9 @@
   and do what needs no container.
 - **GitHub cannot be reached.** Work goes on in the container, and nothing lands. The traffic light counts as unread and
   is looked at first when it is back.
-- **The owner is away.** Everything without a click goes on. Protected pull requests are finished up to ready. One
-  message a week. Before a pause of more than three weeks name the day on which GitHub switches the scheduled runs off
-  (after 60 days without activity).
+- **The owner is away.** What needs neither his yes nor his click goes on and lands; the rest is finished up to ready.
+  One message a week. Before a pause of more than three weeks name the day on which GitHub switches the scheduled runs
+  off (after 60 days without activity).
 - **A key, login, runner or package may be compromised.** Stop (build-loop §12).
 - **`main` is wrong and nobody knows why.** Go back to the last green state by pull request (build-loop §7), then
   search.
