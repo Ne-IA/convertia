@@ -154,6 +154,18 @@ covers = [["TSV", "CSV"]]
 "TSV→CSV" = { result = "success" }
 
 [[file]]
+# A `"` that wraps nothing (§04 spreadsheets, *CSV*): `"5 inch`, which nothing closes, and `"L" shaped`, beside a whole
+# cell in marks. An RFC-4180 reader takes the row below the first one into its cell; no row and no mark may be lost.
+path = "lone_quote.tsv"
+sha256 = "35386f243a60100cff58355608e17bbd09828cb67a5e7104cf27dbefb8340e4b"
+source = "TSV"
+licence = "synthetic"
+provenance = "self-produced"
+covers = [["TSV", "CSV"]]
+[file.expect]
+"TSV→CSV" = { result = "success" }
+
+[[file]]
 # The §0.9 TIMEOUT-SENTINEL for the P3 slice (§0.9 "a deterministic input / a `#[cfg(test)]` sidecar
 # that reliably exceeds the budget or stalls without progress"), which `crate::pool`'s
 # NATIVE_CSV_TSV_TIMEOUT doc names P3.61 as the author of.

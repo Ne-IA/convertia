@@ -105,7 +105,7 @@ options for the producer (page orientation, fit-to-width, sheet selection).
   — only a real spreadsheet engine can parse `.xlsx`/`.ods` zip+XML or write a
   styled workbook.
 - The **`CSV ↔ TSV`** pair (text-in, text-out, no workbook) is owned by the
-  **native** engine: it is a single-pass encoding-normalise + delimiter-swap that
+  **native** engine: it is an encoding-normalise + delimiter-swap that
   does not need a 300 MB office process, is faster, and never risks LO's
   number/date *auto-recognition* mangling values (e.g. turning `0123` into `123`,
   or `3/4` into a date — the classic CSV-through-a-spreadsheet data-corruption
@@ -263,6 +263,43 @@ items — see §1.7 / §2.6).
   — **is** a record and is preserved; a leading `=`/`+`/`-`/`@` cell is **not**
   auto-executed as a formula on import (CSV-injection-safe: imported as text unless
   the user opts into formula evaluation, which v1 does **not** expose).
+- **A `"` that wraps nothing:** a `"` at the start of a cell opens a quoted cell, and
+  the next `"` that is not doubled closes it (RFC-4180). Not every program knows that,
+  and its `"5 inch` would take the rows below it into that cell. So the engine first
+  looks over the whole text, behind a byte order mark if there is one. It reads the file
+  without quoting, every line a row and every `"` a sign like any other, when all of
+  this holds (CR LF, LF and CR end a line, and a line without a single character is
+  passed over):
+  - No cell of the first line begins with a `"`.
+  - Every line holds as many separators as the first, those inside of marks included.
+  - It does no more harm than good. Counted in cells, *back* + *kept* is at least 1 and
+    at least *torn* + *shown*, and if *torn* is not 0, *back* alone is more than *torn*.
+    In a table of two columns with a comma between them *torn* has to be 0: there a line
+    like `Salem, OR` passes for a row.
+
+  The four are counted at each cell that begins with a `"`, in the order in which an
+  RFC-4180 reader comes to them: behind a closing `"` it goes on at the next edge. An
+  *edge* is a separator or a line end, and white space is what Unicode calls so. What
+  *stands behind* a `"` goes up to the next edge or the end of the file, without the
+  white space at its end.
+  - **It wraps nothing** where something stands behind the closing `"`, or where no `"`
+    closes the cell. *Back* gets one for each edge between the two marks, or from the
+    opening one down to the end of the file, its last line end included: each ends a
+    cell again that would otherwise run on. From the second on, an edge adds none if
+    nothing but white space and `"` stands between it and the one before it, so that an
+    empty line or an empty cell, also as `""`, is no loss and CR LF is one. *Kept* gets
+    one where a `"` closes the cell, unless what stands behind the opening `"` ends with
+    a `"`, as a text does that a program has wrapped without doubling the marks inside.
+    *Shown* gets one if an edge stands right in front of the closing `"` and what stands
+    behind that one ends with a `"`: the cell that begins there looks wrapped.
+  - **It wraps its cell** otherwise. *Shown* gets one, for the cell would show its
+    marks, or two if a doubled `"` stands in it, for only who knows quoting writes one.
+    If an edge stands in it, the cell would fall apart with all it holds: for this cell
+    *torn* gets one for each edge, counted as for *back* but with every `"` as text, and
+    never fewer than two. No number of kept marks outweighs that, and neither do as many
+    cells back: those can be the lines of one damaged text.
+
+  A complete RFC-4180 file holds no `"` that wraps nothing, so it is always read as one.
 
 ### `TSV` — Tab-Separated Values
 
@@ -286,8 +323,8 @@ items — see §1.7 / §2.6).
   (recorded on workbook entries).
 - **Edge cases:** because the tab is the separator, a field that itself contains
   a tab **must** be quoted on export — the native engine quotes per RFC-4180
-  (this is the one real correctness trap of TSV and the engine handles it rather
-  than silently splitting the field).
+  (a real correctness trap of TSV, which the engine handles rather than silently
+  splitting the field). A `"` that wraps nothing is read as in CSV (above).
 
 ### `PDF` — (target only here; canonical entry in [documents.md](documents.md))
 
