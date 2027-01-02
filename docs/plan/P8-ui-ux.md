@@ -84,6 +84,7 @@
 - [ ] **P8.4** [UI] Resolve the persisted `theme` into the design tokens at the root · §5.5 §7.4.2
   needs: P8.3, P8.29
   > scope (i). Read the persisted `theme` via C17 `get_ui_prefs` at mount (§7.4.2); a `system` value follows the OS `prefers-color-scheme`; resolve the chosen mode into the `design/tokens.css` colour tokens at the root so light + dark both render from one semantic token set (`theme.ts` light/dark resolution).
+  > `color-scheme` goes with the values of the chosen theme (§5.5). `src/styles/contrast.test.ts` answers the media query itself and counts the blocks of the sheets: it learns the new way in the same commit.
 
 ### Design system completion (tokens / motion / a11y floors)
 
@@ -171,6 +172,11 @@
 - [ ] **P8.22** [UI] Apply the finalized colour palette + accent over the semantic tokens · §5.5
   needs: P8.5
   > scope (ii) — NON-BLOCKING, may trail the P11 RC (SSOT §9: visual polish is "Not a gate"). The owner-finalized palette hex values applied to the semantic tokens from P8.5 (the token *contract* is fixed in P8.5; only the placeholder *values* change here), both themes. Purely the modern-clean palette pass; no structural change.
+  > Faint edges, in the dark theme and in the light one: plain buttons, a format not chosen, the dashed line of the drop area and the open list 1.46 and 1.29 to 1; a plain button in the question 1.22 and 1.29; the question box against its veil 1.58 and 2.92. WCAG asks for none where a word stands (1.4.11).
+  > The handle of a long list's scroll bar, drawn by the system, is hard to find on Linux: 1.89 to 1 in the dark theme, 1.61 in the light one.
+  > Marked text stands on the browser's own colour, on Linux with an error at 3.40 to 1 and a link at 3.96 in the light theme and a link at 4.46 in the dark one.
+  > No button and no link changes under the pointer.
+  > `src/styles/contrast.test.ts` holds each new value of a text, of a ground and of the accent. It turns red without a fault on a button that swaps both colours under the mouse: it learns that with the first one.
 - [ ] **P8.23** [UI] Swap in the final Ne-IA brand mark for the BrandLogo placeholder · §5.5 §5.9
   needs: P8.2, P8.13
   > scope (ii) — NON-BLOCKING, may trail the P11 RC (SSOT Design Intent: logo/colours/branding are placeholders for now). Replace the placeholder SVG behind `<BrandLogo>` with the final Ne-IA mark (still a bundled-local offline asset, no CDN, §2.11); layout untouched (the placeholder was built so the swap touches no layout). Names/logo remain NOT MIT-granted (SSOT Trademark).
@@ -180,6 +186,7 @@
 - [ ] **P8.25** [UI] Polish the FormatPicker target-tile selection styling · §5.3 §5.5
   needs: P8.7, P8.8
   > scope (ii) — NON-BLOCKING, may trail the P11 RC. The modern-clean visual pass on the FormatPicker target tiles (tile selection transition, the pre-highlighted-default emphasis, disabled-tile dimming-with-reason styling). The radiogroup/roving-tabindex/ARIA + descriptor-driven rendering were built in P4/P5–P7; this is visual taste only — disabled tiles stay visible-with-reason (never just dimmed, §5.6).
+  > On "Convert to" the chosen format looks exactly like the button "Convert".
 - [ ] **P8.26** [UI] Polish the progress / convert-screen chrome styling · §5.3 §5.5
   needs: P8.7, P8.8
   > scope (ii) — NON-BLOCKING, may trail the P11 RC. The visual pass on the `Converting` screen — the determinate per-item + aggregate ProgressBar smooth value animation (never a fake crawl), current-item label, the calm `ConvertingNote` banner styling, the live Cancel button. The progress/cancel mechanics + a11y (`role="progressbar"` + `aria-valuemin/max/now`) were built in P4; this is styling only, honouring `prefers-reduced-motion`.
