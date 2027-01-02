@@ -201,8 +201,8 @@ pub const NATIVE_CSV_TSV_TIMEOUT: Duration = Duration::from_secs(120);
 /// **Why bounded, and why it is a settle *window*, not a proof (P4.10 forward note).** The kill
 /// (`TerminateJobObject` / `killpg`) is unrefusable, but on Windows an open descendant handle blocks the
 /// `*.part` deletion, so the runner gives the OS up to this cap to release the handle so the conductor's
-/// subsequent single removal succeeds on the normal path. Neither platform's `wait()` PROVES the group empty
-/// (Windows `JobObjectChild::wait` returns on the FIRST completion-port message; POSIX `ProcessGroupChild::wait`
+/// subsequent single removal succeeds on the normal path. On Windows a completed `wait()` has seen the job empty
+/// (§1.7); on POSIX it does not PROVE the group empty (`ProcessGroupChild::wait`
 /// returns on `waitpid(-pgid)` → `ECHILD`, i.e. no children of *ours* remain), so the runner never asserts
 /// emptiness — it waits up to the cap, then returns REGARDLESS. On a wedged descendant the cap is what keeps
 /// §7.3.3 quit-while-converting and the §5.8 cancel round-trip from hanging; the still-held `*.part` is then a
