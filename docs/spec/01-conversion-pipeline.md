@@ -106,6 +106,19 @@ fn ingest(paths: Vec<PathBuf>, origin: IntakeOrigin) -> CollectedSet;
 // request carries an origin, so the WebView never supplies one.
 ```
 
+**A path with `.` or `..` in it, or one that does not begin at the root,** comes from a terminal
+or a script. `ingest` makes it whole first, the way the system reads it, so that every path of
+the frozen set is absolute and holds neither: the common root compares texts (§2.7.1), an opener
+that reads the text can go another way than the system, and no folder is shown whose path does
+not begin at the root (§7.7.3). Behind an ordinary folder `..` leads to the one before it in the
+path, but from a link the system goes up from where the link leads. So the disk is asked each
+time, and the folder it names keeps the typed names as far as they lead there, for the paths
+beside it have them too. Windows strikes `..` out of the text itself, and for a drive letter
+without a backslash (`C:a.csv`) it knows the folder the app stands in on that drive, at a second
+start that of the app already open; there its own call does both. A link at the end stays the
+link. A path that cannot be made whole is a dropped root that cannot be read (below), named as
+it was typed, and every other one goes on byte for byte.
+
 ### Folder recursion (Rust-side) `[DECIDED]`
 
 A dropped/picked **folder** is expanded **recursively in Rust** — the WebView

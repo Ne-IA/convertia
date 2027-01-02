@@ -545,7 +545,8 @@ pub struct DroppedItem {
 /// `PartialEq`+`Eq` back the projection tests. [Build-Session-Entscheidung: P3.76]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemPaths {
-    /// The path as the OS handed it at drop/pick time (the former wire `DroppedItem.raw_path`).
+    /// The path as the OS handed it at drop/pick time, a typed one without its `..` (§1.1; the former wire
+    /// `DroppedItem.raw_path`).
     pub raw_path: PathBuf,
     /// The symlink/junction/alias-resolved real path (§2.3, the former wire `DroppedItem.resolved_path`)
     /// — the §2.3.2 first-seen representative and the engine's ultimate target (the §2.4 de-dup keys on
@@ -1006,13 +1007,13 @@ pub enum PickKind {
 /// `OpenTarget` and the core resolves it to its OWN recorded `PathBuf`, so membership IS successful
 /// resolution and an unresolvable target is the §7.7.3 refusal (no WebView path exists to validate,
 /// canonicalize or race — §7.7.2). §7.7 owns the per-variant open-vs-reveal mechanics; the C9 resolution
-/// (`crate::ipc::system::resolve_open_target`) selects the concrete §7.7.1 `OpenerExt` op.
+/// (`crate::ipc::system::resolve_open_target`) selects the concrete §7.7.1 way to open or to mark it.
 /// [Build-Session-Entscheidung: P3.79]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum OpenTarget {
     /// The run's recorded common root — the §2.7 beside-source folder; the primary "Open folder" folder-browse
-    /// (§7.7.1). Always resolves (every retained run records a common root).
+    /// (§7.7.1). Resolves while a folder lies there (§7.7.3).
     CommonRoot,
     /// The run's recorded divert root, present ONLY for a split-output batch (§2.7.3) — the second "Open
     /// saved-to folder" folder-browse target (§7.7.1). Resolves only on a diverted run; an undiverted run has

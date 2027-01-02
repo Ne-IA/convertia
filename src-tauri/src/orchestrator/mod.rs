@@ -50,7 +50,7 @@ use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{BuildHasher, Hash, Hasher};
-use std::path::{Path, PathBuf};
+use std::path::{is_separator, Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -1113,6 +1113,8 @@ pub fn project_run_result(
         divert_root,
         item_outputs: item_outputs.clone(),
         item_residues,
+        // No matter of the projection: `finish_run` has them.
+        dropped: Vec::new(),
     };
     // §1.12 (P3.59): assemble the §2.8.2 batch line + its §2.6.4 tail HERE, in the core — the one place that
     // holds both halves (`totals` + whether any residue survived). Computed BEFORE `cleanup_incomplete` moves
@@ -1817,19 +1819,28 @@ fn failure_message(kind: ConversionErrorKind, arg: &str) -> String {
 }
 
 /// The §1.12 `RunResult.common_root` — the "open folder" target's real root (§2.7.4 / §7.7.3). For a
-/// chosen-root batch it is the chosen root; for the beside-source default it is the DEEPEST directory
-/// containing every §2.4 frozen dropped root (so "open folder" lands on the enclosing folder the outputs sit
-/// beside). An empty root set (a defensive degenerate) yields an empty path. [Build-Session-Entscheidung: P3.48]
-fn common_ancestor(roots: &[PathBuf], destination: &ResolvedDestination) -> PathBuf {
+/// chosen-root batch it is the chosen root; for the beside-source default it is the §2.7.1 common root. An
+/// empty root set (a defensive degenerate) yields an empty path. [Build-Session-Entscheidung: P3.48]
+fn common_ancestor(frozen: &FrozenCollectedSet, destination: &ResolvedDestination) -> PathBuf {
     match destination {
         ResolvedDestination::ChosenRoot(root) => root.clone(),
-        ResolvedDestination::BesideSource => source_common_root(roots),
+        ResolvedDestination::BesideSource => {
+            let mut root = source_common_root(&frozen.roots);
+            // A file counts as the folder it lies in. Only the files to convert are asked: on disk one may be
+            // gone, and what was skipped can be a folder.
+            let files = frozen.items.iter();
+            let mut paths = files.filter_map(|file| frozen.item_paths.get(&file.item));
+            if paths.any(|path| path.raw_path == root) {
+                root.pop();
+            }
+            root
+        }
     }
 }
 
-/// The §2.7.1 SOURCE freeze common root — the deepest directory containing every §2.4 frozen dropped root. It
-/// is the base a chosen-root subtree is taken against (`fs_guard::prepare_output_dir` does
-/// `source.strip_prefix(source_common_root)` to re-create the relative subtree under the chosen root, §2.7.1).
+/// The base a chosen-root subtree is taken against (§2.7.1): the deepest path every §2.4 frozen dropped root
+/// shares, for a lone dropped file the file itself (`fs_guard::prepare_output_dir` does
+/// `source.strip_prefix(source_common_root)`).
 /// **Destination-INDEPENDENT** — unlike [`common_ancestor`], whose `ChosenRoot` arm returns the open-folder
 /// target D (the chosen root itself): feeding D as the strip base would fail `strip_prefix` for every source
 /// (sources are never under the destination), so the two values MUST NOT be conflated. Empty root set → empty
@@ -2398,6 +2409,7 @@ fn finish_run(
     scratch: RunScratch,
     on_progress: &Channel<ConversionEvent>,
     common_root: PathBuf,
+    dropped: Vec<PathBuf>,
     item_outputs: BTreeMap<ItemId, PathBuf>,
     failed_name_args: BTreeMap<ItemId, String>,
     residues: Vec<ResidueRecord>,
@@ -2422,7 +2434,7 @@ fn finish_run(
     on_progress
         .send(ConversionEvent::RunFinished(result.clone()))
         .ok();
-    results.retain(result, paths);
+    results.retain(result, RunResultPaths { dropped, ..paths });
     runs.finish(run_id);
     // §2.6.2 run-end cleanup. Its residue is deliberately DROPPED, not re-surfaced (see the doc comment): the
     // §2.6.4 honesty is per-item (already threaded above) and §1.12 `RunResult` has no run-level residue field
@@ -2511,10 +2523,14 @@ pub(crate) async fn run_conversion(
     // Two DISTINCT roots (do NOT conflate — the P3.48 G1-review fix): `common_root` is the §1.12/§2.7.4
     // open-folder target (for `ChosenRoot` it is the chosen root D), while `source_root` is the §2.7.1 SOURCE
     // freeze common root the chosen-root subtree is stripped against (`fs_guard::prepare_output_dir` does
-    // `source.strip_prefix(source_root)`). They coincide for `BesideSource` but DIFFER for `ChosenRoot` (D vs
-    // the source side); `convert_item` needs the source side, `finish_run` the open-folder side.
-    let common_root = common_ancestor(&frozen.frozen.roots, &destination);
+    // `source.strip_prefix(source_root)`). They DIFFER for `ChosenRoot` (D vs the source side) and for a lone
+    // dropped file (its folder vs the file itself); `convert_item` needs the source side, `finish_run` the
+    // open-folder side.
+    let common_root = common_ancestor(&frozen.frozen, &destination);
     let source_root = source_common_root(&frozen.frozen.roots);
+    // Fifty: "Open folder" asks the disk for no more (§7.7.1), and each press that waits keeps a copy of them.
+    let files = frozen.frozen.item_paths.values().take(50);
+    let dropped_files: Vec<PathBuf> = files.map(|file| file.raw_path.clone()).collect();
     let probe_name = move || crate::run::PublishTemp::probe_name(instance);
     let mut cache = LocationCache::new();
     let mut item_outputs: BTreeMap<ItemId, PathBuf> = BTreeMap::new();
@@ -2738,6 +2754,7 @@ pub(crate) async fn run_conversion(
         scratch,
         on_progress,
         common_root,
+        dropped_files,
         item_outputs,
         failed_name_args,
         residues,
@@ -2875,6 +2892,9 @@ pub struct RunResultPaths {
     /// Each cleanup-incomplete item's REAL residue `PathBuf` (§2.6.4), keyed by `ItemId` — the C9
     /// `OpenTarget::Residue(item)` reveal target.
     pub item_residues: BTreeMap<ItemId, PathBuf>,
+    /// The first fifty dropped files, as they were named. Where nothing was made in a folder, macOS marks one of them
+    /// in it, so that its own window comes up (§7.7.1). No target names one, so none is ever opened (§7.7.3).
+    pub dropped: Vec<PathBuf>,
 }
 
 /// The retained terminal run — the wire `RunResult` (display strings) PLUS its off-wire `RunResultPaths`
@@ -3685,6 +3705,14 @@ pub fn ingest(
     // origin funnels uniformly since P3.78). [Build-Session-Entscheidung: P3.49]
     let _ = origin;
 
+    // From here on each path begins at the root and holds neither a `.` nor a `..`. One that cannot be made so is a
+    // root that cannot be read: nothing is taken in, as when the walk finds one.
+    let read = |path: PathBuf| as_the_system_reads_it(&path).map_err(|_| path);
+    let paths: Vec<PathBuf> = match paths.into_iter().map(read).collect() {
+        Ok(paths) => paths,
+        Err(root) => return fatal_root_ingest_result(root, instance),
+    };
+
     // Step 1 (§1.1, P2.64): the recursive walk. A tripped C13 token → discard the partial, not-yet-frozen set
     // (the §0.6 zero-collection `Empty`, §1.1); a fatal walk-root (the dropped root itself gone/unreadable) →
     // surface the root as one Unreadable skip through the freeze (§1.1 "intake-time unreadable = Skipped").
@@ -3695,7 +3723,7 @@ pub fn ingest(
     } = match walk_intake_roots(&paths, cancel) {
         Ok(walk) => walk,
         Err(WalkAbort::Cancelled) => return empty_ingest_result(),
-        Err(WalkAbort::FatalRoot(fatal)) => return fatal_root_ingest_result(fatal, instance),
+        Err(WalkAbort::FatalRoot(fatal)) => return fatal_root_ingest_result(fatal.root, instance),
     };
 
     // Step 2 (§1.2, P3.26–P3.29): detect each walked file → a `DetectedCandidate`, polling the ingest cancel
@@ -3737,6 +3765,39 @@ pub fn ingest(
     group(snapshot, instance, hints.unwrap_or_default())
 }
 
+/// `path` from the root on and without a `.` or a `..`. A terminal or a script can hand over another one, and it must
+/// not go on into the run: the common root compares texts (§2.7.1), an opener that reads the text can go another way
+/// than the system, and no folder is shown whose path does not begin at the root (§7.7.3).
+///
+/// Behind an ordinary folder `..` leads to the one that stands before it in the path, so there the text alone would do.
+/// From a link the system goes up from where the link leads. So the disk is asked each time, and the folder it names
+/// keeps the typed names as far as they lead there, for the paths beside it have them too. Windows strikes `..` out of
+/// the text itself, and for `C:a.csv` it knows the folder the app stands in on that drive, at a second start that of
+/// the app already open: `absolute` is its own call for both. Where the system finds nothing at the path, or the disk
+/// fails on the way, this is an error: what the rest of the text names is not what was typed.
+pub(crate) fn as_the_system_reads_it(path: &Path) -> std::io::Result<PathBuf> {
+    // Looked for in the text: the components of a path leave a `.` out.
+    let text = path.to_string_lossy();
+    let mut parts = text.split(is_separator);
+    if path.is_absolute() && !parts.any(|part| part == "." || part == "..") {
+        return Ok(path.to_path_buf());
+    }
+    path.symlink_metadata()?;
+    let mut plain = PathBuf::new();
+    for part in std::path::absolute(path)?.components() {
+        plain.push(part);
+        if part == Component::ParentDir {
+            let real = plain.canonicalize()?;
+            let named = plain.ancestors().skip(1).find_map(|above| {
+                let below = real.strip_prefix(above.canonicalize().ok()?).ok()?;
+                Some(above.components().chain(below.components()).collect())
+            });
+            plain = named.unwrap_or(real);
+        }
+    }
+    Ok(plain)
+}
+
 /// The §0.6 zero-collection ingest result (`CollectedSet::Empty { skipped: [] }`, nothing registrable) — the
 /// honest result of a cancelled walk (the partial set is discarded, §1.1) or the unreachable id-space
 /// overflow. [Build-Session-Entscheidung: P3.49]
@@ -3749,15 +3810,14 @@ fn empty_ingest_result() -> IngestResult {
     }
 }
 
-/// §1.1 fatal-walk-root projection (P3.49): the dropped root itself was gone/unreadable, so the walk sank the
-/// ingest before any candidate was collected (`walk_intake_roots` abandons any earlier roots). Per §1.1
+/// §1.1 fatal-walk-root projection (P3.49): the dropped root itself was gone/unreadable or could not be made whole
+/// ([`as_the_system_reads_it`]), so nothing was collected (`walk_intake_roots` abandons any earlier roots). Per §1.1
 /// "intake-time unreadable = Skipped", the root is frozen as a single Unreadable skip → the §1.3
 /// `Empty { skipped: [root] }` view, so the reason is surfaced rather than dropped (SSOT *Fail clearly*). The
 /// gone-vs-denied `ReadFailure` nuance collapses to `SkipReason::Unreadable` (the `SkippedItem` model carries
 /// no `ReadFailure` slot — the same collapse the per-item `record_unreadable` makes).
 /// [Build-Session-Entscheidung: P3.49]
-fn fatal_root_ingest_result(fatal: FatalWalkRoot, instance: InstanceId) -> IngestResult {
-    let FatalWalkRoot { root, cause: _ } = fatal;
+fn fatal_root_ingest_result(root: PathBuf, instance: InstanceId) -> IngestResult {
     let root_skip = WalkSkip {
         path: root.clone(),
         reason: SkipReason::Unreadable,
@@ -4397,7 +4457,7 @@ fn entry_is_hidden_or_system(entry: &walkdir::DirEntry) -> bool {
 
 /// The Windows hidden/system file-ATTRIBUTE leg of [`entry_is_hidden_or_system`] (§1.1, P2.65) — reads the
 /// entry's own `file_attributes()` (`walkdir` honours `follow_links(false)`, so it is the entry's word, not a
-/// target's) and tests the HIDDEN/SYSTEM bits. Thin platform glue (cf. the §2.14/§7.7 platform shims); a
+/// target's) and tests the HIDDEN/SYSTEM bits. Thin platform glue (cf. the §2.14 platform shims); a
 /// metadata error is treated as not-attribute-hidden (the entry is still classified by name above).
 #[cfg(windows)]
 fn windows_attr_hidden(entry: &walkdir::DirEntry) -> bool {
@@ -8936,6 +8996,7 @@ mod tests {
             divert_root: None,
             item_outputs: BTreeMap::new(),
             item_residues: BTreeMap::new(),
+            dropped: Vec::new(),
         }
     }
 
@@ -11826,6 +11887,466 @@ mod run_conversion_tests {
             result.totals.succeeded, 1,
             "§1.12: the ChosenRoot item succeeded (not WriteFailed on a mis-fed strip base)"
         );
+    }
+
+    // ─── What the "Open folder" buttons open (§2.7.1 common root, §7.7.3 folder browse) ──
+
+    /// A CSV at `dir/name`, with the folders above it.
+    fn csv_at(dir: &Path, name: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap_or(dir)).expect("create the source folder");
+        std::fs::write(&path, b"a,b\n1,2\n").expect("write the source");
+        path
+    }
+
+    /// The set that dropping `paths` freezes, through the real intake: [`registered`] always names a folder as
+    /// the dropped root.
+    fn dropped(paths: Vec<PathBuf>) -> RegisteredSet {
+        let (cancel, on_scan) = (CancellationToken::new(), Channel::new(|_| Ok(())));
+        let instance = InstanceId::mint();
+        ingest(paths, IntakeOrigin::Drop, &cancel, &on_scan, instance)
+            .registrable
+            .expect("§1.3: the dropped CSV files are one set")
+    }
+
+    /// Converts `set` and checks that "Open folder" opens `folder`: the path C9 hands the system, the line the
+    /// summary shows for it, and a folder on disk. Returns the run's summary and its real paths.
+    async fn run_and_expect_folder(
+        set: &RegisteredSet,
+        destination: ResolvedDestination,
+        divert_root: &Path,
+        folder: &Path,
+    ) -> (RunResult, RunResultPaths) {
+        let d = deps();
+        let (channel, _events) = capture_channel();
+        let run_id = run_with_token(
+            &d,
+            set,
+            RerunDecision::FreshCopy,
+            divert_root,
+            &channel,
+            CancellationToken::new(),
+            destination,
+        )
+        .await;
+        let result = d.results.get(run_id).expect("the summary is retained");
+        let paths = d.results.current_paths().expect("the paths are retained");
+        assert_eq!(paths.common_root, folder, "the path C9 hands the system");
+        assert_eq!(result.common_root_display, folder.to_string_lossy());
+        assert!(folder.is_dir(), "a folder browse opens a folder");
+        let mut named = set.frozen.item_paths.values().map(|file| &file.raw_path);
+        assert_eq!(paths.dropped.first(), named.next());
+        (result, paths)
+    }
+
+    // Whatever becomes of a run, "Open folder" can mark one of them (§7.7.1). Each press that waits keeps a copy, so
+    // fifty do.
+    #[tokio::test]
+    async fn a_run_keeps_the_first_fifty_dropped_files() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let one = vec![csv_at(dir.path(), "one/a.csv")];
+        let many = (10..61).map(|n| csv_at(dir.path(), &format!("many/{n}.csv")));
+        let many: Vec<PathBuf> = many.collect();
+        let (go, stopped) = (CancellationToken::new(), CancellationToken::new());
+        stopped.cancel();
+        let (fresh, skip) = (RerunDecision::FreshCopy, RerunDecision::Skip);
+        let d = deps();
+        let (channel, _events) = capture_channel();
+        for (files, rerun, token, totals, kept) in [
+            (&one, fresh, go.clone(), (1, 0, 0), 1),
+            (&one, skip, go, (0, 1, 0), 1),
+            (&many, fresh, stopped, (0, 0, 51), 50),
+        ] {
+            let set = dropped(files.clone());
+            let beside = ResolvedDestination::BesideSource;
+            let run = run_with_token(&d, &set, rerun, dir.path(), &channel, token, beside).await;
+            let seen = d.results.get(run).expect("the summary is retained").totals;
+            assert_eq!((seen.succeeded, seen.skipped, seen.cancelled), totals);
+            let paths = d.results.current_paths().expect("the paths are retained");
+            assert_eq!(paths.dropped, files[..kept]);
+        }
+    }
+
+    #[tokio::test]
+    async fn open_folder_opens_the_common_root_of_what_was_dropped() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return; // the crate root lies in the OS temp folder, where every result diverts
+        };
+        let file = |name: &str| csv_at(dir.path(), name);
+        let folder = |name: &str| dir.path().join(name);
+        file("folder/a.csv");
+        file("deep/x/a.csv");
+        file("Kunden.app/x/a.csv");
+        for (drop, name, converted) in [
+            (vec![file("one/a.csv")], "one", 1),
+            (vec![file("twice/a.csv"), file("twice/a.csv")], "twice", 1),
+            (vec![file("two/a.csv"), file("two/b.csv")], "two", 2),
+            (vec![file("far/x/a.csv"), file("far/y/b.csv")], "far", 2),
+            (vec![folder("folder")], "folder", 1),
+            (vec![folder("deep")], "deep", 1),
+            // Typed with `..`: one folder is two texts then, and a name can hide behind it.
+            (vec![file("up/x/a.csv"), file("up/x/../b.csv")], "up", 2),
+            (vec![file("y/x/../../z/a.csv"), file("z/b.csv")], "z", 2),
+            (vec![file("back/x/../a.csv")], "back", 1),
+            (vec![folder("Kunden.app/x/..")], "Kunden.app", 1),
+        ] {
+            let (set, opened) = (dropped(drop), folder(name));
+            let beside = ResolvedDestination::BesideSource;
+            let (result, _) = run_and_expect_folder(&set, beside, dir.path(), &opened).await;
+            assert_eq!(result.totals.succeeded, converted, "{name}");
+        }
+    }
+
+    // The walk then names the folder itself as what it could not read.
+    #[tokio::test]
+    async fn open_folder_opens_a_dropped_folder_whose_listing_broke_off() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let source = csv_at(dir.path(), "folder/a.csv");
+        let folder = dir.path().join("folder");
+        let (detected, _, size_bytes) = detect_candidate(&source);
+        let candidate = DetectedCandidate {
+            raw_path: source,
+            detected,
+            size_bytes,
+            rel_path_display: Some("a.csv".to_owned()),
+        };
+        let unread = WalkSkip {
+            path: folder.clone(),
+            reason: SkipReason::Unreadable,
+        };
+        let snapshot = freeze_snapshot(vec![candidate], vec![unread], vec![folder.clone()])
+            .expect("no exhaustion");
+        let set = group(snapshot, InstanceId::mint(), SliceHints::default())
+            .registrable
+            .expect("one CSV is one set");
+        let beside = ResolvedDestination::BesideSource;
+        let (result, _) = run_and_expect_folder(&set, beside, dir.path(), &folder).await;
+        assert_eq!((result.totals.succeeded, result.totals.skipped), (1, 1));
+    }
+
+    // Nothing on disk says any more that what was dropped is a file.
+    #[tokio::test]
+    async fn open_folder_opens_the_folder_of_a_file_that_is_gone_by_its_turn() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let file = csv_at(dir.path(), "a.csv");
+        let set = dropped(vec![file.clone()]);
+        std::fs::remove_file(file).expect("the source goes away after the drop");
+        let beside = ResolvedDestination::BesideSource;
+        let (result, _) = run_and_expect_folder(&set, beside, dir.path(), dir.path()).await;
+        assert_eq!(result.totals.failed, 1);
+    }
+
+    // The chosen folder gets the sub-folders below the common root: a lone file must not bring its own along.
+    #[tokio::test]
+    async fn open_folder_opens_the_chosen_folder_with_a_lone_files_result_directly_in_it() {
+        let (Some(dir), Some(chosen)) = (non_ephemeral_source_dir(), non_ephemeral_source_dir())
+        else {
+            return;
+        };
+        let set = dropped(vec![csv_at(dir.path(), "x/a.csv")]);
+        let destination = ResolvedDestination::ChosenRoot(chosen.path().to_path_buf());
+        run_and_expect_folder(&set, destination, dir.path(), chosen.path()).await;
+        assert!(chosen.path().join("a.tsv").is_file());
+    }
+
+    // §2.7.2: a source in the OS temp folder diverts on every system, like one in a write-protected folder.
+    #[tokio::test]
+    async fn a_diverted_lone_file_opens_its_own_folder_and_the_saved_to_folder() {
+        let Some(saved_to) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let dir = tempfile::tempdir().expect("a folder the OS may purge");
+        let set = dropped(vec![csv_at(dir.path(), "a.csv")]);
+        let beside = ResolvedDestination::BesideSource;
+        let (_, paths) = run_and_expect_folder(&set, beside, saved_to.path(), dir.path()).await;
+        assert_eq!(paths.divert_root.as_deref(), Some(saved_to.path()));
+        assert!(saved_to.path().join("a.tsv").is_file());
+    }
+
+    // Not the resolved folder: on a Windows network drive that would be a `\\?\UNC\` path.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn open_folder_opens_the_linked_folder_a_lone_file_was_dropped_from() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        csv_at(dir.path(), "real/a.csv");
+        let linked = dir.path().join("linked");
+        std::os::unix::fs::symlink(dir.path().join("real"), &linked).expect("link the folder");
+        let set = dropped(vec![linked.join("a.csv")]);
+        let beside = ResolvedDestination::BesideSource;
+        run_and_expect_folder(&set, beside, dir.path(), &linked).await;
+    }
+
+    // ─── A path from a terminal or a script, with `..` in it (§1.1) ──
+
+    // `convertia a.csv ../b.csv`, typed in `x`, and `convertia ../c.csv`.
+    #[tokio::test]
+    async fn typed_files_come_to_their_place_in_the_chosen_folder() {
+        let (Some(dir), Some(chosen)) = (non_ephemeral_source_dir(), non_ephemeral_source_dir())
+        else {
+            return;
+        };
+        for (typed, results) in [
+            (vec!["x/a.csv", "x/../b.csv"], vec!["x/a.tsv", "b.tsv"]),
+            (vec!["x/../c.csv"], vec!["c.tsv"]),
+        ] {
+            let typed = typed.iter().map(|name| csv_at(dir.path(), name)).collect();
+            let set = dropped(typed);
+            let destination = ResolvedDestination::ChosenRoot(chosen.path().to_path_buf());
+            run_and_expect_folder(&set, destination, dir.path(), chosen.path()).await;
+            for result in results {
+                assert!(chosen.path().join(result).is_file(), "{result}");
+            }
+        }
+    }
+
+    // `C:a.csv`, typed on Windows without its backslash, lies in the folder one stands in on that drive. Elsewhere the
+    // same without the letter. The tests run in src-tauri.
+    #[tokio::test]
+    async fn open_folder_opens_the_folder_of_a_path_that_does_not_begin_at_the_root() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let (whole, within) = (dir.path().to_path_buf(), dir.path().join("Kunden"));
+        for name in ["a.csv", "b.csv", "Kunden/c.csv"] {
+            csv_at(&whole, name);
+        }
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let letter = here
+            .components()
+            .filter(|part| matches!(part, Component::Prefix(_)));
+        let below = whole.strip_prefix(here).expect("it lies in src-tauri");
+        let typed = letter.collect::<PathBuf>().join(below);
+        for (files, folder) in [
+            (vec![typed.join("a.csv")], &whole),
+            (vec![typed.join("a.csv"), typed.join("b.csv")], &whole),
+            (vec![typed.join("Kunden")], &within),
+        ] {
+            let set = dropped(files);
+            let beside = ResolvedDestination::BesideSource;
+            run_and_expect_folder(&set, beside, &whole, folder).await;
+        }
+    }
+
+    /// Two folders with files in them, and links between the two: `here/link` leads to the folder `there/deep`,
+    /// `here/again` to that link, `here/link.csv` to a file, `linked` to the folder `there` and `there/inner` to
+    /// `there/deep`. Returns the real path of `dir`, in which they lie.
+    #[cfg(unix)]
+    fn linked_folders(dir: &Path) -> PathBuf {
+        let base = dir.canonicalize().expect("the real path");
+        for name in [
+            "here/a.csv",
+            "here/x/y/a.csv",
+            "there/a.csv",
+            "there/deep/a.csv",
+            "there/Kunden/a.csv",
+            "there/Kunden/b.csv",
+            "there/z/b.csv",
+        ] {
+            csv_at(&base, name);
+        }
+        for (link, to) in [
+            ("here/link", "../there/deep"),
+            ("here/again", "link"),
+            ("here/link.csv", "../there/a.csv"),
+            ("linked", "there"),
+            ("there/inner", "deep"),
+        ] {
+            std::os::unix::fs::symlink(to, base.join(link)).expect("lay the link");
+        }
+        base
+    }
+
+    // Behind a link the system goes up from where the link leads. The folder there keeps the typed names, as far as
+    // they lead to it: its neighbour has them too.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn open_folder_opens_the_folder_a_typed_path_leads_to() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let base = linked_folders(dir.path());
+        for (typed, folder) in [
+            (vec!["here/link/../Kunden"], "there/Kunden"),
+            (vec!["here/link/../Kunden/a.csv"], "there/Kunden"),
+            (
+                vec!["here/link/../Kunden/a.csv", "here/link/../Kunden/b.csv"],
+                "there/Kunden",
+            ),
+            (
+                vec!["linked/deep/../Kunden/a.csv", "linked/z/b.csv"],
+                "linked",
+            ),
+            (
+                vec!["linked/inner/../Kunden/a.csv", "linked/z/b.csv"],
+                "linked",
+            ),
+        ] {
+            let set = dropped(typed.iter().map(|name| base.join(name)).collect());
+            let beside = ResolvedDestination::BesideSource;
+            run_and_expect_folder(&set, beside, &base, &base.join(folder)).await;
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_typed_path_is_taken_as_the_system_reads_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let base = linked_folders(dir.path());
+        let above_the_root = format!("/../..{}/here/x/../a.csv", base.display());
+        for (typed, taken) in [
+            ("here/x/../a.csv", "here/a.csv"),
+            ("here/x/y/../../a.csv", "here/a.csv"),
+            ("here/link/../a.csv", "there/a.csv"),
+            ("here/again/../a.csv", "there/a.csv"),
+            ("linked/inner/../a.csv", "linked/a.csv"),
+            ("here/x/../link/../../here/x/./../a.csv", "here/a.csv"),
+            (
+                "here/x/y/../../again/../../linked/deep/../a.csv",
+                "linked/a.csv",
+            ),
+            // A link at the end stays the link.
+            ("here/x/../link.csv", "here/link.csv"),
+            ("here/x/../link", "here/link"),
+            ("here/x/..", "here"),
+            ("here/x/./", "here/x"),
+            ("here/./x/y", "here/x/y"),
+            ("here/link/../", "there"),
+            ("linked/inner/..", "linked"),
+            (above_the_root.as_str(), "here/a.csv"),
+        ] {
+            let roots = dropped(vec![base.join(typed)]).frozen.roots;
+            let wanted = base.join(taken);
+            let text = roots.iter().map(|root| root.as_os_str());
+            assert!(text.eq([wanted.as_os_str()]), "{typed}: {roots:?}");
+        }
+    }
+
+    // Struck out of the text alone, most of these would name `here/a.csv`. It is there, and it is not what was typed.
+    #[cfg(unix)]
+    #[test]
+    fn where_the_system_finds_nothing_a_typed_path_fails_as_it_is() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = tempfile::tempdir().expect("a folder");
+        let base = linked_folders(dir.path());
+        let locked = base.join("here/locked");
+        std::fs::create_dir(&locked).expect("a folder nobody gets through");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).expect("lock");
+        symlink("gone", base.join("here/nowhere")).expect("a link that leads nowhere");
+        symlink("round", base.join("here/round")).expect("a link that leads to itself");
+        for name in [
+            "here/gone/../a.csv",
+            "here/a.csv/../a.csv",
+            "here/a.csv/.",
+            "here/nowhere/../a.csv",
+            "here/round/../a.csv",
+            "here/x/../gone/../a.csv",
+            "here/x/../a.csv/",
+            "here/link/../gone.csv",
+            "here/locked/../a.csv",
+        ] {
+            let typed = base.join(name);
+            if name.contains("locked") && typed.is_file() {
+                continue; // as root, for whom nothing is locked
+            }
+            let (cancel, on_scan) = (CancellationToken::new(), Channel::new(|_| Ok(())));
+            let (origin, instance) = (IntakeOrigin::LaunchArg, InstanceId::mint());
+            let taken = ingest(vec![typed.clone()], origin, &cancel, &on_scan, instance);
+            let text = typed.to_string_lossy();
+            assert!(
+                matches!(&taken.collected, CollectedSet::Empty { skipped }
+                    if skipped.iter().map(|skip| (&*skip.source_display, skip.reason))
+                        .eq([(&*text, SkipReason::Unreadable)])),
+                "{name}: {:?}",
+                taken.collected
+            );
+        }
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).expect("unlock");
+    }
+
+    // The system goes up from a folder that is deleted and still open, so it finds the file, but the path cannot be
+    // made whole: at the first `..`, or at the second. One error of the disk on the way leaves the same. Nothing that
+    // came with it is taken in either.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_cannot_be_made_whole_is_not_taken_in() {
+        use std::os::fd::AsRawFd;
+        let dir = tempfile::tempdir().expect("a folder");
+        let good = csv_at(dir.path(), "a.csv");
+        let deleted = dir.path().join("deleted");
+        std::fs::create_dir(&deleted).expect("a folder");
+        let open = std::fs::File::open(&deleted).expect("a handle on it");
+        std::fs::remove_dir(&deleted).expect("delete it");
+        let way = format!("proc/self/fd/{}/../a.csv", open.as_raw_fd());
+        for text in [format!("/{way}"), format!("/proc/../{way}")] {
+            let typed = PathBuf::from(&text);
+            assert!(typed.is_file(), "the system finds it");
+            for files in [vec![&typed], vec![&good, &typed], vec![&typed, &good]] {
+                let files = files.into_iter().cloned().collect();
+                let (cancel, on_scan) = (CancellationToken::new(), Channel::new(|_| Ok(())));
+                let (origin, instance) = (IntakeOrigin::LaunchArg, InstanceId::mint());
+                let taken = ingest(files, origin, &cancel, &on_scan, instance).collected;
+                assert!(
+                    matches!(&taken, CollectedSet::Empty { skipped }
+                        if matches!(&skipped[..], [skip] if skip.source_display == text)),
+                    "{text}: {taken:?}"
+                );
+            }
+        }
+    }
+
+    // Windows strikes `..` out of the text before it looks, so nothing has to lie there.
+    #[cfg(windows)]
+    #[test]
+    fn a_typed_path_is_taken_as_windows_reads_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let file = csv_at(dir.path(), "a.csv");
+        let set = dropped(vec![dir.path().join("gone/../a.csv")]);
+        assert_eq!(set.frozen.roots, [file]);
+    }
+
+    // `convertia .`, compared as text: two paths are equal also when one of them has it.
+    #[test]
+    fn a_folder_typed_as_a_dot_is_named_without_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        csv_at(dir.path(), "a.csv");
+        let roots = dropped(vec![dir.path().join(".")]).frozen.roots;
+        let text: Vec<&OsStr> = roots.iter().map(|root| root.as_os_str()).collect();
+        assert_eq!(text, [dir.path().as_os_str()]);
+    }
+
+    // Compared as text: two paths are equal also when one has a separator too many.
+    #[test]
+    fn every_other_path_is_taken_byte_for_byte() {
+        let dir = tempfile::tempdir().expect("a folder");
+        csv_at(dir.path(), "x/a.csv");
+        csv_at(dir.path(), "x/.a.csv");
+        csv_at(dir.path(), "..x/a..csv");
+        let stays = |name: &OsStr| {
+            let mut typed = dir.path().as_os_str().to_owned();
+            typed.push(name);
+            let roots = dropped(vec![PathBuf::from(&typed)]).frozen.roots;
+            let text = roots.iter().map(|root| root.as_os_str());
+            assert!(text.eq([typed.as_os_str()]), "{typed:?}: {roots:?}");
+        };
+        for name in ["/x//a.csv", "/x/", "/..x//a..csv", "/x//.a.csv"] {
+            stays(OsStr::new(name));
+        }
+        // One that is no text. The other systems' disks do not take such a name.
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let name = dir.path().join(OsStr::from_bytes(b"x/\xff.csv"));
+            std::fs::write(name, b"a,b\n1,2\n").expect("a name that is no text");
+            stays(OsStr::from_bytes(b"/x//\xff.csv"));
+        }
     }
 
     // ─── P4.9: the §3.2.1 two-shape plan resolution (encode_invocation_from_plan) ──
