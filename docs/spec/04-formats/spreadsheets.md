@@ -295,9 +295,9 @@ items — see §1.7 / §2.6).
   - **It wraps its cell** otherwise. *Shown* gets one, for the cell would show its
     marks, or two if a doubled `"` stands in it, for only who knows quoting writes one.
     If an edge stands in it, the cell would fall apart with all it holds: for this cell
-    *torn* gets one for each edge, counted as for *back*, and never fewer than two. No
-    number of kept marks outweighs that, and neither do as many cells back: those can be
-    the lines of one damaged text.
+    *torn* gets one for each edge, counted as for *back* but with every `"` as text, and
+    never fewer than two. No number of kept marks outweighs that, and neither do as many
+    cells back: those can be the lines of one damaged text.
 
   A complete RFC-4180 file holds no `"` that wraps nothing, so it is always read as one.
 

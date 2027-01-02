@@ -1929,7 +1929,7 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
     // The reader skips a byte order mark that is still there, so a mark behind it opens a cell.
     let text = text.trim_start_matches('\u{feff}');
     let edges = ['\r', '\n', separator];
-    let blank = |sign: char| sign == '"' || (sign.is_whitespace() && !edges.contains(&sign));
+    let blank = |sign: char| sign.is_whitespace() && !edges.contains(&sign);
     let cell = |text: &'a str| text.split(edges).next().unwrap_or_default().trim();
     let separators = |line: &str| line.matches(separator).count();
     let mut lines = text.split(['\r', '\n']);
@@ -1959,17 +1959,20 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
             let (until, behind) = next.unwrap_or_default();
             rest = behind;
             let inside = held.get(..held.len() - rest.len()).unwrap_or_default();
-            // As many cells end between the two marks. An edge with nothing but white space and marks between it and
-            // the one before it ends none: an empty cell, also as `""`, or line is no loss, and CR LF is one end.
+            let text_follows = !cell(rest).is_empty();
+            let lone = text_follows || next.is_none();
+            // As many cells end between the two marks. An edge with nothing but white space between it and the one
+            // before it ends none: an empty cell or line is no loss, and CR LF is one end. Nor is a cell of marks alone,
+            // like `""`, where a lone mark takes it. In a wrapped text it counts: there the marks are text.
             let ends = inside.match_indices(edges).take_while(|_| !stop());
             let cells = ends
                 .filter(|&(at, _)| {
                     let before = inside.get(..at).unwrap_or_default();
-                    !before.trim_end_matches(blank).ends_with(edges)
+                    let empty = |sign: char| blank(sign) || (lone && sign == '"');
+                    !before.trim_end_matches(empty).ends_with(edges)
                 })
                 .count();
-            let text_follows = !cell(rest).is_empty();
-            if text_follows || next.is_none() {
+            if lone {
                 // It wraps nothing. The cell keeps its mark, unless one stands at its end, too: a program that wraps
                 // every text may have left those inside as they were.
                 back += cells;
@@ -5473,6 +5476,10 @@ mod transform_tests {
             (false, r#"title;no/"A";1/"B";2/"C";3/"D;/;/;/"#),
             (false, r#"title;no/"A";1/"B";2/"C";3/"D;4/ ; / ; /"#),
             (false, r#"title;no/"A";1/"B";2/"C";3/"D;4/"";""/"";""/"#),
+            // White space is what Unicode calls so.
+            (false, "a;b/\"A\";1/\"B\";2/\"C\";3/\"D;4/\t;\u{a0}/"),
+            // In a wrapped text a cell of marks alone counts: with ditto marks it is as large as the hurt one below it.
+            (false, r#"a;b/1;"x/y;""/z;"""/2;"p/q;r/s;t"./"#),
             // The mark that closes a lone one opens no cell of its own.
             (false, r#"a;b/"x ""y""";1/"z ""y""";2/"v;"w/3;4/5;6/7;8/"#),
             // A mark in the first row matters where it opens a cell; an empty line is no row.
