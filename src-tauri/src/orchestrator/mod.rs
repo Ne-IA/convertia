@@ -50,7 +50,7 @@ use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{BuildHasher, Hash, Hasher};
-use std::path::{Component, Path, PathBuf};
+use std::path::{is_separator, Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -2528,7 +2528,7 @@ pub(crate) async fn run_conversion(
     // open-folder side.
     let common_root = common_ancestor(&frozen.frozen, &destination);
     let source_root = source_common_root(&frozen.frozen.roots);
-    // Fifty: "Open folder" asks the disk for no more (§7.7.3), and each press that waits keeps a copy of them.
+    // Fifty: "Open folder" asks the disk for no more (§7.7.1), and each press that waits keeps a copy of them.
     let files = frozen.frozen.item_paths.values().take(50);
     let dropped_files: Vec<PathBuf> = files.map(|file| file.raw_path.clone()).collect();
     let probe_name = move || crate::run::PublishTemp::probe_name(instance);
@@ -2892,8 +2892,8 @@ pub struct RunResultPaths {
     /// Each cleanup-incomplete item's REAL residue `PathBuf` (§2.6.4), keyed by `ItemId` — the C9
     /// `OpenTarget::Residue(item)` reveal target.
     pub item_residues: BTreeMap<ItemId, PathBuf>,
-    /// The first fifty dropped files, as they were named. Where nothing was made in a folder one of them is marked in
-    /// it, so that its own window comes up (§7.7.1). No target names one, so none is ever opened (§7.7.3).
+    /// The first fifty dropped files, as they were named. Where nothing was made in a folder, macOS marks one of them
+    /// in it, so that its own window comes up (§7.7.1). No target names one, so none is ever opened (§7.7.3).
     pub dropped: Vec<PathBuf>,
 }
 
@@ -3705,9 +3705,13 @@ pub fn ingest(
     // origin funnels uniformly since P3.78). [Build-Session-Entscheidung: P3.49]
     let _ = origin;
 
-    // From here on each path begins at the root and holds no `..`, save one the system refuses: the walk fails on it.
-    let read = |path: PathBuf| as_the_system_reads_it(&path).unwrap_or(path);
-    let paths: Vec<PathBuf> = paths.into_iter().map(read).collect();
+    // From here on each path begins at the root and holds neither a `.` nor a `..`. One that cannot be made so is a
+    // root that cannot be read: nothing is taken in, as when the walk finds one.
+    let read = |path: PathBuf| as_the_system_reads_it(&path).map_err(|_| path);
+    let paths: Vec<PathBuf> = match paths.into_iter().map(read).collect() {
+        Ok(paths) => paths,
+        Err(root) => return fatal_root_ingest_result(root, instance),
+    };
 
     // Step 1 (§1.1, P2.64): the recursive walk. A tripped C13 token → discard the partial, not-yet-frozen set
     // (the §0.6 zero-collection `Empty`, §1.1); a fatal walk-root (the dropped root itself gone/unreadable) →
@@ -3719,7 +3723,7 @@ pub fn ingest(
     } = match walk_intake_roots(&paths, cancel) {
         Ok(walk) => walk,
         Err(WalkAbort::Cancelled) => return empty_ingest_result(),
-        Err(WalkAbort::FatalRoot(fatal)) => return fatal_root_ingest_result(fatal, instance),
+        Err(WalkAbort::FatalRoot(fatal)) => return fatal_root_ingest_result(fatal.root, instance),
     };
 
     // Step 2 (§1.2, P3.26–P3.29): detect each walked file → a `DetectedCandidate`, polling the ingest cancel
@@ -3761,18 +3765,21 @@ pub fn ingest(
     group(snapshot, instance, hints.unwrap_or_default())
 }
 
-/// `path` from the root on and without a `..`. A terminal or a script can hand over another one, and it must not go on
-/// into the run: the common root compares texts (§2.7.1), an opener that reads the text can go another way than the
-/// system, and no folder is shown whose path does not begin at the root (§7.7.3).
+/// `path` from the root on and without a `.` or a `..`. A terminal or a script can hand over another one, and it must
+/// not go on into the run: the common root compares texts (§2.7.1), an opener that reads the text can go another way
+/// than the system, and no folder is shown whose path does not begin at the root (§7.7.3).
 ///
 /// Behind an ordinary folder `..` leads to the one that stands before it in the path, so there the text alone would do.
 /// From a link the system goes up from where the link leads. So the disk is asked each time, and the folder it names
 /// keeps the typed names as far as they lead there, for the paths beside it have them too. Windows strikes `..` out of
-/// the text itself, and for `C:a.csv` it knows the folder one stands in on that drive: `absolute` is its own call for
-/// both. Where the system finds nothing at the path this is an error and the path stays as it is: what the rest of the
-/// text names is not what was typed.
-fn as_the_system_reads_it(path: &Path) -> std::io::Result<PathBuf> {
-    if path.is_absolute() && !path.components().any(|part| part == Component::ParentDir) {
+/// the text itself, and for `C:a.csv` it knows the folder the app stands in on that drive, at a second start that of
+/// the app already open: `absolute` is its own call for both. Where the system finds nothing at the path, or the disk
+/// fails on the way, this is an error: what the rest of the text names is not what was typed.
+pub(crate) fn as_the_system_reads_it(path: &Path) -> std::io::Result<PathBuf> {
+    // Looked for in the text: the components of a path leave a `.` out.
+    let text = path.to_string_lossy();
+    let mut parts = text.split(is_separator);
+    if path.is_absolute() && !parts.any(|part| part == "." || part == "..") {
         return Ok(path.to_path_buf());
     }
     path.symlink_metadata()?;
@@ -3803,15 +3810,14 @@ fn empty_ingest_result() -> IngestResult {
     }
 }
 
-/// §1.1 fatal-walk-root projection (P3.49): the dropped root itself was gone/unreadable, so the walk sank the
-/// ingest before any candidate was collected (`walk_intake_roots` abandons any earlier roots). Per §1.1
+/// §1.1 fatal-walk-root projection (P3.49): the dropped root itself was gone/unreadable or could not be made whole
+/// ([`as_the_system_reads_it`]), so nothing was collected (`walk_intake_roots` abandons any earlier roots). Per §1.1
 /// "intake-time unreadable = Skipped", the root is frozen as a single Unreadable skip → the §1.3
 /// `Empty { skipped: [root] }` view, so the reason is surfaced rather than dropped (SSOT *Fail clearly*). The
 /// gone-vs-denied `ReadFailure` nuance collapses to `SkipReason::Unreadable` (the `SkippedItem` model carries
 /// no `ReadFailure` slot — the same collapse the per-item `record_unreadable` makes).
 /// [Build-Session-Entscheidung: P3.49]
-fn fatal_root_ingest_result(fatal: FatalWalkRoot, instance: InstanceId) -> IngestResult {
-    let FatalWalkRoot { root, cause: _ } = fatal;
+fn fatal_root_ingest_result(root: PathBuf, instance: InstanceId) -> IngestResult {
     let root_skip = WalkSkip {
         path: root.clone(),
         reason: SkipReason::Unreadable,
@@ -12210,6 +12216,8 @@ mod run_conversion_tests {
             ("here/x/../link.csv", "here/link.csv"),
             ("here/x/../link", "here/link"),
             ("here/x/..", "here"),
+            ("here/x/./", "here/x"),
+            ("here/./x/y", "here/x/y"),
             ("here/link/../", "there"),
             ("linked/inner/..", "linked"),
             (above_the_root.as_str(), "here/a.csv"),
@@ -12236,6 +12244,7 @@ mod run_conversion_tests {
         for name in [
             "here/gone/../a.csv",
             "here/a.csv/../a.csv",
+            "here/a.csv/.",
             "here/nowhere/../a.csv",
             "here/round/../a.csv",
             "here/x/../gone/../a.csv",
@@ -12262,6 +12271,37 @@ mod run_conversion_tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).expect("unlock");
     }
 
+    // The system goes up from a folder that is deleted and still open, so it finds the file, but the path cannot be
+    // made whole: at the first `..`, or at the second. One error of the disk on the way leaves the same. Nothing that
+    // came with it is taken in either.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_cannot_be_made_whole_is_not_taken_in() {
+        use std::os::fd::AsRawFd;
+        let dir = tempfile::tempdir().expect("a folder");
+        let good = csv_at(dir.path(), "a.csv");
+        let deleted = dir.path().join("deleted");
+        std::fs::create_dir(&deleted).expect("a folder");
+        let open = std::fs::File::open(&deleted).expect("a handle on it");
+        std::fs::remove_dir(&deleted).expect("delete it");
+        let way = format!("proc/self/fd/{}/../a.csv", open.as_raw_fd());
+        for text in [format!("/{way}"), format!("/proc/../{way}")] {
+            let typed = PathBuf::from(&text);
+            assert!(typed.is_file(), "the system finds it");
+            for files in [vec![&typed], vec![&good, &typed], vec![&typed, &good]] {
+                let files = files.into_iter().cloned().collect();
+                let (cancel, on_scan) = (CancellationToken::new(), Channel::new(|_| Ok(())));
+                let (origin, instance) = (IntakeOrigin::LaunchArg, InstanceId::mint());
+                let taken = ingest(files, origin, &cancel, &on_scan, instance).collected;
+                assert!(
+                    matches!(&taken, CollectedSet::Empty { skipped }
+                        if matches!(&skipped[..], [skip] if skip.source_display == text)),
+                    "{text}: {taken:?}"
+                );
+            }
+        }
+    }
+
     // Windows strikes `..` out of the text before it looks, so nothing has to lie there.
     #[cfg(windows)]
     #[test]
@@ -12272,11 +12312,22 @@ mod run_conversion_tests {
         assert_eq!(set.frozen.roots, [file]);
     }
 
+    // `convertia .`, compared as text: two paths are equal also when one of them has it.
+    #[test]
+    fn a_folder_typed_as_a_dot_is_named_without_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        csv_at(dir.path(), "a.csv");
+        let roots = dropped(vec![dir.path().join(".")]).frozen.roots;
+        let text: Vec<&OsStr> = roots.iter().map(|root| root.as_os_str()).collect();
+        assert_eq!(text, [dir.path().as_os_str()]);
+    }
+
     // Compared as text: two paths are equal also when one has a separator too many.
     #[test]
-    fn a_path_without_dot_dot_is_taken_byte_for_byte() {
+    fn every_other_path_is_taken_byte_for_byte() {
         let dir = tempfile::tempdir().expect("a folder");
         csv_at(dir.path(), "x/a.csv");
+        csv_at(dir.path(), "x/.a.csv");
         csv_at(dir.path(), "..x/a..csv");
         let stays = |name: &OsStr| {
             let mut typed = dir.path().as_os_str().to_owned();
@@ -12285,7 +12336,7 @@ mod run_conversion_tests {
             let text = roots.iter().map(|root| root.as_os_str());
             assert!(text.eq([typed.as_os_str()]), "{typed:?}: {roots:?}");
         };
-        for name in ["/x//a.csv", "/x/./a.csv", "/x/", "/..x/a..csv"] {
+        for name in ["/x//a.csv", "/x/", "/..x//a..csv", "/x//.a.csv"] {
             stays(OsStr::new(name));
         }
         // One that is no text. The other systems' disks do not take such a name.

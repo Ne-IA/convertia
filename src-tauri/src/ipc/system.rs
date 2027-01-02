@@ -24,7 +24,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::domain::OpenTarget;
 use crate::engines::{AppInfo, EngineHealth};
 use crate::isolation::reveal_in_finder;
-use crate::orchestrator::{RunResultPaths, RunResultStore};
+use crate::orchestrator::{as_the_system_reads_it, RunResultPaths, RunResultStore};
 use crate::outcome::{ConversionErrorKind, IpcError};
 
 /// **C9 `open_path`** (§0.4.1) — the DoD "one-click open-folder / open-file" action: reveal or open a recorded
@@ -190,8 +190,7 @@ pub(crate) enum OpenerOp {
 // fires and a leftover lint-expectation would be UNFULFILLED under -D warnings. The removed attribute line is
 // G70's token-scan FP over a production attribute removal, not a suppressed test assertion.
 pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -> Option<OpenerOp> {
-    // What may be marked in a folder of the run: a new file, or else a dropped one.
-    let files = paths.item_outputs.values().chain(&paths.dropped);
+    let files = may_be_marked(paths, OS);
     match target {
         // Folder browse: a run ROOT (§7.7.1). DivertRoot resolves only on a split-output run (§2.7.3) — else
         // the §7.7.3 refusal.
@@ -204,6 +203,15 @@ pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -
         // does not resolve.
         OpenTarget::Residue(id) => Some(mark(paths.item_residues.get(id)?.clone(), OS)),
     }
+}
+
+/// What may be marked in a folder of the run: what was made, and on macOS, where nothing was, a dropped file. What is
+/// marked is selected: in Finder the next Return renames it, elsewhere the next Enter can start it, and what was
+/// dropped can be a stranger's program. So without a result the folder itself is marked there, in the window above.
+fn may_be_marked<'a>(paths: &'a RunResultPaths, os: &str) -> impl Iterator<Item = &'a PathBuf> {
+    let made = paths.item_outputs.values();
+    let dropped = (os == "macos").then_some(&paths.dropped);
+    made.chain(dropped.into_iter().flatten())
 }
 
 /// How something is marked in the file manager. On macOS a program of its own asks Finder: the plugin does it inside
@@ -228,7 +236,13 @@ fn show_folder<'a>(
     files: impl IntoIterator<Item = &'a PathBuf>,
     os: &str,
 ) -> Option<OpenerOp> {
-    if !folder.is_absolute() || !folder.is_dir() {
+    if !folder.is_absolute() {
+        return None;
+    }
+    // No dropped path holds a `..` (§1.1). The Downloads folder can, as it stands in the person's settings (§2.7.3),
+    // and an opener that reads the text can go another way there than the system.
+    let folder = &as_the_system_reads_it(folder).ok()?;
+    if !folder.is_dir() {
         return None;
     }
     if opens_only_as_a_folder(folder, os) {
@@ -503,8 +517,7 @@ mod c9_contract {
     #[tokio::test]
     async fn the_look_and_the_call_leave_the_runtime_free() {
         let waits = || tokio::runtime::Handle::current().block_on(async {});
-        // Two thread ids that differ do not say that neither is a worker: a task of its own on another runtime
-        // passed. [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3]
+        // Two thread ids that differ would not say it: a task of its own runs on a worker as well, on another one.
         let look = move || {
             waits();
             Ok(OpenerOp::OpenPath(PathBuf::from("/a")))
@@ -516,8 +529,6 @@ mod c9_contract {
         assert_eq!(off_the_runtime(look, call).await, Ok(()));
     }
 
-    // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] the two tests of the way before went with it: on
-    // macOS a program of its own marks now, `macos_alone_marks_with_a_program_of_its_own` below.
     #[tokio::test]
     async fn a_refusal_a_failed_call_and_a_panic_all_come_back_as_the_error() {
         let found = || Ok(OpenerOp::OpenPath(PathBuf::from("/a")));
@@ -527,8 +538,6 @@ mod c9_contract {
         let refused = off_the_runtime(refuses, opens).await;
         assert_eq!(refused, Err(open_error("refused")));
         let failed = Err(open_error("Could not open the requested location."));
-        // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.3] a call that fails gives `None` now: what the
-        // error behind it says was never read.
         assert_eq!(off_the_runtime(found, |_op| None).await, failed);
         assert_eq!(off_the_runtime(breaks, opens).await, failed);
     }
@@ -800,8 +809,6 @@ mod c9_resolution {
         for file in ["b.tsv", "deeper/still/c.tsv", elsewhere] {
             std::fs::write(folder.join(file), b"x").expect("a file");
         }
-        // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] what is marked is handed over as it was
-        // dropped, and no longer as the disk spells it.
         for (names, marked) in [
             (&["b.tsv"][..], "b.tsv"),
             (&["gone.tsv", "b.tsv"], "b.tsv"),
@@ -812,8 +819,8 @@ mod c9_resolution {
         ] {
             let results: Vec<PathBuf> = names.iter().map(|name| folder.join(name)).collect();
             let shown = |os| show_folder(&folder, &results, os).expect("the folder is there");
-            // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] Linux is not asked here any more: it opens
-            // no path with a backslash, and a real one on Windows has them. The table of names below holds Linux.
+            // Linux is not asked here: it opens no path with a backslash, and a real one on Windows has them. The
+            // table of names below holds Linux.
             let opened = OpenerOp::OpenPath(folder.clone());
             assert_eq!(shown("windows"), opened, "{names:?}");
             let marked = OpenerOp::RevealInFinder(folder.join(marked));
@@ -839,37 +846,48 @@ mod c9_resolution {
     }
 
     // Nothing was made there: after "Skip", when every file failed or was cancelled, or when the results went
-    // elsewhere. Marked is every folder on macOS, and on Linux one with a line break in its name.
+    // elsewhere. Marked is every folder on macOS, and on Linux one with a tab in its name or an `AppRun` in it.
     #[cfg(unix)]
     #[test]
-    fn where_nothing_was_made_the_first_dropped_file_is_marked() {
+    fn where_nothing_was_made_macos_alone_marks_a_dropped_file() {
         let dir = tempfile::tempdir().expect("a folder");
-        let folder = dir.path().join("a\nb");
+        let folder = dir.path().join("a\tb");
         std::fs::create_dir_all(folder.join("deeper")).expect("folders");
-        for file in ["a.csv", "b.tsv", "deeper/c.csv"] {
+        for file in ["AppRun", "a.csv", "b.tsv", "deeper/c.tsv"] {
             std::fs::write(folder.join(file), b"x").expect("a file");
         }
+        std::os::unix::fs::symlink("deeper", folder.join("link")).expect("the link");
         let in_it = |names: &[&str]| -> Vec<PathBuf> {
             names.iter().map(|name| folder.join(name)).collect()
         };
-        for (made, dropped, marked) in [
-            (&["b.tsv"][..], &["a.csv"][..], "b.tsv"),
-            (&[], &["a.csv"], "a.csv"),
-            (&["/elsewhere/a.tsv"], &["a.csv"], "a.csv"),
-            (&["gone.tsv"], &["a.csv"], "a.csv"),
-            (&[], &["deeper/c.csv", "a.csv"], "deeper"),
-            (&[], &["gone.csv", "a.csv"], "a.csv"),
-            (&[], &["gone.csv"], ""),
+        for (made, dropped, on_macos, on_linux) in [
+            (&["b.tsv"][..], &["AppRun"][..], "b.tsv", "b.tsv"),
+            (&[], &["AppRun", "a.csv"], "AppRun", ""),
+            // Nobody can write there, so the copy went to Downloads.
+            (&["/Downloads/a.tsv"], &["AppRun"], "AppRun", ""),
+            // What was made is gone, or the way to it became a link after the run.
+            (&["gone.tsv"], &["AppRun"], "AppRun", ""),
+            (&["link/c.tsv"], &["AppRun"], "link", ""),
+            (&[], &["deeper/c.csv", "a.csv"], "deeper", ""),
+            (&[], &["gone.csv", "a.csv"], "a.csv", ""),
+            (&[], &["gone.csv"], "", ""),
             // A chosen folder: what was dropped lies elsewhere.
-            (&[], &["/elsewhere/a.csv"], ""),
+            (&[], &["/elsewhere/a.csv"], "", ""),
         ] {
             let paths = RunResultPaths {
                 item_outputs: (0..).map(ItemId::from_index).zip(in_it(made)).collect(),
                 dropped: in_it(dropped),
                 ..paths_with(&[], folder.to_str().expect("text"), None, &[])
             };
+            let by = |os| show_folder(&folder, may_be_marked(&paths, os), os);
+            for (os, marked) in [("macos", on_macos), ("linux", on_linux)] {
+                let wanted = Some(mark(folder.join(marked), os));
+                assert_eq!(by(os), wanted, "{made:?} {dropped:?} on {os}");
+            }
+            // Windows marks a folder whose path is no text, and there Enter can start a program too.
+            assert!(may_be_marked(&paths, "windows").eq(paths.item_outputs.values()));
             let shown = resolve_open_target(&OpenTarget::CommonRoot, &paths);
-            let wanted = Some(mark(folder.join(marked), OS));
+            let wanted = by(OS);
             assert_eq!(shown, wanted, "{made:?} {dropped:?}");
         }
     }
@@ -958,7 +976,6 @@ mod c9_resolution {
         std::fs::write(real.join("b.tsv"), b"x").expect("a file");
         std::os::unix::fs::symlink(&real, &link).expect("the link");
         let real = real.canonicalize().expect("as a run records it");
-        // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] handed over as it was dropped, as above.
         let result = [&real, &link].map(|folder| folder.join("b.tsv"));
         for (results, marked) in [(&result[..1], "b.tsv"), (&result[1..], "b.tsv"), (&[], "")] {
             let marked = OpenerOp::RevealInFinder(link.join(marked));
@@ -994,6 +1011,48 @@ mod c9_resolution {
                 assert_eq!(show_folder(nothing, &[], os), None, "{nothing:?} on {os}");
             }
         }
+    }
+
+    // The Downloads folder can stand with a `..` in the person's settings (§2.7.3).
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_with_dot_dot_in_its_path_is_shown_as_the_system_reads_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        for name in [
+            "here/Kunden.app/deeper",
+            "here/Kunden",
+            "there/deep",
+            "there/Kunden",
+        ] {
+            std::fs::create_dir_all(dir.path().join(name)).expect("a folder");
+        }
+        let link = dir.path().join("here/link");
+        std::os::unix::fs::symlink("../there/deep", link).expect("the link");
+        let shown = |name| {
+            let folder = dir.path().join(name);
+            ["linux", "macos", "windows"].map(|os| show_folder(&folder, &[], os))
+        };
+        for (written, folder) in [
+            ("here/Kunden.app/deeper/..", "here/Kunden.app"),
+            ("here/link/../Kunden", "there/Kunden"),
+        ] {
+            assert_eq!(shown(written), shown(folder), "{written}");
+        }
+    }
+
+    // The system goes up from a folder that is deleted and still open. The path of that cannot be made whole.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_whose_path_cannot_be_made_whole_is_not_shown() {
+        use std::os::fd::AsRawFd;
+        let dir = tempfile::tempdir().expect("a folder");
+        let deleted = dir.path().join("deleted");
+        std::fs::create_dir(&deleted).expect("a folder");
+        let open = std::fs::File::open(&deleted).expect("a handle on it");
+        std::fs::remove_dir(&deleted).expect("delete it");
+        let path = PathBuf::from(format!("/proc/self/fd/{}/..", open.as_raw_fd()));
+        assert!(path.is_dir(), "the system finds it");
+        assert_eq!(show_folder(&path, &[], "linux"), None);
     }
 
     #[test]
@@ -1073,7 +1132,6 @@ mod c9_resolution {
             (OpenTarget::CommonRoot, &out),
             (OpenTarget::DivertRoot, &dl),
         ] {
-            // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] handed over as it was dropped, as above.
             let shown = if cfg!(target_os = "macos") {
                 OpenerOp::RevealInFinder(dir.path().to_path_buf())
             } else {

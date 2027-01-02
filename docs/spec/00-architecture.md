@@ -499,7 +499,7 @@ strings, §0.6) **plus its off-wire path table** — the per-item real output
 `PathBuf`s, the real common/divert roots and any residue paths — which C9
 `open_path` resolves its `OpenTarget` against (§7.7.3): the wire carries only
 display strings, so the openable REAL paths live here and nowhere else. The table also
-keeps the first fifty dropped files. No target names them: they are only ever marked
+keeps the first fifty dropped files. No target names them, and macOS alone marks one
 (§7.7.1). "The cancellation token is dropped on `RunFinished`" (above) drops only the
 *token*, **not** the `RunResult` — the result outlives the token for re-fetch.
 
@@ -1904,7 +1904,7 @@ Notes / deliberate exclusions:
   command execution.
 - **`opener` is NOT a WebView grant `[DECIDED]`.** C9 (open folder / open file) and
   C10 (open project page) are ConvertIA's own typed IPC commands; their Rust handlers
-  call the opener plugin's `OpenerExt` (reveal / open-path / open-url) **internally**.
+  call the opener plugin's `OpenerExt` (reveal / open-path / open-url, §7.7.1) **internally**.
   A Rust-internal `OpenerExt` call is not capability-gated, so the manifest carries
   **no `opener:allow-*` permission**. The authoritative gate is Rust-side: C9 resolves
   the requested `OpenTarget` id against the core-held `RunResultStore` — the current

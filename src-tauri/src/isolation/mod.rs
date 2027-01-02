@@ -921,7 +921,6 @@ mod confined_spawn_tests {
             let path = Path::new("/a").join(std::ffi::OsStr::from_bytes(name));
             let open = finder(&path).expect("an absolute path");
             let told: Vec<_> = open.get_args().skip(1).collect();
-            // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] `--` stands before the path now.
             assert_eq!(told, [std::ffi::OsStr::new("--"), path.as_os_str()]);
         }
     }

@@ -1142,7 +1142,7 @@ Every `OpenTarget` variant maps to a concrete resolution + `OpenerExt` call (the
 
 | C9 `OpenTarget` / C10 | Resolves to (`RunResultStore`, §1.12) | `OpenerExt` method (Rust, called internally) | Used by |
 |-----------|-----------|-----------|---------|
-| **`OpenTarget::CommonRoot`** | the run's recorded `common_root` (the beside-source root, §2.7) | folder browse (§7.7.3). Windows: `app.opener().reveal_item_in_dir(..)` (JS API name `revealItemInDir`) where a single subject output exists to highlight (Explorer `/select,`), else `open_path(dir, None)` (JS API name `openPath`) on the root itself. Linux: the plain folder-open (no reliable cross-distro select), its path with a separator at the end, which some openers take for nothing but a folder. macOS: a reveal (`open -R`, below) of what in the root leads to the first output that is still there, or else to the first dropped file, so that the root's own window comes up in Finder, and of the root itself when neither lies in it or the first fifty are gone; opening would start a folder that is a program package. Windows and Linux take the way of macOS for a path that is no text, Linux also for one with a control character or a backslash, which an opener script may read as something else, for a folder that GNUstep's opener takes for a program by the ending of its name, and for one with an `AppRun` in it, which some of its file managers take for a program, or when the disk cannot say that there is none; they reveal no link in it, for on Linux the plugin would bring the folder of its target. When the root itself is a link there and nothing in it is left to reveal, the window above its target comes. **The primary "Open folder" affordance** (§5.3 OpenActions) — safer than a file launch (nothing is executed, §7.7.3). | C9 → "Open folder" / "Open source folder" (§5.3) |
+| **`OpenTarget::CommonRoot`** | the run's recorded `common_root` (the beside-source root, §2.7) | folder browse (§7.7.3). Windows: `app.opener().reveal_item_in_dir(..)` (JS API name `revealItemInDir`) where a single subject output exists to highlight (Explorer `/select,`), else `open_path(dir, None)` (JS API name `openPath`) on the root itself. Linux: the plain folder-open (no reliable cross-distro select), its path with a separator at the end, which some openers take for nothing but a folder. macOS: a reveal (`open -R`, below) of what in the root leads to the first output that is still there, or else to the first dropped file, so that the root's own window comes up in Finder, and of the root itself when neither lies in it or the first fifty are gone; opening would start a folder that is a program package. Windows and Linux take the way of macOS for a path that is no text, Linux also for one with a control character or a backslash, which an opener script may read as something else, for a folder that GNUstep's opener takes for a program by the ending of its name, and for one with an `AppRun` in it, which some of its file managers take for a program, or when the disk cannot say that there is none; they reveal no dropped file (§7.7.3), and no link in it, for on Linux the plugin would bring the folder of its target. When the root itself is a link there and nothing in it is left to reveal, the window above its target comes. **The primary "Open folder" affordance** (§5.3 OpenActions) — safer than a file launch (nothing is executed, §7.7.3). | C9 → "Open folder" / "Open source folder" (§5.3) |
 | **`OpenTarget::DivertRoot`** | the run's recorded `divert_root` (present only for a split-output batch, §1.12) | the same folder browse on the divert root | C9 → "Open saved-to folder" (§5.3) |
 | **`OpenTarget::Item(ItemId)`** | that item's recorded OUTPUT file | `app.opener().open_path(path, None)` (JS API name `openPath`) — opens the converted **file** in the OS default app for its type (single-output "Open file") | C9 → "Open file" (§5.3) |
 | **`OpenTarget::Residue(ItemId)`** | that item's recorded cleanup-residue location (§2.6.4) | `app.opener().reveal_item_in_dir(residue)`, on macOS `open -R` (below) — reveal only, never a launch | C9 → the "reveal residue" link (§5.3 ResultSummary) |
@@ -1233,17 +1233,22 @@ is security-relevant (§0.11 maps this threat to §7.7). Constraints:
     sources*** — this is a folder *browse*, **no handler is executed on any file**
     (the OS just shows the directory, with an output highlighted where the reveal API
     supports it), so it cannot launch a source. For the two roots the core sees to that
-    itself: right before the call it looks whether a folder still lies there and refuses
-    when none does, and it hands nothing to an opener that could start it as a program or
-    misread its path (§7.7.1). What remains is the time until the file manager itself has
-    looked: what takes the folder's place in it, or makes the folder a program, is still
-    opened, on Windows and on Linux. Look and call run on a blocking thread
-    (`spawn_blocking`, as C4 does), and only the folder and what lies directly in it are
-    asked for: on a drive that has stopped answering only a press for what lies there waits,
-    or for a folder in which the first output, or without one the first dropped file, lies on
-    that drive, mounted there or behind a link, unless 512 of them wait at once. The resolution
-    rule therefore admits a *root / residue location* for the browse targets and an *output file*
-    for the file-launch target; it does **not** treat the source-containing root as forbidden.
+    itself: right before the call it makes the path whole as §1.1 does, for the Downloads
+    folder can stand with a `..` in the person's settings (§2.7.3), looks whether a folder
+    still lies there and refuses when one of the two fails, and it hands nothing to an opener
+    that could start it as a program or misread its path (§7.7.1). Where a folder is only
+    revealed, macOS selects an output in it or else a dropped file, and there the next Return
+    renames it. Elsewhere the next Enter can start what is selected, and what was dropped can
+    be a stranger's program: there it is an output or the folder itself. What remains is the
+    time until the file manager itself has looked: what takes the folder's place in it, or
+    makes the folder a program, is still opened, on Windows and on Linux. Look and call run on
+    a blocking thread (`spawn_blocking`, as C4 does), and only the folder and what lies directly
+    in it are asked for: on a drive that has stopped answering only a press for what lies there
+    waits, or for a folder in which the first output, or on macOS without one the first dropped
+    file, lies on that drive, mounted there or behind a link, unless 512 of them wait at once.
+    The resolution rule therefore admits a *root / residue location* for the browse targets and
+    an *output file* for the file-launch target; it does **not** treat the source-containing
+    root as forbidden.
     "Never a source" means **no source file is ever handed to a default app**, not
     "the folder holding sources is never browsable".
 - **It hands off to the OS default app** (we do not pick the program, except the
