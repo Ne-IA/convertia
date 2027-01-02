@@ -105,7 +105,7 @@ options for the producer (page orientation, fit-to-width, sheet selection).
   — only a real spreadsheet engine can parse `.xlsx`/`.ods` zip+XML or write a
   styled workbook.
 - The **`CSV ↔ TSV`** pair (text-in, text-out, no workbook) is owned by the
-  **native** engine: it is a single-pass encoding-normalise + delimiter-swap that
+  **native** engine: it is an encoding-normalise + delimiter-swap that
   does not need a 300 MB office process, is faster, and never risks LO's
   number/date *auto-recognition* mangling values (e.g. turning `0123` into `123`,
   or `3/4` into a date — the classic CSV-through-a-spreadsheet data-corruption
@@ -263,21 +263,33 @@ items — see §1.7 / §2.6).
   — **is** a record and is preserved; a leading `=`/`+`/`-`/`@` cell is **not**
   auto-executed as a formula on import (CSV-injection-safe: imported as text unless
   the user opts into formula evaluation, which v1 does **not** expose).
-- **A `"` that wraps nothing:** a `"` at the start of a cell opens a quoted cell
-  (RFC-4180). Not every program knows that, and its `"5 inch` would take the rows below
-  it into that cell. So a file is read without quoting when every row has as many cells
-  as the first, no cell of the first row begins with a `"`, and that puts more cells
-  right than it spoils:
-  - A `"` wraps nothing where text follows the next `"` that is not doubled, or where
-    there is none. Put right are its own cell and every cell that RFC-4180 would take into
-    it.
-  - Spoiled are the wrapped cells that hold a doubled `"`, for they show their marks.
-  - Such a `"` can come from quoting, too: from a program that wraps every text and forgets
-    to double the marks inside, or from a file that broke off inside a wrapped cell. It
-    surely does not where text follows the next `"` and the cell does not end with a `"`.
-    As long as no cell of the file is like that, the own cells of these marks do not count
-    as put right. Every wrapped cell then counts as spoiled, unless marks open a cell in at
-    most every second row.
+- **A `"` that wraps nothing:** a `"` at the start of a cell opens a quoted cell, and the
+  next `"` that is not doubled closes it (RFC-4180). Not every program knows that, and its
+  `"5 inch` would take the rows below it into that cell. So the engine looks over the whole
+  text first. It reads the file without quoting, every line a row and every `"` a sign like
+  any other, when all of this holds (CR LF, LF and CR end a line, and empty lines are passed
+  over):
+  - No cell of the first line begins with a `"`.
+  - Every line holds as many separators as the first, those inside of marks included.
+  - It does no more harm than good. Counted in cells, *back* + *kept* is at least 1 and at
+    least *torn* + *shown*, and *back* alone is at least *torn*: no number of kept marks
+    outweighs a cell that is torn.
+
+  The four are counted at each cell that begins with a `"`, in the order in which an
+  RFC-4180 reader comes to them: behind a closing `"` it goes on at the next separator or
+  line end. White space at the end of a text is left aside, and CR LF is one line end.
+  - **It wraps nothing** where more than white space stands between the closing `"` and the
+    next separator or line end, or where no `"` closes the cell. Each separator and each
+    line end between the two marks, or from the opening one down to the end of the file,
+    adds one to *back*: a cell that comes back into its place. Where something closes the
+    cell, it adds one to *kept*, for it keeps its mark, unless what stands between the
+    opening `"` and the first separator or line end behind it ends with a `"`: a program
+    that wraps every text puts one there, too, and may have left the marks inside as they
+    were. If the closing `"` is the first sign of a cell that ends with a `"` as well, that
+    cell adds one to *shown*.
+  - **It wraps its cell** otherwise, and the cell would show its marks: one more *shown*, or
+    two if a doubled `"` stands in it, for only who knows quoting writes one. If a separator
+    or a line end stands in it, it would be torn as well: two more *torn*.
 
   A complete RFC-4180 file holds no `"` that wraps nothing, so it is always read as one.
 

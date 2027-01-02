@@ -219,7 +219,7 @@
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
   > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
-  > Its first half is in, the lone `"` (§04/spreadsheets.md *CSV*, *A `"` that wraps nothing*); the separator is left.
+  > Its first half is in, the lone `"` (§04/spreadsheets.md *CSV*, *A `"` that wraps nothing*); the separator is left. With it belongs a lone `"` in lines 3 to 20 behind a cell that holds a comma (`12,50`): it tips the choice to the comma, and every cell is torn.
 - [x] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
   > Done when: both themes have no contrast error, measured with the real colours.
 - [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
@@ -234,16 +234,16 @@
   > `check-sast` asks for pandoc's `--sandbox` only once P7.25 is ticked: that row wakes with this box (protected file).
 - [ ] **P4.120** [RUST] Keep the rows below a lone `"` where nothing yet tells it from one that wraps · §3.5.6 §04/spreadsheets.md#csv-comma-separated-values-plain-delimited-text · G31
   needs: P4.109
-  > Done when: real files have been counted for each kind below, those that people have keep every row and every mark, and a complete RFC-4180 file still comes out as it was written.
-  > Weight 1, cells are lost. Today the rows below such a mark go into its cell without a word in a list with headings or rows of different length, beside a cell that is wrapped because a separator or a line break stands in it, and in a file that holds more cells with doubled marks than the mark takes (such a cell could be unwrapped while the rest is read without quoting: its doubled marks prove it).
-  > So they do in the last rows of a list in which most texts stand in marks, where a cell further down ends in an inch mark (`24"`), and for about half of the ditto marks.
-  > Only the marks are lost in the very last cell of a file without a last line end, and in cells like `"A" or "B"` and `"Faust"` where no other cell shows that the file knows no quoting.
-- [ ] **P4.121** [RUST] Convert a large table in time, and hear a Cancel, when one cell holds the rest of it · §3.5.6 §1.7 · G31
-  > Done when: in the release build a table of 1 GB with one open `"` and rows of different length takes no longer than others of its size, and a Cancel in the middle of it ends it within a second.
-  > Weight 3: it blocks the user, but only a large file of this kind does it. A stranger can make one on purpose.
-  > Seen in the release build on Linux: 40 MB take 3 s and 150 MB 45 s, for the time grows with the square of that cell. A Cancel after one second shows "Cancelling…" for 43 more, and then the file comes out as converted.
-  > 600 MB end after the 120 s of §0.9 with "This file took too long to convert and was stopped.", and behind that the work goes on.
-  > Why: the writer of the `csv` crate looks through all that is left of the cell each time its 8 kB are full, and the engine asks for a cancel between two rows alone.
+  > Done when: this list of parts keeps its four rows and both marks, `Part,Size,Price` / `Pipe,"5 inch,1` / `Rod,6",2` / `Bolt,M8,3`; real files have been counted for every other kind below, and those that people have keep each row and each mark; a complete RFC-4180 file still comes out as it was written.
+  > Weight 1, cells are lost without a word. In that list an RFC-4180 reader takes the mark in front and the one at the end for a pair: three rows come out, and with 200 others between the two still three.
+  > So the rows below a lone `"` go into its cell in a list with headings or with rows of different length: one last row cut short is enough, or one cell that is wrapped for a separator in it (`"red, long"`), for its line is longer than the others. They do under a name in the first row that begins with a `"`, and wherever more cells stand in marks than the lone one takes, as in most lists of quotations and with most ditto marks.
+  > Tried for the list of parts: a wrapped cell over two line ends or more in an even table, taken for two lone marks. It brings the 200 rows back, not the four, but it tears every proper list whose texts hold a heading and then one comma in each line. Of 7,030 real files it touched one, and that was a proper one.
+  > Only the marks are lost in the very last cell of a file without a last line end, in cells like `"A" or "B"`, and in `"Faust"` where no other cell shows that the file knows no quoting (weight 4).
+  > A table with a lone `"` in its first row, or in the second before the last cell, is declined when it is dropped (weight 3), unless a later one closes it within the first 4 KB. So are some tables with several of them in the first 20 lines.
+  > The window never says how it read a file. That every line was taken for a row, and every mark for a sign, is something a person could judge at a glance.
+- [ ] **P4.121** [RUST] Hear a Cancel while one cell holds the rest of a large table · §3.5.6 §1.7 · G31
+  > Done when: in the release build a Cancel at any moment of such a table of 1 GB ends it within a second, and no new file is left.
+  > Weight 4: the pass asks between two rows alone, so the one cell is read and written to its end first. Seen in the release build on Linux with 600 MB, 4 s in all: for two seconds a Cancel is heard at once, in the look (§3.5.6). Behind that it is not, and a second later the file comes out as converted.
 - [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
   needs: P4.112
   > Done when: the multiset of items is the same before and after, every test is green, and a further program adds one line where the programs meet. Only a test that reads a source file by its name changes: it is pointed to the new one.
@@ -253,6 +253,7 @@
   > The file of the second computer changes §2.6.3, §2.7.2, §2.14.1 and §2.14.3 in the open: a lock that is absent here does not mean dead.
   > Listed so far, each seen in the built app unless its line says otherwise:
   > Sentences that do not fit the number of files: "All 0 files converted." after "Skip", "All 1 files converted.", "None of the 1 files could be converted.", "You already converted these" when that holds for two of four, and "the rest were not started" when the one file had been started. They change §2.8.2, §5.2 row 6 and §5.6(f) in the open.
+  > A table of one column is refused, "Couldn't tell what this file is", for it holds no separator. §04/spreadsheets.md *Delimiter detection policy* wants it so; a list of names is a table to a person.
   > A start that is refused takes the files with it, so a second "Convert" is refused too.
   > The window is told of the end of a run before the core has kept its result and let go of the run (read in the sources).
   > A screen stays scrolled as the one before it was: after a long list the heading of the result and a failed file at its top are out of sight, and everything in the window says "Done".
@@ -809,6 +810,7 @@
   > The delivered screen-prefixed `strings/ui.ts` keys stand (`summary_open_folder`, `summary_open_source_folder`, `summary_open_saved_to_folder`, `summary_saved_to_connector`); this box adds `summary_open_file` for the single-output "Open file" button.
   > The Ctrl/⌘+Shift+F and Ctrl/⌘+Shift+Enter Summary chords are P4.70.3's state-keyed gate, which fires this box's C9 handlers.
   > In: a file skipped as already converted (§2.5) whose copy had gone to the divert folder. Today nothing says where that copy lies, and "Open folder" means the folder of the source.
+  > In: with six files "Open folder" and "Convert more" lie below the edge of the window (seen in the built app). They stay in sight, whatever the list does.
 - [ ] **P4.69** [UI,RUST] Build the error / edge-state copy framework (ResultSummary + CommandError + AppFaultNotice rendering §2.8/§2.13.3 strings verbatim, residue path) · §2.8 §2.13.3 §5.7 §5.3 §5.2 §5.8 §1.12 §0.6 · G57 G33a
   needs: P4.50, P2.12, P2.19, P3.56, P3.59, P3.60, P3.68, P4.72, P4.65
   > Delta over the P3.59 ResultSummary and the P3.60 fault screens: the §5.3 CommandError slot in every state its rule names (About's is P8.9's), the DestinationBar up-front-fail `Note`, `ItemResult.lossy` and its render, and the results-list windowing. Everything else carries forward, never re-authored.

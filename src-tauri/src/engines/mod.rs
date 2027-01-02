@@ -1767,7 +1767,7 @@ const PROGRESS_CHANNEL_CAPACITY: usize = 16;
 /// boundary** — the same granularity as the progress tick. On a `true` poll the pass stops mid-stream and
 /// returns [`TransformStatus::Cancelled`]; the caller drops the partial `out_tmp` (deleted on drop, §3.2.2)
 /// and reports `Cancelled` with no §2.1 publish. A completed pass returns [`TransformStatus::Completed`].
-/// The look before the pass polls too, at every 1,024th mark or line. Below one chunk neither of them does.
+/// The look before the pass polls too, at every 1,024th step ([`knows_no_quoting`]). Below one chunk neither does.
 pub fn csv_tsv_transform(
     source: &Path,
     target: CsvTsvTarget,
@@ -1813,7 +1813,7 @@ pub(crate) fn transform_bytes(
     };
 
     // One look over the text comes first: does the file know quoting at all? It asks for a Cancel at every 1,024th
-    // mark or line, and below one chunk not at all, like the pass. After a Cancel its answer is worth nothing.
+    // step, and below one chunk not at all, like the pass. After a Cancel its answer is worth nothing.
     let (mut asked, mut cancelled) = (0_usize, false);
     let quoting = !knows_no_quoting(&text, char::from(source_delimiter), &mut || {
         asked += 1;
@@ -1840,6 +1840,8 @@ pub(crate) fn transform_bytes(
         .terminator(csv::Terminator::Any(b'\n'))
         .quote_style(csv::QuoteStyle::Necessary)
         .flexible(true)
+        // It grows with the text, so that the time does no more than that, whatever stands in it.
+        .buffer_capacity((text.len() / 64).max(8192))
         .from_writer(out);
 
     // §1.7/§1.11 self-reported progress (P3.43): emit `bytes_processed / source_size` each time the reader
@@ -1916,11 +1918,13 @@ const fn delimiter_byte(delimiter: Delimiter) -> u8 {
 
 /// Did whoever wrote `text` know no quoting? Then a `"` at the start of a cell wraps nothing (`"5 inch`), and the
 /// RFC-4180 reader would take the rows below it into that cell, without an error. Read without quoting, a cell that
-/// somebody did wrap shows its marks. So that has to put more cells right than it spoils: spreadsheets.md, *CSV*,
-/// *A `"` that wraps nothing*. A complete RFC-4180 file never falls under it.
+/// somebody did wrap shows its marks, and falls apart where a separator or a line end stands in it. So the look weighs
+/// one against the other, as spreadsheets.md has it (*CSV*, *A `"` that wraps nothing*). A complete RFC-4180 file never
+/// falls under it.
 ///
-/// The text is a stranger's: nothing is copied, and the work grows with its size alone. At every mark and every line
-/// `stop` is asked. Once it has said yes it says so again, as a Cancel does, and the answer is worth nothing.
+/// The text is a stranger's: nothing is copied, and the work grows with its size alone. At every mark, every line and
+/// every separator or line end inside of marks `stop` is asked. Once it has said yes it says so again, as a Cancel
+/// does, and the answer is worth nothing.
 fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() -> bool) -> bool {
     // The reader skips a byte order mark that is still there, so a mark behind it opens a cell.
     let text = text.trim_start_matches('\u{feff}');
@@ -1932,8 +1936,9 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
     if head.split(separator).any(|name| name.starts_with('"')) {
         return false;
     }
-    let (mut lone, mut taken, mut wrapped, mut doubled) = (0, 0, 0, 0);
-    let (mut sure, mut rest) = (false, text);
+    // Cells that come back into their place or fall apart, cells that keep their marks or show them.
+    let (mut back, mut torn, mut kept, mut shown) = (0, 0, 0, 0);
+    let mut rest = text;
     while let Some((before, held)) = rest.split_once('"') {
         if stop() {
             return false;
@@ -1949,35 +1954,37 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
                 }
                 (next, twice) = (more.split_once('"'), true);
             }
-            let behind = next.unwrap_or_default().1;
-            let text_follows = !cell(behind).is_empty();
+            // The reader goes on behind it, and so does the look.
+            let (until, behind) = next.unwrap_or_default();
+            rest = behind;
+            let inside = held.get(..held.len() - rest.len()).unwrap_or_default();
+            // As many cells end between the two marks; CR LF is one end.
+            let ends = inside.match_indices(edges).take_while(|_| !stop());
+            let cells = ends
+                .filter(|&(at, _)| !inside.get(at..).unwrap_or_default().starts_with("\r\n"))
+                .count();
+            let text_follows = !cell(rest).is_empty();
             if text_follows || next.is_none() {
-                // It wraps nothing. RFC-4180 takes every cell down to the next mark into its own; CR LF is one edge.
-                lone += 1;
-                let inside = held.get(..held.len() - behind.len()).unwrap_or_default();
-                for line in inside.split_inclusive('\n').take_while(|_| !stop()) {
-                    taken += line.matches(edges).count() - usize::from(line.ends_with("\r\n"));
-                }
-                // Sure: whoever wraps a text puts a mark at its end, too.
-                sure |= text_follows && !cell(held).ends_with('"');
+                // It wraps nothing. The cell keeps its mark, unless one stands at its end, too: a program that wraps
+                // every text may have left those inside as they were.
+                back += cells;
+                kept += usize::from(text_follows && !cell(held).ends_with('"'));
+                // The next mark may be the first one of a wrapped cell.
+                shown += usize::from(until.ends_with(edges) && cell(rest).ends_with('"'));
             } else {
-                wrapped += 1;
-                doubled += usize::from(twice);
-                rest = behind;
+                // Only who knows quoting doubles a mark: such a cell counts twice.
+                torn += 2 * usize::from(cells > 0);
+                shown += 1 + usize::from(twice);
             }
         }
     }
-    // Without a sure mark a program may have wrapped every text and left the marks inside as they were. Then the cell
-    // of a lone one is spoiled either way, and every wrapped cell would show its marks.
-    let put_right = if sure { lone + taken } else { taken };
-    let (mut rows, width) = (1, separators(head));
-    // The lines below the first row come last: a file without a lone mark is through before they are counted.
-    put_right > doubled
-        && lines.all(|line| {
-            rows += usize::from(!line.is_empty());
-            !stop() && (line.is_empty() || separators(line) == width)
-        })
-        && (sure || put_right > wrapped || 2 * (lone + wrapped) <= rows)
+    // Marks never outweigh a cell that falls apart. The lines come last: a file without a lone mark is through before
+    // they are counted.
+    let width = separators(head);
+    back + kept > 0
+        && back >= torn
+        && back + kept >= torn + shown
+        && lines.all(|line| !stop() && (line.is_empty() || separators(line) == width))
 }
 
 // ─── §3.5.6 CSV-injection literal-preservation rule — the G31/G32 reader-side check (P3.42) ─────────────
@@ -5412,6 +5419,13 @@ mod transform_tests {
             assert_eq!(rows.len(), 532, "{separator:?}: every line is a row");
             assert_eq!(rows[31], ["pipe", "\"5 inch", "10"], "{separator:?}");
             assert_eq!(rows, by_separators_alone(&text, separator));
+
+            // One row of another length, however far down, and the file is read by RFC-4180 as before.
+            let text = format!("{text}\nnut{separator}1{separator}2{separator}3\n");
+            assert_eq!(
+                converted(&text, separator),
+                by_rfc4180(text.as_bytes(), separator as u8)
+            );
         }
     }
 
@@ -5419,30 +5433,34 @@ mod transform_tests {
     fn a_mark_at_the_start_of_a_cell_wraps_it_or_not_as_the_rule_says() {
         // `/` ends a line. True: the marks are signs like any other. False: as an RFC-4180 reader has it.
         for (knows_no_quoting, table) in [
-            // Nothing closes the mark.
+            // Nothing closes the mark: every cell down to the end comes back.
             (true, r#"part;size/pipe;3/"inch;5/nut;4/"#),
             (true, r#"part;size/pipe;3/nut;"5 inch/"#),
             (true, r#"part;size/pipe;3/"inch;""/nut;4/"#),
-            // Text follows the next mark, and the cell does not end with one itself: a sure mark, nobody wraps every text.
-            (true, r#"title;no/"A;1/"B";2/"C";3/"D";4/"E";5/"#),
-            (true, r#"title;no/"A" by B;1/"C";2/"D";3/"#),
-            // It does: then it may be wrapped, by a program that wraps every text and forgets to double the marks inside.
+            (false, r#"part;size/pipe;3/nut;"5 inc"#),
+            // Text follows the next mark: two cells come back and one keeps its mark, against those that show theirs.
+            (true, r#"title;no/"A;1/"B";2/"C";3/"D";4/"#),
+            (false, r#"title;no/"A;1/"B";2/"C";3/"D";4/"E";5/"#),
+            (true, r#"title;no/"A;1/"B" by C;2/"D";3/"E";4/"F";5/"#),
+            (true, r#"title;no/"A;1/B 24" by "C";2/"D";3/"E";4/"F";5/"#),
+            (true, r#"title;no/"A" by B;1/"C";2/"#),
+            (false, r#"title;no/"A" by B;1/"C";2/"D";3/"#),
+            // The cell ends with a mark, too: a program that wraps every text may have forgotten to double those inside.
             (false, r#"note;no/"say "hi" to";1/Ann;2/Bob;3/"#),
-            (false, r#"title;no/"A" or "B" ;1/"C";2/"#),
-            // Without a sure mark all wrapped cells count, unless marks open a cell in at most every second row.
-            (true, r#"part;no/"A";1/"B";2/C;3/D;4/"5 inch;5/"#),
-            (false, r#"part;no/"A";1/"B";2/C;3/"5 inch;4/"#),
-            (true, r#"part;no/"A";1/"B";2/"5 inch;3/C;4/"#),
-            // Cells that hold a doubled mark are wrapped for certain: they count always.
-            (true, r#"part;no/pipe;1/"inch;2/"say ""hi""";3/"#),
+            (false, r#"title;no/"A" or "B" ;1/C;2/"#),
+            // A wrapped cell counts twice with a doubled mark in it. One that goes over a line end would fall apart: that
+            // counts as two cells more, and no number of kept marks outweighs it.
             (false, r#"part;no/"A" by B;1/"say ""hi""" ;2/"#),
-            // A mark in the first row matters where it opens a cell.
+            (true, r#"name;town/Ann;"8 Oak/Salem; OR"/b;1/"inch;2/c;3"#),
+            (false, r#"name;town/Ann;"8 Oak/Salem; OR"/B;"9 Elm/Ulm; D"#),
+            (false, r#"a;b/1;"2/3;4"/"A" b;5/"C" d;6/"E" f;7/"G" h;8/"#),
+            // The mark that closes a lone one opens no cell of its own.
+            (false, r#"a;b/"x ""y""";1/"z ""y""";2/"v;"w/3;4/5;6/7;8/"#),
+            // A mark in the first row matters where it opens a cell; an empty line is no row.
             (true, r#"part;size in "/pipe;3/"inch;5/nut;4/"#),
             (false, r#"part;"size"/pipe;3/"inch;5/nut;4/"#),
+            (true, r#"/part;size//pipe;3/"inch;5/nut;4/"#),
             (false, r#"part;size/pipe;3/"inch;5/nut;4;x/"#),
-            // The file broke off inside of a wrapped cell; the second one comes from a program that wraps every text.
-            (false, r#"part;size/pipe;3/nut;"5 inc"#),
-            (false, r#"no;part/1;"pipe"/2;"nut"/3;"cap"/4;"say/5;hi"#),
             // Properly wrapped: white space or the end of the file behind it, marks behind separators inside.
             (false, r#"part;size/"pipe" ;3/nut;4/"#),
             (false, r#"a;b;c/1;2;3/4;"5;6""#),
@@ -5463,6 +5481,31 @@ mod transform_tests {
                 let expected = if knows_no_quoting { signs } else { wraps };
                 assert_eq!(converted(&table, ';'), expected, "{table:?}");
             }
+        }
+    }
+
+    /// Proper lists of thirty rows, and what may happen to one: a line written under it by hand, a mark that nobody
+    /// closes, an end in the middle of a cell. Read without quoting the addresses would fall apart and the names show
+    /// their marks.
+    #[test]
+    fn one_loose_mark_takes_no_proper_list_apart() {
+        let address = |n| format!("Ann {n},\"{n} Oak St\nSalem, OR {n}\"\n");
+        let name = |n| format!("{n},\"Ann Lee\"\n");
+        let addresses: String = (1..=30).map(address).collect();
+        let names: String = (1..=30).map(name).collect();
+        for (list, below) in [
+            (&addresses, ""),
+            (&addresses, "\"Bud\" Young,8 Oak St\n"),
+            (&addresses, "Bud Young,\"8 Oak St\n"),
+            (&addresses, "Bud Young,\"8 Oak St\nSalem, O"),
+            (&names, "31,\"Bud\" Young\n"),
+            (&names, "31,\"Bud Young\n"),
+            (&names, "31,\"Bud Young\"\u{1a}"),
+        ] {
+            let text = format!("a,b\n{list}{below}");
+            let rows = converted(&text, ',');
+            assert_eq!(rows[1..=30], by_rfc4180(list.as_bytes(), b','), "{below:?}");
+            assert_eq!(rows.len(), 31 + usize::from(!below.is_empty()), "{below:?}");
         }
     }
 
@@ -5578,11 +5621,12 @@ mod transform_tests {
         for (top, row, rows, questions) in [
             // From mark to mark.
             ("a;b\n", "1;\"2\"\n", 30_720, 30),
-            // Over the lines that a lone mark takes, then over all of them.
-            ("a;b\n1;2\n\"3;4\n", "5;6\n", 30_720, 60),
+            // Over the cells that a lone mark takes, then over all lines, whatever ends them.
+            ("a;b\n1;2\n\"3;4\n", "5;6\n", 30_720, 90),
+            ("a;b\r1;2\r\"3;4\r", "5;6\r", 30_720, 90),
             ("a;b\n1;2\n\"3;4\n", "5;6\n", 25_000, 0),
-            // Past doubled marks to the one that closes a cell, and over them again from mark to mark.
-            ("a;b\n1;2\n3;\"", "\"\"", 61_440, 180),
+            // Past doubled marks to the one that closes a cell.
+            ("a;b\n1;2\n3;\"", "\"\"", 61_440, 60),
         ] {
             let text = top.to_owned() + &row.repeat(rows);
             let (asked, in_the_look) = (Cell::new(0), Cell::new(None));
@@ -5606,6 +5650,25 @@ mod transform_tests {
             let heard = matches!(done, Ok(TransformStatus::Cancelled)) && out.is_empty();
             assert_eq!(heard, questions > 0, "{top:?}");
         }
+    }
+
+    #[test]
+    fn a_new_file_is_written_in_64_pieces_however_large_it_is() {
+        struct Pieces(usize);
+        impl Write for Pieces {
+            fn write(&mut self, piece: &[u8]) -> io::Result<usize> {
+                self.0 += 1;
+                Ok(piece.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let text = "a;b\n".repeat(500_000);
+        let (mut out, tsv) = (Pieces(0), CsvTsvTarget::Tsv);
+        let done = transform_bytes(text.as_bytes(), tsv, &mut out, &mut |_| {}, &mut || false);
+        assert!(matches!(done, Ok(TransformStatus::Completed)));
+        assert!((64..66).contains(&out.0), "{} pieces", out.0);
     }
 
     #[test]
