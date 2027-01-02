@@ -263,33 +263,38 @@ items — see §1.7 / §2.6).
   — **is** a record and is preserved; a leading `=`/`+`/`-`/`@` cell is **not**
   auto-executed as a formula on import (CSV-injection-safe: imported as text unless
   the user opts into formula evaluation, which v1 does **not** expose).
-- **A `"` that wraps nothing:** a `"` at the start of a cell opens a quoted cell, and the
-  next `"` that is not doubled closes it (RFC-4180). Not every program knows that, and its
-  `"5 inch` would take the rows below it into that cell. So the engine looks over the whole
-  text first. It reads the file without quoting, every line a row and every `"` a sign like
-  any other, when all of this holds (CR LF, LF and CR end a line, and empty lines are passed
-  over):
+- **A `"` that wraps nothing:** a `"` at the start of a cell opens a quoted cell, and
+  the next `"` that is not doubled closes it (RFC-4180). Not every program knows that,
+  and its `"5 inch` would take the rows below it into that cell. So the engine first
+  looks over the whole text, behind a byte order mark if there is one. It reads the file
+  without quoting, every line a row and every `"` a sign like any other, when all of
+  this holds (CR LF, LF and CR end a line, and a line without a single character is
+  passed over):
   - No cell of the first line begins with a `"`.
   - Every line holds as many separators as the first, those inside of marks included.
-  - It does no more harm than good. Counted in cells, *back* + *kept* is at least 1 and at
-    least *torn* + *shown*, and *back* alone is at least *torn*: no number of kept marks
-    outweighs a cell that is torn.
+  - It does no more harm than good. Counted in cells, *back* + *kept* is at least 1 and
+    at least *torn* + *shown*, and if *torn* is not 0, *back* alone is more than *torn*.
 
   The four are counted at each cell that begins with a `"`, in the order in which an
-  RFC-4180 reader comes to them: behind a closing `"` it goes on at the next separator or
-  line end. White space at the end of a text is left aside, and CR LF is one line end.
-  - **It wraps nothing** where more than white space stands between the closing `"` and the
-    next separator or line end, or where no `"` closes the cell. Each separator and each
-    line end between the two marks, or from the opening one down to the end of the file,
-    adds one to *back*: a cell that comes back into its place. Where something closes the
-    cell, it adds one to *kept*, for it keeps its mark, unless what stands between the
-    opening `"` and the first separator or line end behind it ends with a `"`: a program
-    that wraps every text puts one there, too, and may have left the marks inside as they
-    were. If the closing `"` is the first sign of a cell that ends with a `"` as well, that
-    cell adds one to *shown*.
-  - **It wraps its cell** otherwise, and the cell would show its marks: one more *shown*, or
-    two if a doubled `"` stands in it, for only who knows quoting writes one. If a separator
-    or a line end stands in it, it would be torn as well: two more *torn*.
+  RFC-4180 reader comes to them: behind a closing `"` it goes on at the next edge. An
+  *edge* is a separator or a line end. What *stands behind* a `"` goes up to the next
+  edge or the end of the file, without the white space at its end (Unicode's).
+  - **It wraps nothing** where something stands behind the closing `"`, or where no `"`
+    closes the cell. *Back* gets one for each edge between the two marks, or from the
+    opening one down to the end of the file, its last line end included: that many cells
+    would go into this one. An edge with nothing but white space between it and the one
+    before it adds none, so that an empty cell or line is no loss and CR LF is one.
+    *Kept* gets one where a `"` closes the cell, unless what stands behind the opening
+    `"` ends with a `"`, as a text does that a program has wrapped without doubling the
+    marks inside. *Shown* gets one if an edge stands right in front of the closing `"`
+    and what stands behind that one ends with a `"`: the cell that begins there looks
+    wrapped.
+  - **It wraps its cell** otherwise. *Shown* gets one, for the cell would show its
+    marks, or two if a doubled `"` stands in it, for only who knows quoting writes one.
+    If an edge stands in it, the cell would fall apart with all it holds: for this cell
+    *torn* gets one for each edge, counted as for *back*, and never fewer than two. No
+    number of kept marks outweighs that, and neither do as many cells back: those can be
+    the lines of one damaged text.
 
   A complete RFC-4180 file holds no `"` that wraps nothing, so it is always read as one.
 

@@ -1929,6 +1929,7 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
     // The reader skips a byte order mark that is still there, so a mark behind it opens a cell.
     let text = text.trim_start_matches('\u{feff}');
     let edges = ['\r', '\n', separator];
+    let blank = |sign: char| sign.is_whitespace() && !edges.contains(&sign);
     let cell = |text: &'a str| text.split(edges).next().unwrap_or_default().trim();
     let separators = |line: &str| line.matches(separator).count();
     let mut lines = text.split(['\r', '\n']);
@@ -1936,7 +1937,7 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
     if head.split(separator).any(|name| name.starts_with('"')) {
         return false;
     }
-    // Cells that come back into their place or fall apart, cells that keep their marks or show them.
+    // Counted in cells: what the lone marks take, what would fall apart, what keeps its mark and what shows its marks.
     let (mut back, mut torn, mut kept, mut shown) = (0, 0, 0, 0);
     let mut rest = text;
     while let Some((before, held)) = rest.split_once('"') {
@@ -1958,10 +1959,14 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
             let (until, behind) = next.unwrap_or_default();
             rest = behind;
             let inside = held.get(..held.len() - rest.len()).unwrap_or_default();
-            // As many cells end between the two marks; CR LF is one end.
+            // As many cells end between the two marks. An edge with nothing but white space between it and the one
+            // before it ends none: an empty cell or line is no loss, and CR LF is one end.
             let ends = inside.match_indices(edges).take_while(|_| !stop());
             let cells = ends
-                .filter(|&(at, _)| !inside.get(at..).unwrap_or_default().starts_with("\r\n"))
+                .filter(|&(at, _)| {
+                    let before = inside.get(..at).unwrap_or_default();
+                    !before.trim_end_matches(blank).ends_with(edges)
+                })
                 .count();
             let text_follows = !cell(rest).is_empty();
             if text_follows || next.is_none() {
@@ -1972,17 +1977,18 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
                 // The next mark may be the first one of a wrapped cell.
                 shown += usize::from(until.ends_with(edges) && cell(rest).ends_with('"'));
             } else {
-                // Only who knows quoting doubles a mark: such a cell counts twice.
-                torn += 2 * usize::from(cells > 0);
+                // Where an edge stands in it, it falls apart with all it holds, at least into two. Only who knows
+                // quoting doubles a mark: such a cell shows its marks twice.
+                torn += if cells > 0 { cells.max(2) } else { 0 };
                 shown += 1 + usize::from(twice);
             }
         }
     }
-    // Marks never outweigh a cell that falls apart. The lines come last: a file without a lone mark is through before
-    // they are counted.
+    // Marks never outweigh what falls apart, and neither do as many cells: those may be the lines of one damaged text.
+    // The lines come last: a file without a lone mark is through before they are counted.
     let width = separators(head);
     back + kept > 0
-        && back >= torn
+        && (torn == 0 || back > torn)
         && back + kept >= torn + shown
         && lines.all(|line| !stop() && (line.is_empty() || separators(line) == width))
 }
@@ -5436,6 +5442,7 @@ mod transform_tests {
             // Nothing closes the mark: every cell down to the end comes back.
             (true, r#"part;size/pipe;3/"inch;5/nut;4/"#),
             (true, r#"part;size/pipe;3/nut;"5 inch/"#),
+            (true, r#"part;size/pipe;3/nut;"/"#),
             (true, r#"part;size/pipe;3/"inch;""/nut;4/"#),
             (false, r#"part;size/pipe;3/nut;"5 inc"#),
             // Text follows the next mark: two cells come back and one keeps its mark, against those that show theirs.
@@ -5448,12 +5455,22 @@ mod transform_tests {
             // The cell ends with a mark, too: a program that wraps every text may have forgotten to double those inside.
             (false, r#"note;no/"say "hi" to";1/Ann;2/Bob;3/"#),
             (false, r#"title;no/"A" or "B" ;1/C;2/"#),
-            // A wrapped cell counts twice with a doubled mark in it. One that goes over a line end would fall apart: that
-            // counts as two cells more, and no number of kept marks outweighs it.
+            // A wrapped cell counts twice with a doubled mark in it.
             (false, r#"part;no/"A" by B;1/"say ""hi""" ;2/"#),
+            // One with a separator or a line end in it would fall apart, with all it holds, at least into two. Only
+            // more cells that come back outweigh that: not as many, and no number of kept marks.
             (true, r#"name;town/Ann;"8 Oak/Salem; OR"/b;1/"inch;2/c;3"#),
             (false, r#"name;town/Ann;"8 Oak/Salem; OR"/B;"9 Elm/Ulm; D"#),
+            (false, r#"a;b/1;"2/3;4"/5;"6/7;8"x/"#),
+            (false, r#"a;b/1;"2/3;4/5;6"/7;"8/9;0/"#),
+            (true, r#"a;b/1;"2/3;4/5;6"/7;"8/9;0/1;2/"#),
+            (false, r#"a;b/"1;2"/3;"4/5;6"#),
             (false, r#"a;b/1;"2/3;4"/"A" b;5/"C" d;6/"E" f;7/"G" h;8/"#),
+            (false, r#"a;b/1;"2/3;4"/"C";5/"D;6/7;8"#),
+            // What a mark takes is no loss where nothing or white space alone stands in it: empty lines, empty cells.
+            (false, r#"title;no/"A";1/"B";2/"C";3/"D;4///"#),
+            (false, r#"title;no/"A";1/"B";2/"C";3/"D;/;/;/"#),
+            (false, r#"title;no/"A";1/"B";2/"C";3/"D;4/ ; / ; /"#),
             // The mark that closes a lone one opens no cell of its own.
             (false, r#"a;b/"x ""y""";1/"z ""y""";2/"v;"w/3;4/5;6/7;8/"#),
             // A mark in the first row matters where it opens a cell; an empty line is no row.
@@ -5506,6 +5523,33 @@ mod transform_tests {
             let rows = converted(&text, ',');
             assert_eq!(rows[1..=30], by_rfc4180(list.as_bytes(), b','), "{below:?}");
             assert_eq!(rows.len(), 31 + usize::from(!below.is_empty()), "{below:?}");
+        }
+    }
+
+    /// Eight recipes, and what may happen to one: a full stop behind its closing mark, an end in the middle of it. And
+    /// lists with one line by hand and nothing but empty lines or cells below it. A healthy text counts with all it
+    /// holds, and what is empty counts for nothing: read without quoting, the texts would fall apart and the names show
+    /// their marks.
+    #[test]
+    fn neither_one_hurt_text_nor_empty_lines_take_a_proper_list_apart() {
+        let list = |rows, row: fn(usize) -> String| -> String { (1..=rows).map(row).collect() };
+        let address = |n| format!("Ann {n},\"{n} Oak St\nSalem, OR\"\n");
+        let few = list(10, |n| format!("Ann {n},\n")) + &list(2, address);
+        let names = list(30, |n| format!("{n},\"Ann Lee\"\n"));
+        let flour = "80 g, flour\n".repeat(11);
+        let recipes = list(8, |n| format!("Cake {n},\"For 4 people:\nFLOUR1, egg\"\n"));
+        let recipes = recipes.replace("FLOUR", &flour);
+        for text in [
+            recipes.clone(),
+            recipes.replacen("egg\"", "egg\".", 1),
+            recipes[..recipes.len() - 9].to_owned(),
+            list(30, address) + "Bud Young,\"8 Oak St\n" + &"\n".repeat(89),
+            few + "Bud Young,\"8 Oak St\n" + &"\n".repeat(5),
+            names + "31,\"Bud Young\n" + &",\n".repeat(99),
+        ] {
+            let text = "a,b\n".to_owned() + &text;
+            let wraps = by_rfc4180(text.as_bytes(), b',');
+            assert_eq!(converted(&text, ','), wraps, "{text:?}");
         }
     }
 
