@@ -28,8 +28,9 @@
 //!    then return regardless, so a wedged descendant cannot hang the cancel/quit path; the deferred-reclaim
 //!    `CleanupResidue` tail is the tier-1 conductor's, which owns the temp). **P4.12** added this entry's two
 //!    exit-handling halves while leaving it the pure confinement primitive: (a) the crash-vs-clean group-kill
-//!    decision — a CLEAN completed wait stands the [`GroupKillGuard`] down, a CRASH (non-zero) completed wait
-//!    leaves it armed so the Drop backstop tears the doomed tree down; and (b) surfacing the raw `ExitStatus`
+//!    decision — a CLEAN completed wait stands the [`GroupKillGuard`] down (on Linux once nobody is left in the
+//!    group), a CRASH (non-zero) completed wait leaves it armed so the Drop backstop tears the doomed tree
+//!    down; and (b) surfacing the raw `ExitStatus`
 //!    in [`crate::engines::ConfinedRun::exit`] so the §1.7 `run_subprocess` lane (engines-side) can refine the
 //!    `EngineCrash` floor via the §3.5 `classify_failure` seam. The §1.7 no-progress / wall-clock watchdog
 //!    itself lives engines-side in `bounded_confined_run` (shared by `run_subprocess` + `run_probe_then_encode`;
@@ -173,7 +174,8 @@ fn is_loader_injection_var(name: &OsStr) -> bool {
 ///   mpsc lane) → the honest mis-wired [`ConversionErrorKind::InternalError`] seam. `stderr` is captured **in
 ///   full** into [`ConfinedRun::stderr`] for the P4.12 exit-classification / §7.5 echo / §2.13 classify.
 ///
-/// Exit mapping (the pre-classification floor), returned as [`ConfinedRun`]: clean exit → `Succeeded` (the §1.7 non-empty output
+/// Exit mapping (the pre-classification floor), returned as [`ConfinedRun`]: clean exit → `Succeeded` (on Linux once the
+/// engine's process group is empty; the §1.7 non-empty output
 /// verification runs conductor-side on that path, the P3.48 re-cut); a non-success exit →
 /// `Failed(EngineCrash)` (§2.12.1's reap mapping — P4.12 routes exit≠0 through the §3.5 per-engine
 /// `classify_failure` for the precise §2.8 kind); a spawn error (binary missing/denied) →
@@ -471,7 +473,9 @@ pub async fn run_confined(
     // only window in which `/proc/<pid>/ns/net` is guaranteed to exist; a child that raced us to exit yields
     // the honest `Degraded(Unavailable)` rather than a guess.
     #[cfg(target_os = "linux")]
-    let spawn_tier = crate::platform::spawn_leg_verdicts(child.inner.id());
+    let leader = child.inner.id();
+    #[cfg(target_os = "linux")]
+    let spawn_tier = crate::platform::spawn_leg_verdicts(leader);
     #[cfg(not(any(target_os = "linux", windows)))]
     let spawn_tier = crate::platform::SpawnTier::default();
 
@@ -493,7 +497,14 @@ pub async fn run_confined(
                 &on_progress,
             );
             let stderr_fut = read_all(child_stderr);
-            tokio::join!(child.inner.wait(), stdout_fut, stderr_fut)
+            let ended = tokio::join!(child.inner.wait(), stdout_fut, stderr_fut);
+            // On Windows that wait has seen the whole job end (§1.7). On Linux it sees the engine alone, and a
+            // process the engine left running could still write into the result once that has its name.
+            #[cfg(target_os = "linux")]
+            if matches!(&ended.0, Ok(status) if status.success()) {
+                group_is_empty(leader).await;
+            }
+            ended
         })
         .await;
 
@@ -504,9 +515,9 @@ pub async fn run_confined(
             let result = if status.success() {
                 // A CLEAN completed exit: the invocation ended through its own normal arm, so the guard stands
                 // down (see its `Drop` for why a post-exit group-kill of a SUCCESSFUL run would be a correctness
-                // regression on POSIX — a launcher that legitimately exits before its worker finishes writing
+                // regression on macOS — a launcher that legitimately exits before its worker finishes writing
                 // valid output must not be truncated, §1.7 *Cancellation / kill mechanism*; on Windows this wait
-                // has seen the job empty, so the tree has already finished).
+                // has seen the job empty and on Linux the group, so the tree has already finished).
                 child.group_settled = true;
                 // §2.12.3 Leg B (P4.17): the CLEAN arm is the ONLY one that stands ConvertIA's own Job Object
                 // down (clear `KILL_ON_JOB_CLOSE`, keep the caps). The crash / reap-fault / cancel arms
@@ -580,7 +591,8 @@ pub async fn run_confined(
             // `spawn_blocking` pool has headroom above the §0.9 degree). NOTE the confirm-wait lives ONLY on
             // this cancel arm. A CLEAN completed exit (the `Some((Ok(status)…))` arm above, `status.success()`)
             // performs no kill and must NOT get a confirm-wait, or it would truncate a launcher-exits-early
-            // worker (the exact regression [`GroupKillGuard`]'s Drop stand-down exists to prevent). A CRASH
+            // worker (the exact regression [`GroupKillGuard`]'s Drop stand-down exists to prevent); on Linux it
+            // waits for that worker instead, [`group_is_empty`]. A CRASH
             // completed exit DOES group-kill (P4.12 leaves `group_settled` false → the Drop backstop) but gets
             // no confirm-wait here either: its output is discarded, so the tier-1 conductor's own §2.6.4
             // single-attempt cleanup surfaces any still-held-handle honestly as a `CleanupResidue` — no
@@ -590,6 +602,20 @@ pub async fn run_confined(
                 .ok();
             ConfinedRun::cancelled().with_tier(spawn_tier)
         }
+    }
+}
+
+/// Wait until nobody is left in the process group of `leader` (§1.7), which behind the §2.12.3 filters nobody
+/// can leave. It knows no bound of its own: a cancel and the §1.7 watchdog end it by dropping it, and the
+/// [`GroupKillGuard`] then ends the group. A process that has ended counts until its parent has collected it.
+#[cfg(target_os = "linux")]
+async fn group_is_empty(leader: Option<u32>) {
+    use rustix::process::{test_kill_process_group, Pid};
+    let group = leader.and_then(|id| Pid::from_raw(id.cast_signed()));
+    // Signal 0 reaches nobody, it only asks. Any other answer than this one means that somebody is there.
+    let empty = Err(rustix::io::Errno::SRCH);
+    while group.is_some_and(|group| test_kill_process_group(group) != empty) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
 }
 
@@ -694,8 +720,8 @@ struct GroupKillGuard {
     inner: Box<dyn ChildWrapper>,
     /// `true` once the invocation reached a terminal state that must NOT be backstopped by a group-kill on drop.
     /// `run_confined` sets it in exactly two places: a **CLEAN** completed engine wait (`wait()` returned `Ok`
-    /// AND `status.success()` — P4.12; on POSIX killing there would truncate a launcher-outlives-worker's valid
-    /// output),
+    /// AND `status.success()` — P4.12; on macOS killing there would truncate a launcher-outlives-worker's valid
+    /// output, on Linux and Windows nobody is left),
     /// and the cancel arm (a group kill was already delivered). Left **FALSE** on a **crash** completed exit
     /// (non-zero — P4.12 wants the doomed tree killed), a failed reap, an early return, and the caller dropping
     /// the whole future — all paths the [`Drop`] backstop group-kills.
@@ -734,7 +760,8 @@ impl Drop for GroupKillGuard {
         //
         // The guard fires on drop iff `group_settled` is false. `run_confined` sets it (P4.10 / P4.12):
         //   - a CLEAN completed wait (`wait()` returned `Ok` AND `status.success()`) → `group_settled = true`,
-        //     stand down. On POSIX the `wait()` does not prove the group empty (`waitpid(-pgid)` → `ECHILD` only
+        //     stand down. On Linux `run_confined` has waited until the group was empty, so there is nothing to
+        //     kill. On macOS the `wait()` does not prove the group empty (`waitpid(-pgid)` → `ECHILD` only
         //     means WE hold no children — a grandchild was never our child), so a post-exit kill here would be
         //     speculative AND, worse, a CORRECTNESS regression: for an engine whose launcher legitimately exits
         //     before its worker has finished writing (the `soffice` → `soffice.bin` shape this box family
@@ -1523,7 +1550,7 @@ mod confined_spawn_tests {
 
     // §1.7 (G15, P4.10): the guard's DECISION, both directions, over a REAL process tree — an UNSETTLED guard
     // group-kills on drop, a SETTLED one deliberately STANDS DOWN. The stand-down half is the load-bearing
-    // one on POSIX: there the `wait()` does not prove the group is empty, so a post-exit group-kill would be
+    // one on macOS: there the `wait()` does not prove the group is empty, so a post-exit group-kill would be
     // speculative, and for an engine whose launcher exits before its worker has finished writing it would
     // truncate `out_tmp` mid-write while the exit still reads as success — publishing a corrupt output as a
     // clean one. Without this test a refactor could silently re-introduce the always-kill and only a real
@@ -1596,8 +1623,9 @@ mod confined_spawn_tests {
     // /dev/null so it does NOT hold the invocation's stdout/stderr pipes — otherwise the drains never reach EOF
     // and run_confined could not return while the descendant runs, the exact Windows vacuity the guard-decision
     // test records), waits until the descendant has really started, then EXITS with the chosen code. On a CLEAN
-    // exit the guard stands down and the descendant SURVIVES to write its late marker; on a CRASH (non-zero)
-    // exit the guard stays armed → the Drop backstop group-kills the tree (no late marker). Unix-only for the
+    // exit the guard stands down and the descendant SURVIVES to write its late marker, on Linux before the run is
+    // over; on a CRASH (non-zero) exit the guard stays armed → the Drop backstop group-kills the tree (no late
+    // marker). Unix-only for the
     // detach-from-pipes reason above, and on Windows the completed-wait arm is not reached while a descendant
     // runs at all (`process-wrap` 11.1.0's job wait returns only once the job is empty); the decision logic
     // itself is platform-independent Rust. [Build-Session-Entscheidung: P4.12]
@@ -1640,6 +1668,13 @@ mod confined_spawn_tests {
                 Some(exit_code == 0),
                 "§1.7 (P4.12): run_confined surfaces the raw completed-wait ExitStatus in ConfinedRun::exit"
             );
+            #[cfg(target_os = "linux")]
+            assert_eq!(
+                scratch.path().join("alive.txt").exists(),
+                expect_alive,
+                "§1.7: a clean run on Linux is over only when nobody is left in the group, so what the descendant \
+                 writes late is there by now and nothing can come after it"
+            );
             assert!(
                 descendant_started(&scratch.path().join("started.txt")).await,
                 "non-vacuity: the descendant really started (the launcher waited for it), so the late-marker \
@@ -1655,6 +1690,54 @@ mod confined_spawn_tests {
                  doomed tree (no alive.txt)"
             );
         }
+    }
+
+    // §1.7: while a clean run on Linux waits for a process the launcher left running, a cancel is heard as at any
+    // other time, and it ends that process too. That the watchdog does the same is a test of `crate::engines`.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_cancel_is_heard_while_a_clean_run_waits_for_its_group() {
+        let scratch = tempfile::tempdir().expect("a real scratch dir for the confined cwd");
+        // The helper writes a line every tenth of a second, for half a minute at most. It is no shell function:
+        // some shells keep the launcher's pipes open for one, and the run would wait for those. Once the first
+        // line is there, the launcher writes down its own number and ends well.
+        let script =
+            "( i=0; while [ $i -lt 300 ]; do echo x >> ticks.txt; sleep 0.1; i=$((i+1)); done ) \
+             </dev/null >/dev/null 2>&1 &\n\
+             until [ -f ticks.txt ]; do sleep 0.01; done\n\
+             echo $$ > launcher.txt";
+        let (envelope, program) =
+            confined_shell_invocation(script, Some(scratch.path().to_path_buf()));
+        let token = envelope.cancel.clone();
+        let launcher = scratch.path().join("launcher.txt");
+        let canceller = tokio::spawn(async move {
+            // A moment after the launcher is gone, the wait for the group is all that is left of the run.
+            for _ in 0..500 {
+                let number = std::fs::read_to_string(&launcher).unwrap_or_default();
+                let gone = |number: &str| !Path::new("/proc").join(number).exists();
+                if number.strip_suffix('\n').is_some_and(gone) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            token.cancel();
+        });
+        let run = run_confined(&envelope, &program, |_| {}).await;
+        canceller.await.expect("the canceller task joins");
+        assert_eq!(
+            run.result,
+            InvocationResult::Cancelled,
+            "§1.7: the run was not over yet, so the cancel is what ended it"
+        );
+
+        let ticks = scratch.path().join("ticks.txt");
+        let written = || std::fs::metadata(&ticks).map_or(0, |ticks| ticks.len());
+        // A line may have been under way when the kill came.
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let at_the_end = written();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(written(), at_the_end, "§1.7: the helper is still at work");
     }
 
     // §1.7 (G15, P4.10): DROPPING the `run_confined` future group-kills too — the `GroupKillGuard` backstop.

@@ -56,8 +56,9 @@ tier_order = ["cheap", "privilege-drop"]
 #              `seccomp_denies_a_listed_syscall_in_the_child`, which observes a denied syscall returning
 #              EPERM through the SAME `build_seccomp_program_for` + `seccompiler::apply_filter` pre-exec
 #              mechanism `install_confinement` uses, but with a TEST deny-list — the production deny-list
-#              (`ptrace`, `mount`, `bpf`, `kexec_load`, `setns`) is not reachable from a shell, so seccomp is
-#              proven at the leg, not on the spawn path.
+#              (`ptrace`, `mount`, `bpf`, `kexec_load`, `setns`) is not reachable from a shell; what the
+#              production filters answer is tried on a thread of its own. So seccomp is proven at the leg,
+#              not on the spawn path.
 # Over-reporting is the one direction this record must never take — a LOST restriction is exactly what the
 # ratchet exists to surface — so a leg whose application cannot be observed reports `Degraded`, never
 # `Applied`.

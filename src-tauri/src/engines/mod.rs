@@ -4336,6 +4336,43 @@ mod tests {
         );
     }
 
+    // §1.7: the wall clock also ends a clean run on Linux that waits for a process the launcher left running, and it
+    // ends that process too. The helper holds none of the launcher's pipes (it is no shell function, for which some
+    // shells keep them), so the wait for the group is all there is.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_wall_clock_ends_a_clean_run_that_waits_for_its_group() {
+        let scratch = tempfile::tempdir().expect("a real scratch dir for the confined cwd");
+        let script =
+            "( i=0; while [ $i -lt 60 ]; do echo x >> ticks.txt; sleep 1; i=$((i+1)); done ) \
+             </dev/null >/dev/null 2>&1 &\n\
+             until [ -f ticks.txt ]; do sleep 0.01; done\n\
+             : > ended.txt";
+        let (left, program) = seam_shell_invocation(script, scratch.path().to_path_buf());
+        // As much as the sibling above gives its descendant to get going on a loaded machine.
+        let limit = Duration::from_secs(10);
+        let run = bounded_confined_run(&left, &program, |_| {}, limit, SEAM_NO_PROGRESS).await;
+        assert_eq!(
+            run.result,
+            InvocationResult::Failed(ConversionErrorKind::EngineHang),
+            "§1.7: a helper that does not end keeps the run open until the wall clock ends it"
+        );
+        assert!(
+            scratch.path().join("ended.txt").exists(),
+            "non-vacuity: the launcher itself had ended well long before"
+        );
+        // A line may have been under way when the kill came.
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let ticks = scratch.path().join("ticks.txt");
+        let at_the_end = heartbeat_len(&ticks);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(
+            heartbeat_len(&ticks),
+            at_the_end,
+            "§1.7: the helper is still at work"
+        );
+    }
+
     // §1.7/§3.5 (G15, P4.12): the `classify_exit` refinement is exhaustive and correct — a completed nonzero
     // exit is refined via the engine's classify_failure (keyed on BOTH the exit and the stderr); Succeeded, a
     // user Cancelled, and a NO-EXIT fault (exit `None`) pass through unchanged (a no-exit InternalError floor

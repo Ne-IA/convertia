@@ -1177,7 +1177,8 @@ pub(crate) struct LegVerdict {
 /// production `run_confined`); seccomp's is P4.15.3's own `seccomp_denies_a_listed_syscall_in_the_child`,
 /// which applies a filter through the SAME `build_seccomp_program_for` + `seccompiler::apply_filter`
 /// pre-exec mechanism `install_confinement` uses but with a TEST deny-list, because the production
-/// deny-list (`ptrace`, `mount`, `bpf`, `kexec_load`, `setns`) is not reachable from a shell — so seccomp is
+/// deny-list (`ptrace`, `mount`, `bpf`, `kexec_load`, `setns`) is not reachable from a shell; what the
+/// production filters answer is tried on a thread of its own — so seccomp is
 /// proven at the leg rather than on the spawn path. macOS records no verdict (P4.16 — no leg to report).
 /// (`install_confinement` is named without a doc link on purpose: this type is declared on all three
 /// platforms while that fn is Linux-only, so a link here would dangle on the Windows and macOS doc builds.)
@@ -1238,9 +1239,9 @@ const SANDBOX_READ_DIRS: [&str; 6] = ["/usr", "/lib", "/lib64", "/bin", "/sbin",
 /// would randomly break decodes). Deliberately EXCLUDES `execve`/`execveat` — the filter is
 /// installed pre-exec, so denying them would block the engine's OWN launch; "no arbitrary
 /// exec" is the Landlock execute-right's job — and EXCLUDES `unshare` (the P4.15.2 net-ns
-/// leg) + `setpgid` (the P4.10 group-leader). §2.12.3 `[DEFER: tuning]` — the exact set is a
-/// tuning residual; every entry is a syscall whose only use in a decoder would be an exploit
-/// primitive (debugger attach, mount, kernel-module/BPF load, key management, ns-join).
+/// leg). §2.12.3 `[DEFER: tuning]` — the exact set is a tuning residual; every entry is a
+/// syscall whose only use in a decoder would be an exploit primitive (debugger attach, mount,
+/// kernel-module/BPF load, key management, ns-join) or a way past the other legs.
 /// [Build-Session-Entscheidung: P4.15]
 #[cfg(target_os = "linux")]
 fn seccomp_denied_syscalls() -> Vec<i64> {
@@ -1251,6 +1252,15 @@ fn seccomp_denied_syscalls() -> Vec<i64> {
         libc::SYS_mount,
         libc::SYS_umount2,
         libc::SYS_pivot_root,
+        // The newer calls that do what `mount` does.
+        libc::SYS_open_tree,
+        libc::SYS_move_mount,
+        libc::SYS_fsopen,
+        libc::SYS_fsconfig,
+        libc::SYS_fsmount,
+        libc::SYS_fspick,
+        libc::SYS_mount_setattr,
+        467, // open_tree_attr, which `libc` does not name
         libc::SYS_kexec_load,
         libc::SYS_kexec_file_load,
         libc::SYS_perf_event_open,
@@ -1259,6 +1269,14 @@ fn seccomp_denied_syscalls() -> Vec<i64> {
         libc::SYS_keyctl,
         libc::SYS_request_key,
         libc::SYS_setns,
+        // Empty a file and change its flags by its path: an older Landlock lets the first through, every one
+        // the second.
+        libc::SYS_truncate,
+        469, // file_setattr, which `libc` does not name
+        // Leave the process group the app waits for and ends as one (§1.7). std makes the program the leader
+        // of it before the `pre_exec` closure, so before this filter.
+        libc::SYS_setsid,
+        libc::SYS_setpgid,
     ];
     denied.sort_unstable(); // deterministic BPF program (byte-stable across runs)
     denied
@@ -1322,50 +1340,110 @@ fn build_landlock_ruleset(program: &Path, scratch: &Path) -> Option<landlock::Ru
     Some(rs)
 }
 
-/// Build the §2.12.3 seccomp-bpf program (P4.15.3) for `denied` in the PARENT (this allocates
-/// the `BTreeMap` + the `Vec<sock_filter>`, so only the tiny `apply_filter` install runs in the
-/// child). ALLOW-by-default (`mismatch_action`), `EPERM` for a listed syscall (`match_action` —
-/// graceful, so a denied call surfaces as an engine error, never a spurious KILL; §2.12.3
-/// `[DEFER: tuning]` could switch to `KillProcess`). Returns `None` on an unsupported arch
-/// (`TargetArch` conversion fails) or a compile error — then the seccomp leg degrades silently.
-/// An empty `denied` yields `None` (a no-op filter is not installed). [Build-Session-Entscheidung: P4.15]
+/// Build one §2.12.3 seccomp-bpf program (P4.15.3) in the PARENT (this allocates the `BTreeMap` + the
+/// `Vec<sock_filter>`, so only the tiny `apply_filter` install runs in the child). ALLOW-by-default
+/// (`mismatch_action`); what it refuses gets `error` (graceful, so a denied call surfaces as an engine
+/// error, never a spurious KILL; §2.12.3 `[DEFER: tuning]` could switch to `KillProcess`). `always` are
+/// calls refused whatever they ask for; each of `cases` is a call refused for what one argument asks: the
+/// call, the place of that argument (from 0), the bits of it that count, and their value. Returns `None` on
+/// an unsupported arch (`TargetArch` conversion fails) or a compile error — then the seccomp leg degrades
+/// silently. [Build-Session-Entscheidung: P4.15]
 #[cfg(target_os = "linux")]
-fn build_seccomp_program_for(denied: &[i64]) -> Option<seccompiler::BpfProgram> {
-    use seccompiler::{BpfProgram, SeccompAction, SeccompFilter, SeccompRule, TargetArch};
+fn build_seccomp_program_for(
+    always: &[i64],
+    cases: &[(i64, u8, u32, u32)],
+    error: i32,
+) -> Option<seccompiler::BpfProgram> {
+    use seccompiler::{
+        SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
+        SeccompRule, TargetArch,
+    };
     use std::collections::BTreeMap;
-    if denied.is_empty() {
-        return None;
-    }
     // The filter must be compiled for the RUNNING arch (a wrong-arch filter SIGSYSes at runtime).
     let arch: TargetArch = std::env::consts::ARCH.try_into().ok()?;
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
-    for &syscall in denied {
-        // An empty rule Vec matches the syscall UNCONDITIONALLY → the match_action (EPERM) fires.
-        rules.insert(syscall, vec![]);
+    for &(call, argument, bits, value) in cases {
+        // The kernel reads each of these arguments as 32 bits, so the filter must not look at more.
+        let (size, bits) = (SeccompCmpArgLen::Dword, SeccompCmpOp::MaskedEq(bits.into()));
+        let asks = SeccompCondition::new(argument, size, bits, value.into()).ok()?;
+        let rule = SeccompRule::new(vec![asks]).ok()?;
+        rules.entry(call).or_default().push(rule);
     }
+    // An empty rule Vec matches the syscall UNCONDITIONALLY. These go in last: a call named in both lists
+    // stays refused whatever it asks.
+    rules.extend(always.iter().map(|&call| (call, vec![])));
     let filter = SeccompFilter::new(
         rules,
         SeccompAction::Allow, // mismatch: allow every other syscall
-        SeccompAction::Errno(libc::EPERM as u32), // match: deny the listed ones with EPERM
+        SeccompAction::Errno(error as u32), // match: refuse
         arch,
-    )
-    .ok()?;
-    let program: BpfProgram = filter.try_into().ok()?;
-    Some(program)
+    );
+    filter.ok()?.try_into().ok()
 }
 
-/// The production seccomp program — [`build_seccomp_program_for`] over [`seccomp_denied_syscalls`].
+/// The filter that refuses x32, a second table of system calls x86 has for programs with 32-bit addresses.
+/// Where the kernel has it switched on, as Ubuntu 22.04 does, every call is there once more under a number
+/// that none of the lists names. `seccompiler` compares whole numbers, so this one is written out.
 #[cfg(target_os = "linux")]
-fn build_seccomp_program() -> Option<seccompiler::BpfProgram> {
-    build_seccomp_program_for(&seccomp_denied_syscalls())
+fn second_table_program() -> seccompiler::BpfProgram {
+    use libc::{BPF_ABS, BPF_JMP, BPF_JSET, BPF_K, BPF_LD, BPF_RET, BPF_W};
+    const X32_SYSCALL_BIT: u32 = 0x4000_0000;
+    let step = |code: u32, otherwise, k| seccompiler::sock_filter {
+        code: code as u16,
+        jt: 0,
+        jf: otherwise, // how many steps to leave out when the bit is not set
+        k,
+    };
+    let refuse = libc::SECCOMP_RET_ERRNO | libc::EPERM as u32;
+    vec![
+        step(BPF_LD | BPF_W | BPF_ABS, 0, 0), // the number of the call, the first field there is
+        step(BPF_JMP | BPF_JSET | BPF_K, 1, X32_SYSCALL_BIT),
+        step(BPF_RET, 0, refuse),
+        step(BPF_RET, 0, libc::SECCOMP_RET_ALLOW),
+    ]
+}
+
+/// The production seccomp programs. Beside the [`seccomp_denied_syscalls`] the first refuses what a program
+/// could do to a file it may only read, or may not open at all: Landlock learned late to hold back the
+/// emptying, and the rest never. For the second program the kernel is as one that does not know the calls:
+/// what they are to open stands in memory no filter can read, and who misses them takes `openat`.
+#[cfg(target_os = "linux")]
+fn build_seccomp_programs() -> Option<[seccompiler::BpfProgram; 3]> {
+    let access = (libc::O_WRONLY | libc::O_RDWR) as u32;
+    let empty = libc::O_TRUNC as u32;
+    let cases = [
+        // Opened to read, and emptied.
+        (libc::SYS_openat, 2, access | empty, empty),
+        #[cfg(target_arch = "x86_64")]
+        (libc::SYS_open, 1, access | empty, empty),
+        // Opened with both bits, so for neither reading nor writing, which Landlock does not ask about.
+        (libc::SYS_openat, 2, access, access),
+        #[cfg(target_arch = "x86_64")]
+        (libc::SYS_open, 1, access, access),
+        // Its flags changed.
+        (libc::SYS_ioctl, 1, u32::MAX, libc::FS_IOC_SETFLAGS as u32),
+        (libc::SYS_ioctl, 1, u32::MAX, 0x401c_5820), // FS_IOC_FSSETXATTR, which `libc` does not name
+        // Sealed against every change.
+        (libc::SYS_ioctl, 1, u32::MAX, 0x4080_6685), // FS_IOC_ENABLE_VERITY, likewise
+        // Held back from every other program, by a lease or a delegation.
+        (libc::SYS_fcntl, 1, u32::MAX, libc::F_SETLEASE as u32),
+        (libc::SYS_fcntl, 1, u32::MAX, 1040), // F_SETDELEG, likewise
+    ];
+    let unknown = [libc::SYS_openat2, libc::SYS_io_uring_setup];
+    Some([
+        build_seccomp_program_for(&seccomp_denied_syscalls(), &cases, libc::EPERM)?,
+        build_seccomp_program_for(&unknown, &[], libc::ENOSYS)?,
+        second_table_program(),
+    ])
 }
 
 /// Attach the §2.12.3 privilege-drop tier (P4.15) to `command` as ONE best-effort `pre_exec` closure:
 /// the network-namespace egress-deny leg (P4.15.2), the Landlock fs-restrict leg (P4.15.1) and the
-/// seccomp-bpf exec-deny leg (P4.15.3), applied IN THAT ORDER in the post-fork / pre-exec child.
+/// seccomp-bpf exec-deny leg (P4.15.3), applied IN THAT ORDER in the post-fork / pre-exec child. No open file
+/// of the app goes over to the program but the three streams.
 /// `crate::isolation::run_confined` calls this on the spawn's underlying `std::process::Command`
 /// (`command.as_std_mut()`), so `crate::isolation` stays unsafe-free. The Landlock ruleset fd, the seccomp
-/// BPF program and the identity uid/gid map bytes are built HERE in the PARENT and moved into the closure,
+/// BPF programs and the identity uid/gid map bytes are built HERE in the PARENT and moved into the closure,
 /// which issues ONLY async-signal-safe syscalls. `program` is the engine binary (the Landlock bundle-dir
 /// grant keys on it); `scratch` is the per-run cwd (rw). BEST-EFFORT / NEVER-break: net-ns applies via
 /// `unshare` IN the single-threaded child, so a namespace-setup failure just SKIPS net-ns and the engine
@@ -1385,7 +1463,7 @@ pub(crate) fn install_confinement(
     // so it can still read/write the per-run scratch (the correct realization of the §2.12.3 net-ns leg — a
     // default `unshare --user` maps to nobody and would break scratch access).
     let mut ruleset = build_landlock_ruleset(program, scratch);
-    let seccomp = build_seccomp_program();
+    let seccomp = build_seccomp_programs();
     // SAFETY: getuid/getgid are argument-less, pointer-free syscalls that cannot fail. Parent-side.
     // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage
     let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
@@ -1394,11 +1472,12 @@ pub(crate) fn install_confinement(
 
     // The `pre_exec` closure runs post-fork / pre-exec in the child. Every operation is async-signal-safe:
     //   - net-ns: raw `unshare` + `open`/`write`/`close` of static `/proc` control paths (no alloc/lock);
+    //   - the app's open files: one raw `close_range`;
     //   - Landlock `restrict_self()`: prctl(NO_NEW_PRIVS) + landlock_restrict_self — the `landlock` crate
     //     resolves the BestEffort compat level in the PARENT at build time, so the child call neither
     //     allocates nor logs (verified against landlock 0.4.5's ruleset.rs — the fork-safety guarantee);
     //   - seccompiler `apply_filter()`: prctl + seccomp(SET_MODE_FILTER) on the parent-built BPF — stack-only.
-    // No heap allocation, no lock, no panic (every arm swallows to Ok); the ruleset fd, BPF program and map
+    // No heap allocation, no lock, no panic (every arm swallows to Ok); the ruleset fd, BPF programs and map
     // bytes are built in the PARENT and moved in by value, so no lock a sibling thread held across the fork
     // can deadlock the child.
     // SAFETY: the `pre_exec` contract (async-signal-safe only) is met per the rationale above.
@@ -1423,13 +1502,17 @@ pub(crate) fn install_confinement(
                     }
                 }
             }
-            // 2. Landlock (P4.15.1) — restrict_self consumes the ruleset by value → Option::take (FnMut, once).
+            // 2. Landlock judges the opening of a file, never one that is open already. So whatever a library of
+            //    the app left open ends with the exec, and only the three streams go over.
+            let (from, to) = (3, libc::c_uint::MAX);
+            let _ = libc::syscall(libc::SYS_close_range, from, to, libc::CLOSE_RANGE_CLOEXEC);
+            // 3. Landlock (P4.15.1) — restrict_self consumes the ruleset by value → Option::take (FnMut, once).
             if let Some(rs) = ruleset.take() {
                 let _ = rs.restrict_self();
             }
-            // 3. seccomp (P4.15.3) LAST — so it never gates the net-ns / Landlock setup syscalls above.
-            if let Some(prog) = &seccomp {
-                let _ = seccompiler::apply_filter(prog);
+            // 4. seccomp (P4.15.3) LAST — so it never gates the net-ns / Landlock setup syscalls above.
+            for program in seccomp.iter().flatten() {
+                let _ = seccompiler::apply_filter(program);
             }
             Ok(())
         });
@@ -1471,10 +1554,10 @@ pub(crate) fn landlock_probe() -> LegOutcome {
     .unwrap_or(LegOutcome::Degraded(DegradeReason::NotApplied))
 }
 
-/// §2.12.3 seccomp availability probe (P4.15.3) — compile the production DENY-list and install it on
+/// §2.12.3 seccomp availability probe (P4.15.3) — compile the production filters and install them on
 /// a THROWAWAY thread (a seccomp filter is thread-local + never removable, so it must not touch a live
-/// thread): a clean install ⇒ `Applied`; a compile miss (unsupported arch) or a kernel that rejects
-/// `seccomp(SET_MODE_FILTER)` ⇒ `Degraded(Unavailable)`. [Build-Session-Entscheidung: P4.15]
+/// thread): a clean install of them all ⇒ `Applied`; a compile miss (unsupported arch) or a kernel that
+/// rejects `seccomp(SET_MODE_FILTER)` ⇒ `Degraded(Unavailable)`. [Build-Session-Entscheidung: P4.15]
 ///
 /// `allow(dead_code)` (non-test): the P4.18 production consumer is [`spawn_leg_verdicts`]; [Corrected by
 /// P4.32] the confined-spawn lane became a live root at P4.32 — see [`LegOutcome`] for why the annotation
@@ -1482,12 +1565,17 @@ pub(crate) fn landlock_probe() -> LegOutcome {
 #[cfg(target_os = "linux")]
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn seccomp_probe() -> LegOutcome {
-    let Some(program) = build_seccomp_program() else {
+    let Some(programs) = build_seccomp_programs() else {
         return LegOutcome::Degraded(DegradeReason::Unavailable);
     };
-    std::thread::spawn(move || match seccompiler::apply_filter(&program) {
-        Ok(()) => LegOutcome::Applied,
-        Err(_) => LegOutcome::Degraded(DegradeReason::Unavailable),
+    std::thread::spawn(move || {
+        match programs
+            .iter()
+            .try_for_each(|it| seccompiler::apply_filter(it))
+        {
+            Ok(()) => LegOutcome::Applied,
+            Err(_) => LegOutcome::Degraded(DegradeReason::Unavailable),
+        }
     })
     .join()
     .unwrap_or(LegOutcome::Degraded(DegradeReason::Unavailable))
@@ -3043,8 +3131,8 @@ mod lacks_atomic_publish_primitive_tests {
 #[cfg(target_os = "linux")]
 mod privilege_drop_tests {
     use super::{
-        build_seccomp_program_for, install_confinement, landlock_probe, seccomp_denied_syscalls,
-        seccomp_probe, DegradeReason, LegOutcome,
+        build_seccomp_program_for, build_seccomp_programs, install_confinement, landlock_probe,
+        seccomp_denied_syscalls, seccomp_probe, DegradeReason, LegOutcome,
     };
     use std::os::unix::process::CommandExt;
     use std::path::Path;
@@ -3065,29 +3153,39 @@ mod privilege_drop_tests {
         cmd.output().expect("spawn /bin/sh")
     }
 
-    // §2.12.3 P4.15.3 (deny-list CONTENT): the seccomp deny-list must EXCLUDE execve/execveat + unshare +
-    // setpgid (denying them would break the engine launch / the net-ns leg / the P4.10 group-leader) and
-    // INCLUDE the exploit primitives; and be deterministic (sorted → byte-stable BPF).
+    // §2.12.3 P4.15.3 (deny-list CONTENT): the seccomp deny-list must EXCLUDE execve/execveat + unshare
+    // (denying them would break the engine launch / the net-ns leg) and INCLUDE the exploit primitives and the
+    // ways past the rest of the lock; and be deterministic (sorted → byte-stable BPF).
+    // [Test-Change: P4.121 — old-obsolete+new-correct, §2.12.3] `setpgid` goes from the calls left alone to the
+    // denied ones. OLD (obsolete): denying it would break our own group leader. NEW: std makes the group before
+    // the `pre_exec` closure, so before the filter; behind it the call can only leave the group.
     #[test]
     fn seccomp_denylist_excludes_launch_syscalls_and_covers_exploit_primitives() {
         let denied = seccomp_denied_syscalls();
-        for allowed in [
-            libc::SYS_execve,
-            libc::SYS_execveat,
-            libc::SYS_unshare,
-            libc::SYS_setpgid,
-        ] {
+        for allowed in [libc::SYS_execve, libc::SYS_execveat, libc::SYS_unshare] {
             assert!(
                 !denied.contains(&allowed),
-                "syscall {allowed} must NOT be denied (engine launch / net-ns / group-leader): {denied:?}"
+                "syscall {allowed} must NOT be denied (engine launch / net-ns): {denied:?}"
             );
         }
         for primitive in [
             libc::SYS_ptrace,
             libc::SYS_mount,
+            libc::SYS_open_tree,
+            libc::SYS_move_mount,
+            libc::SYS_fsopen,
+            libc::SYS_fsconfig,
+            libc::SYS_fsmount,
+            libc::SYS_fspick,
+            libc::SYS_mount_setattr,
+            467, // open_tree_attr
             libc::SYS_bpf,
             libc::SYS_kexec_load,
             libc::SYS_setns,
+            libc::SYS_truncate,
+            469, // file_setattr
+            libc::SYS_setsid,
+            libc::SYS_setpgid,
         ] {
             assert!(
                 denied.contains(&primitive),
@@ -3148,7 +3246,7 @@ mod privilege_drop_tests {
         let mut denied = vec![libc::SYS_mkdirat];
         #[cfg(target_arch = "x86_64")]
         denied.push(libc::SYS_mkdir);
-        let Some(program) = build_seccomp_program_for(&denied) else {
+        let Some(program) = build_seccomp_program_for(&denied, &[], libc::EPERM) else {
             return; // unsupported arch — the leg degrades; nothing to assert.
         };
         // A TEST-ONLY spawn of /bin/sh to OBSERVE that a seccomp-denied syscall returns EPERM in the child —
@@ -3177,6 +3275,134 @@ mod privilege_drop_tests {
             ),
             LegOutcome::Degraded(_) => { /* seccomp unavailable on this kernel — silent-degrade, no assertion */
             }
+        }
+    }
+
+    // §2.12.3: what Landlock learned late or never, the filters refuse by themselves, so that it holds on every
+    // kernel. Here they lie on a thread alone, without the other legs. A call of the deny-list stands here only
+    // where the kernel without them would say something else; the test of the list above holds all of it.
+    #[test]
+    fn the_filters_refuse_by_themselves_what_landlock_lets_through() {
+        use libc::{
+            SYS_fcntl, SYS_fsconfig, SYS_getpid, SYS_io_uring_setup, SYS_ioctl, SYS_mount_setattr,
+            SYS_open_tree, SYS_openat, SYS_openat2, SYS_setpgid, SYS_setsid, SYS_truncate,
+        };
+        use std::os::{fd::AsRawFd, unix::ffi::OsStrExt};
+        let folder = tempfile::tempdir().expect("a folder");
+        let (source, result) = (folder.path().join("source"), folder.path().join("result"));
+        std::fs::write(&source, "kept").expect("the source");
+        let name = std::ffi::CString::new(source.as_os_str().as_bytes()).expect("its name");
+        let open = std::fs::File::open(&source).expect("the source, to read");
+        let how = [libc::O_TRUNC as u64, 0, 0]; // what `openat2` is asked for
+
+        let original = source.clone();
+        let behind_the_filters = move || {
+            for program in &build_seccomp_programs()? {
+                seccompiler::apply_filter(program).ok()?;
+            }
+            let (at, name) = (i64::from(libc::AT_FDCWD), name.as_ptr() as i64);
+            let (open, how) = (i64::from(open.as_raw_fd()), how.as_ptr() as i64);
+            let empty = i64::from(libc::O_TRUNC);
+            let both = i64::from(libc::O_WRONLY | libc::O_RDWR);
+            let lease = i64::from(libc::F_SETLEASE);
+            let (no, unknown) = (libc::EPERM, libc::ENOSYS);
+            let rows = [
+                ("truncate", no, [SYS_truncate, name, 0, 0, 0]),
+                ("read and empty", no, [SYS_openat, at, name, empty, 0]),
+                ("open for neither", no, [SYS_openat, at, name, both, 0]),
+                #[cfg(target_arch = "x86_64")]
+                ("the same", no, [libc::SYS_open, name, empty, 0, 0]),
+                #[cfg(target_arch = "x86_64")]
+                ("the same", no, [libc::SYS_open, name, both, 0, 0]),
+                ("its flags", no, [SYS_ioctl, open, 0x4008_6602, 0, 0]),
+                ("its flags", no, [SYS_ioctl, open, 0x401c_5820, 0, 0]),
+                ("its flags", no, [469, at, name, 0, 0]),
+                ("a seal", no, [SYS_ioctl, open, 0x4080_6685, 0, 0]),
+                ("a lease", no, [SYS_fcntl, open, lease, 0, 0]),
+                ("a delegation", no, [SYS_fcntl, open, 1040, 0, 0]),
+                ("open_tree", no, [SYS_open_tree, at, name, 0, 0]),
+                ("open_tree_attr", no, [467, at, name, 0, 0]),
+                ("fsconfig", no, [SYS_fsconfig, -1, 0, 0, 0]),
+                ("mount_setattr", no, [SYS_mount_setattr, at, name, 64, 0]),
+                ("setsid", no, [SYS_setsid, 0, 0, 0, 0]),
+                ("setpgid", no, [SYS_setpgid, 0, 0, 0, 0]),
+                ("second table", no, [SYS_getpid | 0x4000_0000, 0, 0, 0, 0]),
+                ("openat2", unknown, [SYS_openat2, at, name, how, 24]),
+                ("io_uring", unknown, [SYS_io_uring_setup, 1, 0, 0, 0]),
+            ];
+            let mut wrong = Vec::new();
+            for (what, wanted, [call, a, b, c, d]) in rows {
+                // SAFETY: the pointers among the arguments, a name and `how`, outlive the call.
+                // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage
+                let answer = unsafe { libc::syscall(call, a, b, c, d) };
+                let error = std::io::Error::last_os_error().raw_os_error();
+                if (answer, error) != (-1, Some(wanted)) {
+                    wrong.push((what, call, answer, error));
+                }
+            }
+            // And what every program does goes through: read, write anew, open for both and cut.
+            let written = std::fs::read(&source).and_then(|read| std::fs::write(&result, read));
+            let mut for_both = std::fs::OpenOptions::new();
+            for_both.read(true).write(true).truncate(true);
+            let cut = for_both.open(&result).and_then(|result| result.set_len(0));
+            for (what, done) in [("write", written), ("open for both", cut)] {
+                if let Err(error) = done {
+                    wrong.push((what, 0, -1, error.raw_os_error()));
+                }
+            }
+            Some(wrong)
+        };
+        // A wrong filter may end the thread itself, so nobody waits for it without a limit.
+        let (tell, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tell.send(behind_the_filters()));
+        let wrong = heard.recv_timeout(std::time::Duration::from_secs(60));
+        let wrong = wrong.expect("the thread behind the filters");
+        // GitHub sets the variable itself: its kernel has the filters. Elsewhere one may lack them.
+        let must = std::env::var_os("GITHUB_ACTIONS").is_some();
+        assert!(wrong.is_some() || !must, "the filters were not set");
+        let wrong = wrong.unwrap_or_default();
+        assert!(wrong.is_empty(), "answered otherwise: {wrong:?}");
+        let kept = std::fs::read_to_string(original).expect("the source");
+        assert_eq!(kept, "kept");
+    }
+
+    // §2.12.3: each of the filters lies on the program itself, and of the app's open files only the three streams
+    // go over to it, for no lock judges a file that is open already.
+    #[test]
+    fn a_confined_program_has_every_filter_and_no_open_file_of_the_app() {
+        let scratch = tempfile::tempdir().expect("scratch dir");
+        let forgotten = scratch.path().join("forgotten.txt");
+        // What a library of the app may do: it has a file open and forgets to keep that to the app.
+        let open = std::fs::File::create(&forgotten).expect("a file of the app");
+        rustix::io::fcntl_setfd(&open, rustix::io::FdFlags::empty()).expect("it would go over");
+        let script = "ls -l /proc/$$/fd; grep Seccomp_filters: /proc/$$/status";
+        let out = confined_sh(scratch.path(), script);
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            said.contains("pipe:["),
+            "non-vacuity: the list names the stream it comes through: {said}"
+        );
+        // Linux knows the call from 5.11 on, an emulation may not. GitHub sets the variable itself.
+        let (all, how) = (libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC);
+        // SAFETY: no file is open under the highest number there is.
+        // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage
+        let known = unsafe { libc::syscall(libc::SYS_close_range, all, all, how) } == 0;
+        assert!(known || std::env::var_os("GITHUB_ACTIONS").is_none());
+        assert!(
+            !known || !said.contains("forgotten.txt"),
+            "it went over: {said}"
+        );
+
+        if seccomp_probe() == LegOutcome::Applied {
+            let count = |status: &str| -> Option<usize> {
+                let count = status
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Seccomp_filters:"))?;
+                count.trim().parse().ok()
+            };
+            let own = std::fs::read_to_string("/proc/self/status").expect("our own state");
+            let filters = build_seccomp_programs().into_iter().flatten().count();
+            assert_eq!(count(&said), count(&own).map(|own| own + filters), "{said}");
         }
     }
 

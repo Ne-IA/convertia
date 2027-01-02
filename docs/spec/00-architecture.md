@@ -1581,7 +1581,7 @@ the corpus (§6.4) — engine bumps are best-effort posture (§3.8), not a gate.
 
 | Crate / plugin | Used by | Why |
 |---|---|---|
-| **process-wrap** | §1.7 | cross-platform process-group / Job-Object spawn+group-kill (engine tree teardown) |
+| **process-wrap** | §1.7 | cross-platform process-group / Job-Object spawn+group-kill (engine tree teardown). On Linux a clean run asks through `rustix` (feature `process`) whether the group is empty |
 | **walkdir** | §1.1 | ergonomic recursive folder enumeration (Rust-side intake) |
 | **chardetng** | §1.2 | text-encoding detection for the magic-less formats |
 | **encoding_rs** | §1.2 | chardetng's return-type vocabulary — the `Encoding` type, `Encoding::for_bom` (BOM detection) + `Encoding::name` (the §1.4 `encoding_hint` label) for the §1.2 text-encoding classification; pure Rust, no C/C++ decoder (§2.12.4) |
@@ -1594,7 +1594,7 @@ the corpus (§6.4) — engine bumps are best-effort posture (§3.8), not a gate.
 | **tauri-plugin-opener** | §7.7 | open-folder / open-file / open-url shell-out (the only OS shell-out) — called **Rust-side via `OpenerExt`** from the C9/C10 handlers (no WebView `opener:*` grant, §0.10/§7.7.1) |
 | **landlock** *(Linux-only)* | §2.12.3 | best-effort Linux Landlock FS-restrict for the decoder subprocess (scratch rw + `/dev`/`/proc`/engine-runtime read/exec paths, ABI ≥ 1, silent-degrade) — the privilege-drop tier's FS leg; the per-item **input-file** grant is the P4.37 refinement (`[DEFER: tuning]`) |
 | **seccompiler** *(Linux-only)* | §2.12.3 | best-effort Linux seccomp-bpf exec/unexpected-syscall deny on the decoder subprocess (defence-in-depth, silent-degrade) — NOT the egress block (that is the network namespace) |
-| **libc** *(Linux + macOS)* | §2.12.3 · §1.10 | **Linux:** the arch-specific `SYS_*` syscall NUMBERS the seccomp deny-list names + `EPERM` + the `unshare`/`open`/`write` net-ns syscalls (a constants+raw-syscall edge for the privilege-drop tier; already transitive via rustix/tokio). **macOS (P4.20):** the Mach `host_statistics64(HOST_VM_INFO64)` + `sysconf(_SC_PAGESIZE)` behind the §1.10 available-memory read — macOS publishes no `MemAvailable` equivalent and no std API, so this is the only way to obtain available (not merely total) memory |
+| **libc** *(Linux + macOS)* | §2.12.3 · §1.10 | **Linux:** the arch-specific `SYS_*` syscall NUMBERS the seccomp deny-list names + `EPERM` + the `unshare`/`open`/`write` net-ns syscalls + `close_range` (a constants+raw-syscall edge for the privilege-drop tier; already transitive via rustix/tokio). **macOS (P4.20):** the Mach `host_statistics64(HOST_VM_INFO64)` + `sysconf(_SC_PAGESIZE)` behind the §1.10 available-memory read — macOS publishes no `MemAvailable` equivalent and no std API, so this is the only way to obtain available (not merely total) memory |
 | **toml** *(dev-only — the `cargo test` plane, never the shipped LINK set; it does sit in the target-agnostic lockfile closure the walk deliberately over-approximates)* | §2.12.4 | the real TOML parser (serde-derived `[[package]]` rows) behind `crate::untrusted_byte_boundary`'s committed-`Cargo.lock` closure walk — the in-crate §2.12.4 no-decoder-in-core assertion (no bespoke lockfile reader); already lock-resolved via the tauri build/utils graph |
 
 Concrete crate **versions are deliberately not hard-coded in this prose** (they go

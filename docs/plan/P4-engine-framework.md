@@ -267,6 +267,7 @@
 - [ ] **P4.116** [BUILD,RUST] Convert XLSX to PDF in the built app with LibreOffice — the largest program · §3.5.2 §3.3.3 §3.9.2 §6.5.1 · G31 G37
   needs: P4.113
   > Done when: the values of a real workbook stand in the PDF, LibreOffice reaches neither the network nor another file, twenty files run in a row, size and start time are measured on the three OS, and its three cells are `reliable`.
+  > Trace LibreOffice first: on Linux a run waits until nobody is left in its process group (§1.7), and `setsid` and `setpgid` are refused (§2.12.3), so a helper that stays at work would hold every conversion until the time limit.
   > Same commit: the comments in `pool/mod.rs` and `orchestrator/mod.rs` that call P7.10 the first box with a `serialised_only` engine.
   > `check-sast` asks for LibreOffice's own profile only once P7.8 is ticked: that row wakes with this box (protected file).
 - [ ] **P4.117** [BUILD,RUST] Convert WAV to MP3 in the built app with FFmpeg — the first program built from source · §3.5.1 §3.3.3 §6.1.3 §6.5.1 · G31 G37

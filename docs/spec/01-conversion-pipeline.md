@@ -997,7 +997,12 @@ leader** and kills the **whole group**, so one cancel/kill tears down the engine
     > `soffice` error exit leaving `soffice.bin` running) is a pure process leak. **Only the
     > SUCCESSFUL completed wait stands the guard down, by decision**, and what that leaves
     > differs per OS:
-    > - **POSIX:** the wait does not prove the group empty (`waitpid(-pgid)` → `ECHILD` only
+    > - **Linux:** the run waits until nobody is left in the group, which behind the §2.12.3
+    >   filters nobody can leave. So a launcher's worker has finished writing before the result
+    >   gets its name, nobody is left who could still write into it, and the stand-down finds
+    >   nothing to kill. A descendant that does not end keeps the run open until a cancel or
+    >   the §1.7 watchdog drops the future, whose drop guard then kills the group.
+    > - **macOS:** the wait does not prove the group empty (`waitpid(-pgid)` → `ECHILD` only
     >   means *we* hold no children in that group; a grandchild never was our child), so a
     >   kill there would be speculative, and for an engine whose launcher exits before its
     >   worker has finished writing it would truncate `out_tmp` mid-write while the exit still
