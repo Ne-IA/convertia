@@ -219,17 +219,31 @@
 - [ ] **P4.109** [RUST] Keep every cell of a German table and of one with a lone `"` · §1.2 §3.5.6 §04/spreadsheets.md#delimiter-detection-policy · G31
   > Done when: thirteen tables as everyday programs write them (semicolon or tab with `1,5`, `Nachname, Vorname` or `Preis, EUR` in the fields; comma, also with `a;b` in them) are equal field by field, and a TSV of 532 lines keeps them all when a field in line 32 begins with a lone `"`.
   > It changes the tie-break of that policy in the open: a tie goes to the file's extension, then to the comma, which is wrong for `Nachname, Vorname;Abteilung`.
+  > Its first half is in, the lone `"` (§04/spreadsheets.md *CSV*, *A `"` that wraps nothing*); the separator is left.
 - [x] **P4.110** [UI] Make the dark theme readable · §5.5 §5.6 · G33b
   > Done when: both themes have no contrast error, measured with the real colours.
 - [ ] **P4.111** [RUST] Tell a late umlaut, a broken byte and a file edited since the last run apart · §1.2 §2.5 · G31
   > Done when: every sample comes out right or is refused in one plain sentence, and no question comes for a file edited since the last run, nor for a new one that got the file number of a deleted one.
   > It changes §2.5.1 in the open: the key there sees neither of the two.
+  > Both questions came in the release build on Linux, "Already converted with these settings": for a table corrected and saved in place, and for a new one right after another had been deleted. "Skip" is preselected, and whoever takes it gets no new file (weight 3).
 - [ ] **P4.112** [BUILD,RUST] Convert MD to HTML in the built app with pandoc — the first foreign program · §3.5.4 §3.3.3 §3.8 §6.5.1 · G31 G37
   needs: P4.106
   > Done when: a note with umlauts and a table becomes a readable page, the source is byte-equal, pandoc reaches neither the network nor another file, a missing pandoc gives the calm line of §2.13.5, and its three cells in the pair-status ledger are `reliable`.
   > To settle here, in the open: §04/documents.md#md-markdown embeds a local picture beside the note, and by §3.5.4 `--sandbox` keeps pandoc from reading it.
   > Same commit: every comment that leaves the first subprocess engine to P5–P7 or P4.37 flips, for pandoc is the first: `registry.rs`, `engines/mod.rs`, `isolation/mod.rs`, `orchestrator/mod.rs`, `platform/mod.rs`.
   > `check-sast` asks for pandoc's `--sandbox` only once P7.25 is ticked: that row wakes with this box (protected file).
+- [ ] **P4.120** [RUST] Keep the rows below a lone `"` where nothing yet tells it from one that wraps · §3.5.6 §04/spreadsheets.md#csv-comma-separated-values-plain-delimited-text · G31
+  needs: P4.109
+  > Done when: real files have been counted for each kind below, those that people have keep every row and every mark, and a complete RFC-4180 file still comes out as it was written.
+  > Weight 1, cells are lost. Today the rows below such a mark go into its cell without a word in a list with headings or rows of different length, beside a cell that is wrapped because a separator or a line break stands in it, and in a file that holds more cells with doubled marks than the mark takes (such a cell could be unwrapped while the rest is read without quoting: its doubled marks prove it).
+  > So they do in the last rows of a list in which most texts stand in marks, where a cell further down ends in an inch mark (`24"`), and for about half of the ditto marks.
+  > Only the marks are lost in the very last cell of a file without a last line end, and in cells like `"A" or "B"` and `"Faust"` where no other cell shows that the file knows no quoting.
+- [ ] **P4.121** [RUST] Convert a large table in time, and hear a Cancel, when one cell holds the rest of it · §3.5.6 §1.7 · G31
+  > Done when: in the release build a table of 1 GB with one open `"` and rows of different length takes no longer than others of its size, and a Cancel in the middle of it ends it within a second.
+  > Weight 3: it blocks the user, but only a large file of this kind does it. A stranger can make one on purpose.
+  > Seen in the release build on Linux: 40 MB take 3 s and 150 MB 45 s, for the time grows with the square of that cell. A Cancel after one second shows "Cancelling…" for 43 more, and then the file comes out as converted.
+  > 600 MB end after the 120 s of §0.9 with "This file took too long to convert and was stopped.", and behind that the work goes on.
+  > Why: the writer of the `csv` crate looks through all that is left of the cell each time its 8 kB are full, and the engine asks for a cancel between two rows alone.
 - [ ] **P4.113** [RUST] Split `orchestrator`, `engines` and `lib` into one file per task — moves only, proven by the machine · §0.7 · G4
   needs: P4.112
   > Done when: the multiset of items is the same before and after, every test is green, and a further program adds one line where the programs meet. Only a test that reads a source file by its name changes: it is pointed to the new one.
