@@ -1124,8 +1124,9 @@ visible** (SSOT). The §7.4 persistence design leaves room for a single future
 
 ### 7.7.1 Mechanism: `tauri-plugin-opener` `[DECIDED]`
 
-All shell-out goes through the official **`tauri-plugin-opener`** (the v2
-successor to the old `shell.open` allowlist). **`[DECIDED]` the WebView does NOT call
+All shell-out but one call on macOS (below) goes through the official
+**`tauri-plugin-opener`** (the v2 successor to the old `shell.open` allowlist).
+**`[DECIDED]` the WebView does NOT call
 the opener plugin directly** — the three operations are ConvertIA's **own** typed IPC
 commands (C9/C10, §0.4.1), and their **Rust handlers call the plugin's `OpenerExt`
 methods internally**. A Rust-internal `OpenerExt` call is **not** capability-gated
@@ -1141,19 +1142,27 @@ Every `OpenTarget` variant maps to a concrete resolution + `OpenerExt` call (the
 
 | C9 `OpenTarget` / C10 | Resolves to (`RunResultStore`, §1.12) | `OpenerExt` method (Rust, called internally) | Used by |
 |-----------|-----------|-----------|---------|
-| **`OpenTarget::CommonRoot`** | the run's recorded `common_root` (the beside-source root, §2.7) | folder browse: `app.opener().reveal_item_in_dir(..)` (JS API name `revealItemInDir`) where a single subject output exists to highlight — Explorer `/select,` on Windows, Finder reveal on macOS — else `open_path(dir, None)` (JS API name `openPath`) on the root itself; Linux falls back to the plain folder-open (no reliable cross-distro select). **The primary "Open folder" affordance** (§5.3 OpenActions) — safer than a file launch (nothing is executed, §7.7.3). | C9 → "Open folder" / "Open source folder" (§5.3) |
-| **`OpenTarget::DivertRoot`** | the run's recorded `divert_root` (present only for a split-output batch, §1.12) | the same folder-browse call on the divert root (typically the many-outputs case → `open_path(dir, None)`) | C9 → "Open saved-to folder" (§5.3) |
+| **`OpenTarget::CommonRoot`** | the run's recorded `common_root` (the beside-source root, §2.7) | folder browse (§7.7.3). Windows: `app.opener().reveal_item_in_dir(..)` (JS API name `revealItemInDir`) where a single subject output exists to highlight (Explorer `/select,`), else `open_path(dir, None)` (JS API name `openPath`) on the root itself. Linux: the plain folder-open (no reliable cross-distro select), its path with a separator at the end, which some openers take for nothing but a folder. macOS: a reveal (`open -R`, below) of what in the root leads to the first output that is still there, or else to the first dropped file, so that the root's own window comes up in Finder, and of the root itself when neither lies in it or the first fifty are gone; opening would start a folder that is a program package. Windows and Linux take the way of macOS for a path that is no text, Linux also for one with a control character or a backslash, which an opener script may read as something else, for a folder that GNUstep's opener takes for a program by the ending of its name, and for one with an `AppRun` in it, which some of its file managers take for a program, or when the disk cannot say that there is none; they reveal no link in it, for on Linux the plugin would bring the folder of its target. When the root itself is a link there and nothing in it is left to reveal, the window above its target comes. **The primary "Open folder" affordance** (§5.3 OpenActions) — safer than a file launch (nothing is executed, §7.7.3). | C9 → "Open folder" / "Open source folder" (§5.3) |
+| **`OpenTarget::DivertRoot`** | the run's recorded `divert_root` (present only for a split-output batch, §1.12) | the same folder browse on the divert root | C9 → "Open saved-to folder" (§5.3) |
 | **`OpenTarget::Item(ItemId)`** | that item's recorded OUTPUT file | `app.opener().open_path(path, None)` (JS API name `openPath`) — opens the converted **file** in the OS default app for its type (single-output "Open file") | C9 → "Open file" (§5.3) |
-| **`OpenTarget::Residue(ItemId)`** | that item's recorded cleanup-residue location (§2.6.4) | `app.opener().reveal_item_in_dir(residue)` — reveal only, never a launch | C9 → the "reveal residue" link (§5.3 ResultSummary) |
+| **`OpenTarget::Residue(ItemId)`** | that item's recorded cleanup-residue location (§2.6.4) | `app.opener().reveal_item_in_dir(residue)`, on macOS `open -R` (below) — reveal only, never a launch | C9 → the "reveal residue" link (§5.3 ResultSummary) |
 | **(C10, no `OpenTarget`)** | — (no resolution; the URL is a compiled-in constant) | `app.opener().open_url(URL, None)` (JS API name `openUrl`) — opens the canonical Ne-IA URL in the default browser | C10 → About link (§5.9 / §7.6.2) |
+
+**One exception `[DECIDED]`:** on macOS every reveal runs the system's own
+`/usr/bin/open -R -- <path>`, a program of its own for each press
+(`crate::isolation::reveal_in_finder`: no shell, an absolute path or no call, an empty
+environment, no input, no output). The plugin
+asks Finder inside our process, and it can be called there in two ways. In the probes two
+quick presses ended the app with one of them, in 30 of 80 fresh starts on macOS 15 and 26;
+with the other none did, but a Finder that hung held our window for up to 58 seconds and put
+a message box of the system in front of it.
 
 **"Open folder" target (per SSOT *How It Feels* 8):** `OpenTarget::CommonRoot`
 resolves to the **common root of the dropped selection** (the mapping is owned by
-§1.12/§2.7); for the beside-source default that is the dropped folder, for a
-chosen-destination it is that destination root. On Windows/macOS the reveal API
-additionally highlights the specific output when a single file is the subject; Linux
-file managers vary, so the **`[REC]`** fallback is "open the containing directory"
-(no reliable cross-distro select).
+§1.12/§2.7); for a chosen-destination it is that destination root. On Windows the reveal
+API additionally highlights the specific output when a single file is the subject, on
+macOS always what the row above names; Linux file managers vary, so the **`[REC]`**
+fallback is "open the containing directory" (no reliable cross-distro select).
 
 **Split-output (divert) → TWO open-folder targets `[DECIDED]`.** When a batch's
 outputs split between beside-source and a divert root, the `RunResultStore` records
@@ -1183,7 +1192,8 @@ DoD gate. The **real, sufficient gate is Rust-side**:
   (recorded outputs + roots + residue locations, §1.12/§7.7.3) **before** calling
   `OpenerExt` — works for *arbitrary* beside-source destinations, not just OS roots.
   An id that does not resolve is refused (and logged, §7.5): an unknown `ItemId`, no
-  terminal run, `DivertRoot` on an undiverted run, `Residue` on a residue-free item.
+  terminal run, `DivertRoot` on an undiverted run, `Residue` on a residue-free item, a root
+  where no folder lies any more (§7.7.3).
   Membership is **total by construction** — an id can only ever denote something the
   run recorded — so the pre-revision "validate the WebView-supplied path against the
   recorded set" check, and its compare-two-paths anti-TOCTOU/canonicalization
@@ -1222,9 +1232,18 @@ is security-relevant (§0.11 maps this threat to §7.7). Constraints:
     beside-source batch, `common_root` is a directory that *contains the user's
     sources*** — this is a folder *browse*, **no handler is executed on any file**
     (the OS just shows the directory, with an output highlighted where the reveal API
-    supports it), so it cannot launch a source. The resolution rule therefore admits a
-    *root / residue location* for the browse targets and an *output file* for the
-    file-launch target; it does **not** treat the source-containing root as forbidden.
+    supports it), so it cannot launch a source. For the two roots the core sees to that
+    itself: right before the call it looks whether a folder still lies there and refuses
+    when none does, and it hands nothing to an opener that could start it as a program or
+    misread its path (§7.7.1). What remains is the time until the file manager itself has
+    looked: what takes the folder's place in it, or makes the folder a program, is still
+    opened, on Windows and on Linux. Look and call run on a blocking thread
+    (`spawn_blocking`, as C4 does), and only the folder and what lies directly in it are
+    asked for: on a drive that has stopped answering only a press for what lies there waits,
+    or for a folder in which the first output, or without one the first dropped file, lies on
+    that drive, mounted there or behind a link, unless 512 of them wait at once. The resolution
+    rule therefore admits a *root / residue location* for the browse targets and an *output file*
+    for the file-launch target; it does **not** treat the source-containing root as forbidden.
     "Never a source" means **no source file is ever handed to a default app**, not
     "the folder holding sources is never browsable".
 - **It hands off to the OS default app** (we do not pick the program, except the
@@ -1305,6 +1324,10 @@ and one-batch-at-a-time (§1.3) rules apply identically. The entry points:
   in `setup` (`std::env::args_os`).
 - **Linux:** the desktop-entry **`%F`/`%U`** field expansion → `argv`, handled the
   same as Windows.
+- **A relative path** of either is joined onto the folder it was typed in, and nothing more; a
+  drive letter without a backslash (`C:a.csv`) passes through as it is (below). Where a `..` or
+  such a letter leads is asked at the freeze (§1.1), on its blocking thread. Asked here, a drive
+  that does not answer would hold the window or the second start.
 - **Native window drop (all platforms) `[DECIDED — the 2026-07-06 owner ruling
   (core-owned paths)]`:** the §5.4 drop — **`WindowEvent::DragDrop`** on the main
   window, handled **core-side** (the WebView renders drag-over styling from DOM drag

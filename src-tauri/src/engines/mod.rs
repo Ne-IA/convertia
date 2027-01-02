@@ -717,8 +717,8 @@ pub enum InvocationResult {
 }
 
 /// The full captured outcome of one confined subprocess run (P4.8) — the terminal [`InvocationResult`] plus
-/// the child's captured `stdout` / `stderr` bytes the §1.7 lane's downstream steps consume. Produced by the
-/// sole spawn site [`crate::isolation::run_confined`]; [`run_subprocess`] returns only `.result` today, and
+/// the child's captured `stdout` / `stderr` bytes the §1.7 lane's downstream steps consume. Produced by an
+/// engine's sole spawn site [`crate::isolation::run_confined`]; [`run_subprocess`] returns only `.result` today, and
 /// the two buffers become live seams at their consumer boxes:
 ///
 /// - **`stdout`** holds the whole **buffered** stdout of a [`ProgressModel::CoarseSpawnDone`] invocation — the
@@ -1010,7 +1010,7 @@ const fn subprocess_wall_clock(parallelism: EngineParallelism) -> Duration {
 /// The §1.7 generic SUBPROCESS lane (P4.7) — the sole owner of the §1.7 per-item spawn-lifecycle skeleton
 /// (spawn → Running → exit / cancel / spawn-error), the engines-side (§0.7: `crate::engines` owns the §1.7
 /// invocation lifecycle) counterpart to the [`run_native_csv_tsv`] InProcessNative lane. It routes the
-/// invocation THROUGH the §2.12 isolation wrapper: [`crate::isolation::run_confined`] is the SOLE spawn site.
+/// invocation THROUGH the §2.12 isolation wrapper: [`crate::isolation::run_confined`] is an engine's SOLE spawn site.
 /// This lane constructs NO `Command` of its own — `crate::engines` is **not** excluded from the G29 rule-(c)
 /// spawn-outside-isolation ban, so program + argv flow only as DATA (the [`EngineInvocation`] + the resolved
 /// absolute `program` path) into the isolation wrapper, which owns the one sanctioned `tokio::process::Command`.
@@ -1170,7 +1170,7 @@ async fn bounded_confined_run(
 /// The §1.7 two-step probe-then-encode sequencing (P4.9) — the §3.2.1 two-phase contract for a
 /// probe-requiring engine, run as ONE composition over the engines-side §1.7 primitives. Given an engine
 /// whose `plan()` returned [`PlanOutcome::Probe`], it (1) runs the probe sub-invocation THROUGH the §2.12
-/// isolation wrapper ([`crate::isolation::run_confined`], the sole spawn site — this fn builds no `Command`,
+/// isolation wrapper ([`crate::isolation::run_confined`], an engine's sole spawn site — this fn builds no `Command`,
 /// G29 rule (c)); the probe is a read ([`ProgressModel::CoarseSpawnDone`], §3.2.1), so its stdout is BUFFERED
 /// whole (no line reader — a JSON blob) and no progress tick fires (the sink is a no-op). (2) On a clean
 /// exit it hands the buffered [`ConfinedRun::stdout`] to the engine's [`Engine::parse_probe`] seam → a typed
@@ -1237,7 +1237,7 @@ async fn run_probe_then_encode(
     // ([`bounded_confined_run`] — the SAME machinery the encode leg uses, so both sub-invocations are bounded,
     // P4.12). CoarseSpawnDone (§3.2.1) → stdout buffered whole (no line reader, a JSON blob), no progress tick →
     // the no-progress leg is inert; the WALL-CLOCK is the probe's bound. `run_confined` (inside the watchdog) is
-    // the sole `Command` site (G29 rule (c)); this fn builds none — program + argv flow in as DATA.
+    // an engine's sole `Command` site (G29 rule (c)); this fn builds none — program + argv flow in as DATA.
     let ConfinedRun {
         result,
         stdout,
@@ -3812,7 +3812,7 @@ mod tests {
 
     // ─── P4.7: the §1.7 generic subprocess lane (run_subprocess) — the seam routes through isolation ──
     //
-    // run_subprocess is a pure data-router to crate::isolation::run_confined (the sole spawn site, G29 rule
+    // run_subprocess is a pure data-router to crate::isolation::run_confined (an engine's sole spawn site, G29 rule
     // (c); this lane builds NO Command). These tests prove the SEAM: an EngineInvocation + a resolved program
     // path handed to run_subprocess yields the SAME confined §1.7 outcome run_confined produces — over a REAL
     // subprocess + a REAL scratch cwd (the isolation layer is never mocked, test-strategy §0.1). The child is

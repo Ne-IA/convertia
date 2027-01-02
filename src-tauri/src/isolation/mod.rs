@@ -1,11 +1,13 @@
 //! `crate::isolation` — the §2.12 decoder-isolation wrapper every engine SUBPROCESS spawn routes through,
-//! and the SOLE sanctioned `process::Command::new` site in the codebase — the concrete spawn primitive is
+//! and the SOLE sanctioned `process::Command::new` site in the codebase, so the one program of the system the core
+//! starts itself has its door here too ([`reveal_in_finder`], §7.7.1) — the concrete spawn primitive of an engine is
 //! `tokio::process::Command` (the async spawn the §2.12 confined runner awaits under the §0.4.4 cancel
 //! token): the G9 repo-invariant (b) scopes its qualified `process::Command::new` grep to this module, and the G29 spawn rule excludes
 //! `**/isolation/**` from the spawn-outside-isolation ban — keeping every spawn inside this module is what
-//! makes those two gates honest. A §0.7 tier-2 module: the §1.7 invocation lifecycle CALLS it and §3.5
-//! builds the engine args INSIDE it; it depends DOWN only, never up on IPC / orchestrator / the engine
-//! registry. Unsafe-free — the crate-root `#![deny(unsafe_code)]` (main.rs) covers it; the §2.12.3
+//! makes those two gates honest. Inside it the gates look at the environment of a spawn, not at WHAT it starts: a
+//! further door is held by the review, in its look at the guard. A §0.7 tier-2 module: the §1.7 invocation lifecycle
+//! CALLS it and §3.5 builds the engine args INSIDE it; it depends DOWN only, never up on IPC / orchestrator / the
+//! engine registry. Unsafe-free — the crate-root `#![deny(unsafe_code)]` (main.rs) covers it; the §2.12.3
 //! privilege-drop tier reaches its per-OS confinement through SAFE wrapper crates (`process-wrap`
 //! group-kill / Job-Object teardown) and through SAFE `crate::platform` shims (the best-effort Linux
 //! seccomp / Landlock / net-namespace legs, P4.15; the Windows intermediate-integrity write confinement +
@@ -260,7 +262,8 @@ pub async fn run_confined(
     // ADJUDICATED (Co-Pilot ruling, 2026-08-30 — closes the P4.25 obligation-(a) escalation; the full
     // ruling is recorded in spec §3.5.0 + the build-gates G29 row): rule (d) keeps its refined form
     // UNCHANGED and deliberately has ZERO in-scope production call sites — it is the armed tripwire on
-    // the one module any future macOS-conditional spawn is homed into (rule (c) routes every spawn into
+    // the one module any future macOS-conditional spawn of an engine is homed into (`reveal_in_finder` below
+    // is none: it marks in Finder and reads no file of a stranger, §7.7.1; rule (c) routes every spawn into
     // `crate::isolation`; check-sast's `misplaced_macos_cfg` routes every mac-conditional isolation
     // slice carrying its literal `target_os`/`consts::OS` "macos" spellings into `isolation/macos.rs`
     // — a literal-free OS predicate or an audited `nosemgrep` sits outside that net and is the G31
@@ -849,6 +852,26 @@ async fn read_bytes<R: AsyncRead + Unpin>(mut reader: R) -> Vec<u8> {
     buf
 }
 
+/// Marks what lies at `path` in Finder with the system's own `open -R`, and waits for its end (§7.7.1). No engine, and
+/// it reads no file, so nothing of the confinement above. A program of its own: a Finder that hangs holds up that one
+/// and not the app.
+pub(crate) fn reveal_in_finder(path: &Path) -> bool {
+    finder(path).is_some_and(|mut open| open.status().is_ok_and(|end| end.success()))
+}
+
+/// `-R` only marks. Without it `open` starts what lies there, a program package too. No path is taken for a switch:
+/// one that is not absolute gives `None`, and `--` stands before it. What `open` says goes nowhere, for it holds the
+/// path (§7.5).
+fn finder(path: &Path) -> Option<std::process::Command> {
+    let mut open = std::process::Command::new("/usr/bin/open");
+    open.env_clear();
+    open.arg("-R").arg("--").arg(path);
+    open.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    path.is_absolute().then_some(open)
+}
+
 // §6.4.1/§6.4.2 (G15): the §2.12.3 cheap-tier floor exercised against a REAL subprocess + a REAL temp
 // filesystem — the isolation LAYER is never mocked (test-strategy §0.1). The child is the platform shell
 // at its ABSOLUTE System32//bin path (PATH is never relied on — the confined env has none).
@@ -872,6 +895,43 @@ mod confined_spawn_tests {
 
     use crate::domain::JobId;
     use crate::engines::{EngineId, EngineProgram, Invocation, ProgressModel};
+
+    // §7.7.3: without `-R` the program package that lies there would start. The empty environment is G29's (b1).
+    #[test]
+    fn finder_is_asked_to_mark_and_never_to_open() {
+        let path = std::env::temp_dir().join("Kunden.app");
+        let open = finder(&path).expect("an absolute path");
+        assert_eq!(open.get_program(), "/usr/bin/open");
+        assert_eq!(open.get_args().next(), Some(std::ffi::OsStr::new("-R")));
+    }
+
+    #[test]
+    fn a_path_that_could_be_a_switch_never_gets_to_finder() {
+        for path in ["-aTerminal", "a.tsv", ""] {
+            assert!(finder(Path::new(path)).is_none(), "{path:?}");
+        }
+    }
+
+    // As one argument, whatever the name says, also where it is no text.
+    #[cfg(unix)]
+    #[test]
+    fn finder_gets_the_path_byte_for_byte() {
+        use std::os::unix::ffi::OsStrExt;
+        for name in [&b"-a"[..], b"a\nb", b"a  b", b"50% \"c\" $(d)", b"\xff"] {
+            let path = Path::new("/a").join(std::ffi::OsStr::from_bytes(name));
+            let open = finder(&path).expect("an absolute path");
+            let told: Vec<_> = open.get_args().skip(1).collect();
+            // [Test-Change: P4.108 — old-obsolete+new-correct, §7.7.1] `--` stands before the path now.
+            assert_eq!(told, [std::ffi::OsStr::new("--"), path.as_os_str()]);
+        }
+    }
+
+    // On macOS `open` ends with an error where nothing lies. The other systems have no such program, or one that does
+    // not know `-R`.
+    #[test]
+    fn a_reveal_that_fails_is_a_failure() {
+        assert!(!reveal_in_finder(Path::new("/nothing/lies/here")));
+    }
 
     // The absolute platform shell + its arg prefix. Windows: %SystemRoot%\System32\cmd.exe with /d
     // (skip registry AutoRun — a host's AutoRun must not leak into the confined child) /c; Unix: /bin/sh -c.

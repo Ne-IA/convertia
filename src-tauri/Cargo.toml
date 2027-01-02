@@ -40,7 +40,9 @@ serde = { version = "1.0.228", features = ["derive"] }
 # (the normal-lib convention `serde`/`uuid` use; `=`-exact is for the specta tools).
 serde_json = "1.0.150"
 specta = { version = "2.0.0-rc", features = ["derive", "uuid"] }
-tauri = "2.11.3"
+# An empty `features` list on `tauri` and `tauri-build`: without one `tauri build` and `tauri dev` write it in here by
+# themselves and leave the tree changed.
+tauri = { version = "2.11.3", features = [] }
 tauri-plugin-dialog = "2.7.1"
 tauri-plugin-log = "2.8.0"
 tauri-plugin-opener = "2.5.4"
@@ -341,7 +343,7 @@ tokio = { version = "1.52.3", features = ["macros", "test-util"] }
 # from PINNED_FLOORS does not red G18: the floor is a present-crate check, P3.82).
 toml = "1.1.2"
 [build-dependencies]
-tauri-build = "2.6.3"
+tauri-build = { version = "2.6.3", features = [] }
 
 # `cfg(fuzzing)` is the compile-time flag `cargo fuzz` injects (RUSTFLAGS `--cfg fuzzing`); the G48
 # fuzz build gates `run()` out on it (lib.rs — the `generate_context!` host/target debug-assertions

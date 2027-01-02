@@ -1008,8 +1008,9 @@ divert path.
    path `sub/dir/file.ext` *within the dropped selection's common root*, the output
    is written to `D/sub/dir/file.<tgt>` — the **relative subtree is re-created**
    under `D` (SSOT: "re-creates the relative subfolder structure rather than
-   flattening"). The common root is the deepest directory containing all frozen
-   sources (computed at freeze, §2.4).
+   flattening"). The common root is the deepest directory containing everything
+   dropped; a folder counts as itself, a file as the folder it lies in, so that the root
+   is never a file (computed at freeze, §2.4).
 
    **Subtree directory-creation mechanism `[DECIDED]` (owner: §2.7 / §1.8).** Re-creating
    `D/sub/dir/` is more than "the relative path is preserved" — the intermediate dirs must

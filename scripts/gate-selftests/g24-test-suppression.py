@@ -362,12 +362,15 @@ record("line model: lines are split on git's `\\n` only - a lone CR or form feed
        m._lines("a\rb\n") == ["a\rb"] and m._lines("a\x0cb\nc") == ["a\x0cb", "c"] and m._lines("") == []
        and len(m.added_line_tags("diff --git a/tests/n.rs b/tests/n.rs\n--- a/tests/n.rs\n+++ b/tests/n.rs\n@@ -0,0 +1 @@\n"
                                  "+// harmless \r// [Test-Change: P4.33 — old-obsolete+new-correct, §6.4: tests/x.rs]\n")) == 1)
+# [Test-Change: P4.106 — old-obsolete+new-correct, §6.4.6] old: 13 pathspecs, `.rs` and the TS test files; new: the flows of the run
+# through the window are read as well, one more at the end.
 record("source pin: the git reads return BYTES decoded as UTF-8 (no universal-newline translation), and the staged diff is scoped to"
-       " the paths this gate parses (`.rs` + the TS test files, one list with TEST_TS_RE) so `--text` never renders an icon",
+       " the paths this gate parses (`.rs`, the TS test files, one list with TEST_TS_RE, and the flows) so `--text` never renders an icon",
        'subprocess.run(["git", *args], env=_git_env(), capture_output=True)\n    return p.returncode, _decode(p.stdout)' in SCRIPT.read_text(encoding="utf-8")
        and '"--diff-filter=ACMRDT", "--", *SCOPE_PATHSPECS)' in SCRIPT.read_text(encoding="utf-8")
        and m.SCOPE_PATHSPECS[0] == ":/*.rs" and ":/*.test.mjs" in m.SCOPE_PATHSPECS and ":/*.spec.tsx" in m.SCOPE_PATHSPECS
-       and len(m.SCOPE_PATHSPECS) == 13 and all(p.startswith(":/*.") and m.TEST_TS_RE.search(p[3:]) for p in m.SCOPE_PATHSPECS[1:])
+       and len(m.SCOPE_PATHSPECS) == 14 and all(p.startswith(":/*.") and m.TEST_TS_RE.search(p[3:]) for p in m.SCOPE_PATHSPECS[1:-1])
+       and m.SCOPE_PATHSPECS[-1] == ":/tests/app-flows/*.py"
        and SCRIPT.read_text(encoding="utf-8").replace("str.splitlines()", "").count("splitlines()") == 0)
 record("line model: the removed-line forgery IS closed - a `-` line whose CR-remainder begins `+` (`-let x = 1;\\r+[Test-Change: …]`) is"
        " ONE removed line under git's model and yields no tag (under `str.splitlines()` the remainder was buffered as an added line and"
@@ -562,6 +565,27 @@ record("run_diff E2E: deleting tests/b.rs while ADDING src/b.rs makes `b.rs` amb
        _e2e(lambda r: _w(r, "tests/b.rs", _tests_blob),
             lambda r: (_git(r, "rm", "-q", "tests/b.rs"), _w(r, "src/b.rs", "pub fn b() {}\n"),
                        _w(r, "tests/note.rs", _note("b.rs")), _git(r, "add", "-A")))[0] == 1)
+
+# --- a flow of the run through the window (spec §6.4.6): every line that is neither blank nor a comment is an act, a look or a table ---
+_flow = '# two tables\n\nstart()\nsees("Drop files here")\n\npress("Convert")\nsees("Results")\n'
+_why = "# [Test-Change: P4.106 — old-obsolete+new-correct, §6.4.6: tests/app-flows/everyday.py]\n"
+
+
+def _flow_rc(new: str | None, was: str = _flow) -> int:
+    """--diff over one staged change of a flow; None takes the whole file away."""
+    path = "tests/app-flows/everyday.py"
+    return _e2e(lambda r: _w(r, path, was), lambda r: (_w(r, path, new) if new else _git(r, "rm", "-q", path), _git(r, "add", "-A")))[0]
+
+
+record("flow: a look changed, a look commented out, an act taken out and the whole flow gone, each without a tag -> rc 1",
+       [_flow_rc(new) for new in (_flow.replace("Results", "Convert"), _flow.replace('sees("Results")', '# sees("Results")'),
+                                  _flow.replace('press("Convert")\n', ""), None)] == [1, 1, 1, 1])
+record("flow: the same change with a tag on an added line, a line more, and a comment with its blank line less -> rc 0",
+       [_flow_rc(new) for new in (_flow.replace('sees("Results")', _why + 'sees("Convert")'), _flow + 'press("Open folder")\n',
+                                  _flow.replace("# two tables\n\n", ""))] == [0, 0, 0])
+_told = _flow.replace('sees("Results")', _why + 'sees("Results")')
+record("flow: the tag of an earlier change, still beside the line, does not justify the next change -> rc 1",
+       _flow_rc(_told.replace("Results", "Convert"), was=_told) == 1)
 
 # fail-open without a diff base (a fresh repo with no HEAD)
 with tempfile.TemporaryDirectory() as td:

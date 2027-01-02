@@ -754,7 +754,7 @@ _GIT_VALUED = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", 
 _CARGO_VALUED = frozenset({"-C", "-Z", "--config", "--color", "--explain"})
 # The retry loops each workflow holds: a loop added or removed, or a workflow whose loops this reader stops seeing,
 # reds here until the pin names the new count.
-_LOOPS_PINNED = {"advisories.yml": 1, "ci.yml": 5, "fuzz.yml": 1, "release.yml": 1}
+_LOOPS_PINNED = {"advisories.yml": 1, "app-run.yml": 2, "ci.yml": 5, "fuzz.yml": 1, "release.yml": 1}
 
 
 def _workflow_files(directory: Path) -> list[Path]:
@@ -1200,7 +1200,9 @@ record("the workflow files read are G56's: every *.yml, then every *.yaml", _pic
 # [Test-Change: push 4 C2b - old-obsolete+new-correct, build-gates §0 *Network fetches*] old: the planted counts were
 # the three workflows that held a loop; new: advisories.yml, the daily advisory watch, holds its RustSec clone loop,
 # so each planted count set carries `"advisories.yml": 1` and the same four cases red as before.
-_PIN_OK = {"advisories.yml": 1, "ci.yml": 5, "fuzz.yml": 1, "release.yml": 1}
+# [Test-Change: P4.106 - old-obsolete+new-correct, build-gates §0 *Network fetches*] new: app-run.yml holds an apt and a
+# cargo fetch loop; the same cases red as before.
+_PIN_OK = {"advisories.yml": 1, "app-run.yml": 2, "ci.yml": 5, "fuzz.yml": 1, "release.yml": 1}
 record("the loop-count pin: the pinned counts read clean, and a loop lost, a loop added and a loop in an unpinned "
        "workflow each red",
        not count_findings({**_PIN_OK, "scorecard.yml": 0})
@@ -1285,7 +1287,7 @@ _JOB_BUDGET_MIN = {
     ("ci.yml", "gate-tooling"): 30, ("ci.yml", "workflow-security"): 10, ("ci.yml", "sast"): 15,
     ("ci.yml", "compile-sanity"): 25, ("ci.yml", "engine-asset-populate"): 30, ("ci.yml", "engine-asset-compile"): 45,
     ("fuzz.yml", "fuzz"): 80, ("release.yml", "guard"): 10, ("secrets-history.yml", "gitleaks-history"): 15,
-    ("advisories.yml", "advisories"): 15,
+    ("advisories.yml", "advisories"): 15, ("app-run.yml", "app-run"): 30,
 }
 _JOB_HEAD_RE = re.compile(r"^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$")
 _JOB_TIMEOUT_RE = re.compile(r"^    timeout-minutes:\s*(\d+)\b")

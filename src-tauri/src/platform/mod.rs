@@ -1,5 +1,5 @@
 //! `crate::platform` — the §0.7 OS-abstraction leaf (depends on no other module): path handling,
-//! volume detection (§2.14), the OS shims (§7.7 reveal-in-folder), and the §7.2.4 portable-build
+//! volume detection (§2.14), the OS shims, and the §7.2.4 portable-build
 //! executable-permission helper (`ensure_executable`, landed P1.17). Its other helpers (the Windows
 //! ones over the §2.1.2 `windows-sys` extern set; the G29 paragraph below names each OS's `unsafe`):
 //! the `FileRenameInformationEx`-class no-replace move (`rename_noreplace_at`, P3.14) via
