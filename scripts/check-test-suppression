@@ -75,6 +75,9 @@ WHAT IT FLAGS (in a TEST file - *.test.*/*.spec.* or a *.rs under tests/ or a #[
   TS/JS markers: it.skip / describe.skip / test.skip / .only / xit( / xdescribe( / it.todo / xfail
   Removed/commented-out assertion (DIFF-only): a `-` line that was an assertion (assert!/assert_eq!/
     expect(/.toBe...), or a `+` line that COMMENTS OUT an assertion.
+  A flow of the run through the window, tests/app-flows/*.py (spec §6.4.6; DIFF-only): every `-` line that is neither
+    blank nor a comment, for an act or a table taken out weakens a flow as a look does. Only a tag on an ADDED line
+    justifies it: a flow is short, and a tag of an earlier change would cover most of it.
 
 PLANE / FAIL-MODE (identical to G8/G21):
   --diff at L1 (a commit): scan the STAGED diff of changed test files for an ADDED marker or a removed/
@@ -108,13 +111,14 @@ ROOT = Path(__file__).resolve().parents[1]
 _TEST_KINDS = ("test", "spec")
 _TEST_EXTS = ("ts", "tsx", "js", "jsx", "mjs", "cjs")
 TEST_TS_RE = re.compile(r"\.(?:" + "|".join(_TEST_KINDS) + r")\.(?:" + "|".join(_TEST_EXTS) + r")$")
-# The staged-diff pathspec = exactly the paths this gate parses (`.rs` + the TS test files), derived from the same
+# The staged-diff pathspec = exactly the paths this gate parses (`.rs`, the TS test files, the flows), derived from the same
 # lists as TEST_TS_RE: `--text` renders every file as text, so an UNSCOPED diff would feed each staged icon or
 # corpus blob to the parsers (the round-14 finding); a rename OUT of this set shows as a deletion - the safe
 # direction (its HEAD blob is read and a tag naming the old path is required).
 # `:/` anchors each pathspec at the repo root - a bare pathspec (and a bare `ls-files`) is CWD-relative, so a gate
 # run from a sub-directory would read a subtree only (the round-16 probe from `src-tauri/`).
-SCOPE_PATHSPECS = (":/*.rs", *(f":/*.{k}.{e}" for k in _TEST_KINDS for e in _TEST_EXTS))
+SCOPE_PATHSPECS = (":/*.rs", *(f":/*.{k}.{e}" for k in _TEST_KINDS for e in _TEST_EXTS), ":/tests/app-flows/*.py")
+FLOW_RE = re.compile(r"^tests/app-flows/[^/]+\.py$")
 TESTS_DIR_RE = re.compile(r"(?:^|/)tests/")        # a *.rs under tests/ is wholly test code
 
 # --- suppression markers (CODE tokens, not prose) ---------------------------------------------
@@ -470,6 +474,11 @@ def _candidate_test_files() -> list[str]:
     return files
 
 
+def _flow_line(line: str) -> bool:
+    """(pure) Is this line of a flow an act, a look or part of a table - neither blank nor a comment?"""
+    return bool(line.strip()) and not line.lstrip().startswith("#")
+
+
 def _scan_hunks(diff_text: str, relpath: str) -> list[str]:
     """(pure) Violations from a unified diff (context=WINDOW) of one changed file: an ADDED suppression
     marker, or a REMOVED / newly-commented-out assertion, that has NO [Test-Change] tag within +/-WINDOW
@@ -479,11 +488,12 @@ def _scan_hunks(diff_text: str, relpath: str) -> list[str]:
     #[ignore] on non-test code is meaningless anyway, and a tag clears it). The L1-broader-than-L2
     asymmetry is deliberate (the introduction commit is always caught)."""
     rust = relpath.replace("\\", "/").endswith(".rs")
+    flow = FLOW_RE.search(relpath.replace("\\", "/"))
     markers = RUST_MARKERS if rust else TS_MARKERS
     violations: list[str] = []
     # split into hunks; within a hunk, index every body line so the +/-WINDOW tag window is precise
     hunks = re.split(r"(?m)^(?=@@ )", diff_text)
-    for hunk in hunks:
+    for hunk in hunks[1:]:  # before the first one stands git's own head of the file, whose `---` line is no line of it
         # An EMPTY line inside a hunk is a blank context line (`diff.suppressBlankEmpty=true` renders ' ' as '';
         # the round-13 finding: dropping them compressed the +/-WINDOW tag window) - kept as ' '.
         body = [ln or " " for ln in _lines(hunk) if ln[:1] in (" ", "+", "-") or ln == ""]
@@ -499,8 +509,8 @@ def _scan_hunks(diff_text: str, relpath: str) -> list[str]:
                     flagged.append((k, "added marker " + ", ".join(hits)))
                 elif COMMENTED_ASSERT_RE.search(content):
                     flagged.append((k, "commented-out assertion"))
-            elif sign == "-" and ASSERT_RE.search(
-                    _string_blanked(_line_comment_stripped(content), tick=not rust)):
+            elif sign == "-" and (_flow_line(content) if flow else ASSERT_RE.search(
+                    _string_blanked(_line_comment_stripped(content), tick=not rust))):
                 # String+comment-blanked FIRST (2026-08-30, the check-29-calibration commit's finding):
                 # a removed line whose only `expect(`/`assert(` lives inside a STRING LITERAL (a lint
                 # `reason = "... expect(dead_code) ..."` being reworded) or a `//` comment is prose,
@@ -532,7 +542,7 @@ def _scan_hunks(diff_text: str, relpath: str) -> list[str]:
                 while run_hi + 1 < len(body) and body[run_hi + 1][:1] == "-":
                     run_hi += 1
                 lo, hi = max(0, run_lo - WINDOW), min(len(body), run_hi + WINDOW + 1)
-            if not TAG_RE.search("\n".join(b[1:] for b in body[lo:hi])):
+            if not TAG_RE.search("\n".join(b[1:] for b in body[lo:hi] if not flow or b[:1] == "+")):
                 violations.append(f"{label}: {body[k][1:].strip()[:80]}")
     return violations
 
@@ -568,6 +578,8 @@ def deleted_file_assertions(text: str, relpath: str) -> list[str]:
     *.test.* file, else its #[cfg(test)] blocks) - string/comment-blanked like the hunk scan, so a prose
     `expect(` is not one. A production module's plain `.expect(` outside any test scope is NOT a test
     change and yields nothing. Tags the file carried are irrelevant here: they justified earlier edits."""
+    if FLOW_RE.search(relpath.replace("\\", "/")):
+        return [line.strip()[:80] for line in _lines(text) if _flow_line(line)]
     scope = test_scope_lines(text, relpath)
     if not scope:
         return []
@@ -794,7 +806,7 @@ def run_diff() -> int:
         # The NEW path decides: the pathspec limits BOTH sides of a rename to the parsed set, and a move OUT
         # of it arrives as a deletion (its HEAD blob is read, a tag naming the old path is required) - the
         # round-15 probe found a separate old-path clause equivalent under SCOPE_PATHSPECS, so it is gone.
-        in_scope = TEST_TS_RE.search(p) or p.endswith(".rs")
+        in_scope = TEST_TS_RE.search(p) or FLOW_RE.search(p) or p.endswith(".rs")
         if not in_scope:
             continue
         if is_deletion:

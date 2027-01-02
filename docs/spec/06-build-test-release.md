@@ -1059,12 +1059,10 @@ The integration + property suites run on **all three native CI legs** (§6.1.4) 
 the reliability bar is *per-platform* (SSOT: "on all three platforms"). Additional
 platform-specific concerns:
 - **WebView rendering drift (§0.3.1):** a light UI smoke test catches
-  WebView2/WKWebView/WebKitGTK layout/behaviour differences in the core flow. **The
-  driver differs by platform `[DECIDED §6.4.6]`:** the **§6.4.6 `tauri-driver` WebDriver
-  flow runs on Windows and Linux only**. On **macOS** `tauri-driver` has **no WKWebView
-  driver**, so the WebView-rendering-drift check there is covered by the **§6.4.6 degraded
-  smoke test** (launch + synthetic-argv conversion + window/output/exit-0 assertions)
-  **plus** the §6.6 human walkthrough — there is no macOS WebDriver flow to implement.
+  WebView2/WKWebView/WebKitGTK layout/behaviour differences in the core flow. **One
+  driver for all three platforms `[DECIDED §6.4.6]`:** the run of §6.4.6 goes through the
+  real window and shows them. As long as it runs on Linux alone, the §6.6 human walkthrough
+  covers Windows and macOS.
 - **macOS TCC** file-access prompts that the beside-source default can trigger
   (§7.2) **cannot be answered headlessly**, so they are **NOT** exercised in the automated
   smoke run (which writes only to a temp dir, where no TCC prompt fires, §6.4.6) — the
@@ -1260,83 +1258,63 @@ DoD rows **3** (corpus exists) and **15** (real-world filename + content fidelit
 
 ### 6.4.6 UI / end-to-end (the core-UX-flow gate)
 
-A headed browser-driver run drives the built app through **`tauri-driver`** — which
-exposes a **WebDriver** endpoint over the platform WebView (WebKitGTK on Linux,
-WebView2 on Windows). **`tauri-driver` officially supports ONLY Windows and Linux —
-there is NO macOS WKWebView driver**, so the macOS leg degrades to the synthetic
-smoke test defined in the per-platform sub-bullet below (it does **not** open a macOS
-`tauri-driver`/WebDriver session). **E2E client binding = WebdriverIO (JS),
-NOT the Rust `webdriver`/`fantoccini` crate `[DECIDED]`.** The client is **WebdriverIO**
-(the JavaScript/Node WebDriver client), not a Rust webdriver crate, **because the a11y
-contrast gate uses `@axe-core/webdriverio`** (§6.4.6a) — a **JS-only** package that
-cannot be driven from a Rust client; choosing the Rust crate would force hand-rolling the
-axe-core injection (inject + run axe via `execute_script`, capture JSON). With WebdriverIO
-the `@axe-core/webdriverio` integration is first-class and the contrast session reuses the
-same driver session as the flow E2E. (The earlier "WebdriverIO, or the Rust crate" hedge
-is resolved to **WebdriverIO**.) **Version pin `[DEFER: implementation]` → WebdriverIO v9**
-(the W3C-WebDriver-only major, aligned with `tauri-driver`'s W3C session model; pinned in
-§0.8 alongside `@axe-core/webdriverio`). **`wdio.conf.js` capabilities for `tauri-driver`:**
-the session is configured with **`tauri:options`** (the `application` = the built app
-binary path, plus any `args`) and a **`tauri-driver` host/port** WebdriverIO connects to
-(`tauri-driver` proxies to the platform driver — `msedgedriver` on Windows,
-`WebKitWebDriver` on Linux); no Chrome/Firefox capability block. **Two concrete
-per-platform driver facts `[DECIDED]`:** (a) **Linux:** `tauri:options.application` must
-point at the **extracted ELF binary, NOT the `.AppImage`** — the AppImage is a
-self-mounting wrapper WebDriver cannot launch as a process target, so CI first runs
-`./ConvertIA.AppImage --appimage-extract` (or `--appimage-extract-and-run`) and points
-`application` at the extracted binary under `squashfs-root/usr/bin/`. **The binary name is
-resolved DYNAMICALLY, NOT hardcoded `[DECIDED]`:** the extracted binary name matches the
-**case-sensitive Tauri `productName`** (e.g. `ConvertIA`, not a hardcoded lowercase
-`convertia`), so CI **globs `squashfs-root/usr/bin/*`** (or reads `productName` from
-`tauri.conf.json`) to find the actual binary rather than assuming a lowercase name — a
-hardcoded `convertia` would not exist if `productName` is `ConvertIA`. **Cleanup:** after the
-E2E, CI runs **`rm -rf squashfs-root/`** so the extracted tree does not accumulate across runs
-or contaminate the artifact/disk-budget. (b) **Windows:** the
-**`msedgedriver` version MUST match the runner's installed WebView2/Edge runtime** (a
-mismatched msedgedriver fails to attach) — the CI step resolves the runner's WebView2 build
-and fetches the matching `msedgedriver`. Concrete pin + capabilities
-block are an `[DEFER: implementation]` detail to finalise against the pinned `tauri-driver`
-minor at build time (also record the `tauri-driver` minor against which the default port
-`4444` holds). **Note:** plain **Playwright cannot drive a Tauri WebView**
-in its normal CDP mode (Tauri is not a Chrome DevTools-Protocol target); it is *not* the
-E2E driver here. The run exercises
-the full §5.2 flow per platform: empty → intake → collected/confirm → target+default →
-destination shown → progress → summary → open-folder. **The empty/Idle step also asserts
-the "all conversion happens locally, on your machine" reassurance line is present
-`[DECIDED]`** (SSOT *Offline / privacy* surfaced on Idle, §5.2 row 1 / §5.7) — a cheap
-string-presence check so the offline reassurance can't silently drop. This is the automated
-half of the DoD **core-UX-flow** gate; the human half is §6.6. Frontend component/unit tests use
-**Vitest** (§0.8).
+One run drives the **built app** through its window, as a person does: files come by a real
+drag out of another program, every press comes from the pointer of the screen, and a reader
+that is not ours opens the result. It exercises the full §5.2 flow: empty → intake →
+collected/confirm → target+default → destination shown → progress → summary → open-folder.
+This is the automated half of the DoD **core-UX-flow** gate; the human half is §6.6.
+Frontend component/unit tests use **Vitest** (§0.8).
 
-- **Native file-drop is NOT automatable** by `tauri-driver` (the OS-level
-  native drag-drop event §5.4 cannot be synthesised by a WebDriver). So the
-  **automated E2E uses the file-picker path** (C2a `pick_for_intake` via the §5.10
-  accelerator, which fills the *same* §7.8.1 funnel → `PendingIntake` → C1
-  `drain_intake` completion door as a drop, §1.1) to
-  reach Collecting; the **native drop itself is validated in the human walkthrough**
-  (§6.6), where a real person drags a real file. This split keeps the automated gate
-  honest about what it can and cannot synthesise.
-- **Linux E2E needs a virtual display `[DECIDED]`:** the Linux `tauri-driver` leg runs
-  on a headless CI runner, but **WebKitGTK will not initialise without an X/Wayland
-  display** — so the leg must run **under `Xvfb`** (e.g. `xvfb-run -a ...`) or a Wayland
-  headless compositor. The CI Linux E2E step wraps the driver in `xvfb-run`; without it
-  the WebView never comes up and the E2E silently can't start.
-- **Per-platform E2E driver `[DECIDED — macOS degrades to a defined smoke test]`:** the
-  Windows and Linux legs use `tauri-driver` (WebDriver; Linux under `Xvfb` per above).
-  **`tauri-driver` officially supports ONLY Windows (Edge WebDriver) and Linux
-  (WebKitWebDriver) — there is NO macOS WKWebView driver in the official stack** (Apple's
-  `safaridriver` automates *Safari itself*, not a WKWebView embedded in a desktop app, so
-  it does **not** apply here — the earlier `safaridriver` reference was incorrect). So the
-  **macOS automated leg is explicitly the degraded test, not full WebDriver:** CI
+**One driver for all three platforms, our own `[DECIDED]`.** It lies in `tests/app-run/` and
+has two halves. The half inside is a plugin of a few lines that stands in no folder of the
+app: it is laid into the tree for one extra build, puts to the page what the run asks, and
+says where the page lies on the screen. Every press and every judgement lies outside, in a
+script without a package. The program users get is built first, with nothing laid in. It does
+not hold the name of the half inside, answers nobody, and converts the same files under the
+same presses while nobody asks its page: each word the run looks for has to stand there as in
+the other program, pixel by pixel. The run starts the program in `target/release`; when it is
+over, that program lies there again and the tree is as it was. The reason for our own:
+`tauri-driver` has nothing for macOS, and the server in the app that Tauri recommends instead
+needs the HTTP stack G18 forbids, while the half inside has answered on all three systems.
+
+**The flows are read by people `[DECIDED]`.** They lie in `tests/app-flows/`, one for each box
+that changed what a person sees or does, and hold tables, acts and looks in a straight line;
+the run refuses everything else, above all a condition, an early end and a `try`. A look
+counts only when it said no right before its act. A word counts when the page says it, the
+window of the app lies on top there, and the screen in that place has changed since the act
+and is not of one colour. Nothing is tried twice. A wait ends on something seen; where nothing
+more may come, a grace follows in which a program that starts two seconds late is still seen.
+A red flow leaves the words of the page, the log of the app and the last screen in the log of
+the run. A picture is for people alone, nothing hangs on it.
+
+**The run shows that it can fail `[DECIDED]`.** `tests/app-run/breaks.py` names faults at the
+edge of the app, where the tests of its two halves hardly look. Each of them, planted behind a
+switch, turns its flow red at its own look; `app-run.yml` plays them in every pull request
+that touches `tests/app-run/`, and plays one flow when it is started by hand. A line of a flow
+that is changed or taken out needs its reason beside it (build-gates **G70**).
+
+**From P8.17 on, which brings it to the screen, the first look of a flow also asks for the
+"all conversion happens locally, on your machine" reassurance line `[DECIDED]`** (SSOT
+*Offline / privacy* surfaced on Idle, §5.2 row 1 / §5.7) — a cheap check so the offline
+reassurance can't silently drop.
+
+- **The drop is a real one:** on Linux the run brings the program that drags, a small window
+  that allows a copy and a move as the file managers of GTK do, so it also hears what the
+  window answers (§5.4).
+- **On Linux every flow has a display of its own `[DECIDED]`:** WebKitGTK does not start
+  without one, so a flow runs under an `Xvfb`, with a home and a session bus of its own. That
+  bus starts no service of the machine, and every program its desktop could pick is a
+  stand-in that notes what it was to open: else the machine's desktop would answer for ours.
+  No window is red, never a skip.
+- **Where it runs `[DECIDED — macOS degrades to a defined smoke test]`:** on Linux in every
+  pull request, as a step of `compile-sanity` (§6.7.1); Windows and macOS follow. Until then
+  the **macOS automated leg is explicitly the degraded test, not this run:** CI
   **launches the built app, drives a synthetic `argv` conversion of one corpus file through
   the launch-intake path (§7.8/§1.1), and asserts (a) the window/process is present, (b)
   the expected output file appears, and (c) exit 0** — a scripted launch + presence/output
   assertion. The **WebView UX flow on macOS is covered by the §6.6 human walkthrough**
   (which also tests the Sequoia Gatekeeper / per-sidecar quarantine recovery). This is the
-  knowable macOS DoD-#7 satisfaction; the Win/Linux full-WebDriver E2E is firm. (If a
-  third-party WKWebView WebDriver bridge — e.g. an in-app W3C WebDriver server plugin —
-  later proves it can drive an unsigned WKWebView on CI, the macOS leg is upgraded to full
-  WebDriver — a bonus, not a gate.)
+  knowable macOS DoD-#7 satisfaction.
 - **macOS smoke test: Gatekeeper quarantine + TCC `[DECIDED]`.** The smoke test runs against
   a **locally-built artifact on the same runner**, which does **NOT** receive
   `com.apple.quarantine` (that xattr is set only on *downloaded* files), so the launch needs
@@ -1673,8 +1651,9 @@ gate tooling and compile-sanity on the three-OS matrix:
    (jsdom applies no CSS/layout, §6.4.6a); contrast (both themes) runs on the live WebView
    via the **`@axe-core/webdriverio`** session in **Lane B** (§6.4.6a / §6.7.2). Engine-free,
    fast — runs every push; any jsdom-leg violation fails the lane.
-5. **Compile-sanity on the matrix:** `cargo check` / a debug `tauri build` on all
-   three legs to catch platform-specific breakage early (no full corpus run here).
+5. **Compile-sanity on the matrix:** `cargo check` / a release `tauri build` on all
+   three legs to catch platform-specific breakage early (no full corpus run here). On Linux
+   the run of §6.4.6 then goes through the window of the app just built.
 6. **`cargo audit`** (Rust, the fuzz lock included) / **`cargo deny`** (the root graph) and
    **`osv-scanner`** over `pnpm-lock.yaml`, the two pip gate-tool locks and the pinned pnpm
    (advisory + licence policy, §6.3.4). The advisory legs of this step (the Rust audit, the OSV scan
@@ -1803,8 +1782,7 @@ with **egress blocked** and **any outbound attempt fails the test**. The contrac
 outbound packets, proven per OS; the per-OS mechanism (the deny layer, the attempt log, the
 armed-window canary, the DNS leg) is the build-gates **G42** row. Per-platform tool:
 - **Linux (Lane-B leg):** run the full E2E **inside a network namespace with egress
-  blocked** — `unshare --net` (loopback only, which keeps the local WebDriver/IPC
-  loopback). Any outbound packet aborts the run.
+  blocked** — `unshare --net` (loopback only). Any outbound packet aborts the run.
   **Precondition `[DECIDED]`:** `unshare --net` requires **unprivileged user namespaces**
   (`kernel.unprivileged_userns_clone=1` / `user.max_user_namespaces>0`; on `ubuntu-24.04` also
   `kernel.apparmor_restrict_unprivileged_userns=0`, which the job sets on its own VM with
@@ -1813,47 +1791,15 @@ armed-window canary, the DNS leg) is the build-gates **G42** row. Per-platform t
   unavailable — unprivileged user namespaces are disabled on this runner") and **fails
   loud rather than silently skipping the isolation**. The leg runs directly on the hosted
   `ubuntu-24.04` runner, never inside a container (§6.1.4 runner-image assumptions).
-  **Composing the net-ns with the §6.4.6 `Xvfb` display (order-sensitive, pinned)
-  `[DECIDED]`:** WebKitGTK needs a display, so the E2E must run under **both** `xvfb-run`
-  **and** `unshare --net`. The **net-namespace wraps the entire `Xvfb`+E2E process**, and
-  loopback must be brought up inside it:
-  ```sh
-  unshare --net -- sh -c '
-    set -e
-    ip link set lo up
-    DRIVER_PORT="${DRIVER_PORT:-4444}"
-    # Xvfb must NOT open a TCP X socket inside the loopback-only net-ns: distro Xvfb
-    # packages vary on the -nolisten tcp default, and a TCP bind attempt fails here →
-    # pass it explicitly so Xvfb uses only Unix-domain sockets (otherwise intermittent
-    # CI failures when the default is "listen").
-    xvfb-run -a --server-args="-nolisten tcp" tauri-driver --port "$DRIVER_PORT" &
-    drv=$!
-    # readiness probe: wait for the WebDriver endpoint before starting the client
-    until curl -sf "http://127.0.0.1:${DRIVER_PORT}/status" >/dev/null; do sleep 0.5; done
-    run_e2e_client                        # the WebdriverIO run (§6.4.6 client binding)
-    rc=$?
-    kill "$drv" 2>/dev/null || true       # tear the backgrounded driver down
-    exit $rc
-  '
-  ```
-  (The earlier one-liner backgrounded `tauri-driver` and immediately "ran the E2E" with
-  **no readiness probe and no kill** — a race that either fails to connect or leaks the
-  driver process; the probe + explicit `kill` + propagated exit code fix both. **Port
-  `[DECIDED]`:** `tauri-driver` listens on **`4444` by default** and accepts **`--port`** to
-  override (`tauri-driver --help`); the script passes `--port "$DRIVER_PORT"` explicitly and
-  the readiness probe uses the same `${DRIVER_PORT:-4444}`, so the two can never disagree
-  whether or not the default changes.)
-  This ordering is safe because **X11 talks over a Unix-domain socket** under
-  `/tmp/.X11-unix` — a filesystem object that **survives the network-namespace isolation**
-  (only TCP/IP is namespaced) — so `Xvfb` + the WebView still get a display while **all
-  network egress is blocked**. Bringing `lo` up inside the new netns is required for the
-  local WebDriver/IPC loopback. Getting the nesting backwards (xvfb-run outside the netns,
-  or forgetting `ip link set lo up`) yields either no display or a half-isolated gate that
-  silently passes — hence the pinned form above.
+  **The net-namespace goes around the whole run `[DECIDED]`:** `unshare --net`, then
+  `ip link set lo up` (for a flow with a server of its own), then the run of §6.4.6. It
+  brings its own displays (`-nolisten tcp`) and session buses, and its two halves talk
+  through files. Unix sockets and files **survive the network-namespace isolation** (only
+  TCP/IP is namespaced), so the window comes up while **all network egress is blocked**.
 - **macOS `[DECIDED — what actually runs here]`:** macOS has **no `tauri-driver` WKWebView
   driver** (§6.4.6), so the offline gate runs the **§6.4.6 synthetic-argv smoke test** (launch
-  + argv-driven conversion + window/output/exit-0 assertions) — **NOT** the WebDriver E2E flow
-  the Linux/Windows legs run — under a **`pf` outbound-deny** profile (`pf` anchor/rule blocking
+  + argv-driven conversion + window/output/exit-0 assertions) — **NOT** the run through the
+  window — under a **`pf` outbound-deny** profile (`pf` anchor/rule blocking
   outbound to non-loopback; loading it needs `sudo`, a §6.1.4 runner-image assumption)
   **plus** the §2.11.4 packet-monitor assertion. **Acknowledged gap (§6.10 row 5):** because the
   macOS leg cannot drive the WebView, the **WebView CSP offline property on macOS is verified by
@@ -2014,7 +1960,7 @@ promises has a technical home" is **verifiable**. Each gate is marked
 | 4 | **Everything runs fully offline (whole engine set bundled, no fetch)** | §3.3 (bundle-all) · §2.11 (offline invariant) | Bundling at build (§6.1.3); offline-observability E2E with egress blocked (§6.7.3); SBOM proves no runtime-fetch component | **in-scope-gate** |
 | 5 | **Offline guarantee observably true (no network at all)** | §2.11 | Network-egress-blocked E2E run asserts zero calls (§6.7.3 / §6.4.6) | **in-scope-gate** |
 | 6 | **Basic accessibility (keyboard path + readable contrast/sizes; **screen-reader path, SSOT Principle 10**; WCAG 2.1 AA per §5.6)** | §5.6 · §5.6.1 (SR contract) · §5.10 (shortcut map) | **Automated axe-core a11y assertions (§6.4.6a)** — **ARIA-role validity + focus-order run in Lane A (jsdom, §6.7.1)**; **WCAG 2.1 AA contrast in both themes (axe: ≥4.5:1 text, ≥3:1 large text; from the pixels of a picture: ≥3:1 bars, focus rings and other UI) runs in Lane B on the `@axe-core/webdriverio` live-WebView session (§6.7.2)** — jsdom cannot compute contrast. **Text-size half (body copy ≥ `--text-base` = 16px, §5.5) is verified by the §6.6 human walkthrough** — axe-core does not measure font size (§6.4.6a). Plus the keyboard-only human walkthrough (§6.6) **and the §6.6 screen-reader smoke pass that walks the §5.6.1 SR contract** | **in-scope-gate** |
-| 7 | **Core UX flow (drag/drop+picker+keyboard → same result; reacts to type; pre-highlighted default; destination shown before convert; visible cancellable progress; end-of-batch summary; one-click open-folder/file)** | §5.2 (states) · §1.1/§1.5/§1.11/§1.12 · §7.7 (open) | E2E flow per platform (§6.4.6) + usability-floor human walkthrough (§6.6) | **in-scope-gate** |
+| 7 | **Core UX flow (drag/drop+picker+keyboard → same result; reacts to type; pre-highlighted default; destination shown before convert; visible cancellable progress; end-of-batch summary; one-click open-folder/file)** | §5.2 (states) · §1.1/§1.5/§1.11/§1.12 · §7.7 (open) | The run through the window of the built app (§6.4.6) + usability-floor human walkthrough (§6.6) | **in-scope-gate** |
 | 8 | **Unwritable/ephemeral-location fallback works** | §2.7 (per-location divert) · §2.14 (cross-volume) | Property tests on read-only/USB/network/temp locations (§6.4.2; the network-share flip at the §2.7.2 seam and on a Linux loopback filesystem); divert path in corpus runs; real macOS/Windows network shares in the §6.6 walkthrough | **in-scope-gate** |
 | 9 | **Every bundled engine's required licence text + attribution present and correct (NOTICE/third-party-licenses, backed by SBOM) — missing attribution release-blocking** | §3.7 (data) · §5.9 (display) | SBOM + NOTICE assembly + **attribution-completeness gate** (§6.3.3); blocks release | **in-scope-gate** |
 | 10 | **Name/trademark clearance completed; any rename applied across repo/LICENSE/NOTICE/branding before release** | this file (§6.9) | Clearance-record gate (§6.9.2) + scripted rename propagation + old-name grep gate (§6.9.3) | **in-scope-gate** (the *clearance check + rename*); **out-of-scope-process** (*registering* a mark) |
@@ -2026,7 +1972,7 @@ promises has a technical home" is **verifiable**. Each gate is marked
 | 16 | **Patent per-platform gaps honestly surfaced (exception 1), never silent** | §3.4 (decision) · §5.2 (UI surfacing) | Ledger marks `unavailable-per-§3.4`; release-note item (§6.5.3); UI-unavailable assertion (§6.4.3) | **in-scope-gate** (recording/surfacing); patent **decision** owned by §3.4 |
 | 17 | **Reliability-demotion (exception 2) explicit + documented, last resort** | §3.2/§04 (which pair) · this file | Ledger `demoted` state + recorded rationale + release-note item (§6.5.3) | **in-scope-gate** |
 | 18 | **Single-instance + run identity (no cross-instance temp clobber; freeze unaffected by a second launch)** | §7.1 · §2.4/§2.6 | Single-instance plugin behaviour test; per-run/instance temp-ownership + advisory-lock liveness property tests (§6.4.2) | **in-scope-gate** |
-| 19 | **Startup integrity & engine-presence (missing/corrupt engine → app-fault, not a crash)** | §7.2.3 · §2.13 | Startup-fault test: a removed/truncated bundled engine yields the plain app-fault screen, never a stack trace (§6.4.2 / §6.4.6 headed smoke) | **in-scope-gate** |
+| 19 | **Startup integrity & engine-presence (missing/corrupt engine → app-fault, not a crash)** | §7.2.3 · §2.13 | Startup-fault test: a removed/truncated bundled engine yields the plain app-fault screen, never a stack trace (§6.4.2 / the run of §6.4.6) | **in-scope-gate** |
 | 20 | **OS intake (Open-with / launch-args route through the single freeze funnel; no file-association pollution)** | §7.8 · §1.1/§2.4 | Launch-with-files E2E: the launched set reaches Confirm (3) through the mount drain, and a long walk shows Collecting (§5.4); assert no associations registered (§7.8.2) | **in-scope-gate** |
 | 21 | **Portable, no installation, no system pollution (SSOT Principle 2 — no installer/admin/elevation/registry writes/no LaunchAgent or daemon)** | §7.4/§7.8.2 (explicit negatives) · §0.10 (capabilities) · §3.4.5/§3.3 (no runtime fetch) · §7.3 (no tray/agent) | **Lane-B post-launch assertion `[DECIDED]`:** run the built app under **Procmon (Windows)** / **`fsusage`+config-dir watch (macOS)** / **`strace`/inotify (Linux)** during a conversion and assert: **no writes outside the OS config/log dir + the user's chosen output** — specifically **no registry writes** (Windows, beyond none expected), **no `LaunchAgent`/`LaunchDaemon` install** (macOS), **no system-service/unit install** (Linux), **no file-association registration** (§7.8.2). A pollution write fails the gate | **in-scope-gate** |
 | 22 | **Compressed artifact ≤ 400 MB per platform (§3.9.2 size ceiling)** | §3.9.2 (ceiling) · §3.9 (size levers) | **Artifact-size gate `[DECIDED]`:** an explicit **§6.7.2 Lane-B step** measures each platform's compressed artifact and **fails the release if any exceeds 400 MB compressed** (the §3.9.2 ceiling); recorded as a release-asset line | **in-scope-gate** |

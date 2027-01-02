@@ -1487,6 +1487,8 @@ convertia/
 ├─ third-party-licenses/           # the vendored per-component licence texts (one file per component, real copyright lines) the generated THIRD-PARTY-LICENSES.txt reads (§3.7.2 item 2, P4.57)
 ├─ supply-chain/                   # the cargo-vet audit trust store (config.toml + audits.toml; imports.lock joins at the P10 live cargo-vet run (P10.59), G18b)
 ├─ tests/                          # Rust integration + corpus harness (§6.4); guarantees property tests
+│  ├─ app-flows/                   # the flows of the run through the built app's window (§6.4.6), one file each, written to be read; every line counts for G70
+│  ├─ app-run/                     # the run itself (§6.4.6): its runner, the half laid into the app for one extra build, what it needs of each system, the faults it has to see
 │  ├─ corpus/                      # the §6.5 reliability corpus (manifest + fixtures, fills P3–P7)
 │  └─ g53-fixture/                 # the G53 NEGATIVE fixture (planted copyleft-into-core; own nested workspace, excluded from the real graph)
 │     ├─ convertia-core/           # the fixture's fake core crate
@@ -1505,7 +1507,7 @@ convertia/
 │     └─ project/                  # first-party Semgrep rules
 └─ .github/                        # CI (Lane A §6.7.1) + release (Lane B §6.7.2) workflows + dependabot; SHA-pinned actions
    ├─ ISSUE_TEMPLATE/              # issue templates
-   └─ workflows/                   # ci.yml / release.yml / scorecard.yml / secrets-history.yml / advisories.yml
+   └─ workflows/                   # ci.yml / app-run.yml / release.yml / scorecard.yml / secrets-history.yml / advisories.yml
 ```
 
 **Engine registry is a module `[DECIDED]`:** the §3.2 seam lives in
@@ -1577,7 +1579,7 @@ the corpus (§6.4) — engine bumps are best-effort posture (§3.8), not a gate.
 | Frontend | **React 19**, **TypeScript** (strict, no `any`), **Vite** (per platform CLAUDE.md, current major), **Tailwind CSS** | exact, lockfile |
 | Frontend state | **zustand** (§5.1) + the generated `bindings.ts` | exact, lockfile |
 | Package mgr | **pnpm** (`pnpm@10.34.7` class per platform standard) | pinned |
-| Test | **Vitest** (frontend) + **`vitest-axe@0.1.0`** (real npm pkg, Vitest-native `jest-axe` fork; deps `axe-core ^4.4`; Lane-A ARIA/role/focus, §6.4.6a), **cargo test** + corpus harness (§6.4), property tests for guarantees; **E2E = WebdriverIO v9** (W3C-only, `tauri-driver`-aligned) + **`@axe-core/webdriverio`** (Lane-B live-WebView contrast gate, §6.4.6/§6.4.6a) | exact, lockfile |
+| Test | **Vitest** (frontend) + **`vitest-axe@0.1.0`** (real npm pkg, Vitest-native `jest-axe` fork; deps `axe-core ^4.4`; Lane-A ARIA/role/focus, §6.4.6a), **cargo test** + corpus harness (§6.4), property tests for guarantees; **E2E = the run of §6.4.6**, our own and without a package; **`@axe-core/webdriverio`** (Lane-B live-WebView contrast gate, §6.4.6a) | exact, lockfile |
 | Engines (bundled) | FFmpeg (from source, statically linked, GPL-2.0+ build — enables x264, + libdav1d, §3.6.1/§3.8), LibreOffice, poppler, pandoc, ImageMagick (required, permissive), libvips+libheif (libde265/kvazaar/libaom/dav1d built in)+librsvg (the `librsvg` crate)+cgif — **all §3.1/§3.3 owned**; versions pinned + in the SBOM (§6.3). Ghostscript **[DECIDED: dropped v1]** (§3.1). | §3.8 best-effort |
 
 **Additional crates / plugins other sections depend on (pinned, in lockfile + SBOM):**
