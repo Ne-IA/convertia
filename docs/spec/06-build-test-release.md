@@ -1213,7 +1213,8 @@ Concrete required contents:
   CJK/RTL cell text.
 - **CSV/TSV**: comma, **semicolon (European decimal-comma)**, tab, pipe samples;
   UTF-8-BOM, UTF-16, Windows-1252; embedded-newline-in-quoted-field (RFC-4180);
-  ragged rows; a **leading `=`/`+`/`@` cell** (CSV-injection: must import as text,
+  a **`"` that wraps nothing** (the rows below it stay rows); ragged rows; a
+  **leading `=`/`+`/`@` cell** (CSV-injection: must import as text,
   never evaluate); a leading-zero value (`0123`, mis-typing-defence case).
 
 **Presentations** (`tests/corpus/presentations/`)

@@ -1462,6 +1462,7 @@ convertia/
 ├─ fuzz/                           # the `cargo-fuzz` (libFuzzer) crate — the §6.4.2/§2.12.4/G48 in-core untrusted-byte targets (P3.73); a STANDALONE `[workspace]` (its `libfuzzer-sys` dep never enters the MIT-core Cargo.lock/G53 closure/SBOM); path-deps `convertia-core`, drives ONLY `convertia_core::fuzz_api`
 │  ├─ fuzz_targets/                # per-target `#![no_main]` harnesses (detect / fs_guard_resolve_identity / fs_guard_is_safe_output / csv_tsv), each importing only `convertia_core::fuzz_api`; zip_slip (P7.50.1) + imgworker_ffi (P4.35.1) join at their boxes (check-fuzz-contract per-target dormancy)
 │  └─ corpus/                      # the libFuzzer seed corpus — the committed G16 bound-firing fixtures per target (crashes/ lands minimized crashes as the nightly finds them)
+│     ├─ csv_tsv/                  # lone_quote — marks that wrap nothing beside one that wraps: the way into the look before the §3.5.6 pass
 │     ├─ fs_guard_resolve_identity/  # nul_path · path_max_plus_1 · the 5 Windows dangerous-path class seeds (device / reserved / drive-relative / UNC / trailing — re-homed here by the 2026-07-21 P3.73 P0 ruling: the hostile-PATH classes belong to the untrusted-path fn, §2.3.1)
 │     └─ fs_guard_is_safe_output/    # nul_output_path — the §2.3.3 no-clobber verdict's OWN bound-firing seed (interior-NUL output path → its non-fallback `Err` arm; the fn's fuzz surface is no-panic + never-`Ok(Safe)`-on-unresolvable, never the Windows classes — the P3.73 P0 ruling)
 │

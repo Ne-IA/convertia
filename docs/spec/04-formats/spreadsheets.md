@@ -263,6 +263,23 @@ items — see §1.7 / §2.6).
   — **is** a record and is preserved; a leading `=`/`+`/`-`/`@` cell is **not**
   auto-executed as a formula on import (CSV-injection-safe: imported as text unless
   the user opts into formula evaluation, which v1 does **not** expose).
+- **A `"` that wraps nothing:** a `"` at the start of a cell opens a quoted cell
+  (RFC-4180). Not every program knows that, and its `"5 inch` would take the rows below
+  it into that cell. So a file is read without quoting when every row has as many cells
+  as the first, no cell of the first row begins with a `"`, and that puts more cells
+  right than it spoils:
+  - A `"` wraps nothing where text follows the next `"` that is not doubled, or where
+    there is none. Put right are its own cell and every cell that RFC-4180 would take into
+    it.
+  - Spoiled are the wrapped cells that hold a doubled `"`, for they show their marks.
+  - Such a `"` can come from quoting, too: from a program that wraps every text and forgets
+    to double the marks inside, or from a file that broke off inside a wrapped cell. It
+    surely does not where text follows the next `"` and the cell does not end with a `"`.
+    As long as no cell of the file is like that, the own cells of these marks do not count
+    as put right. Every wrapped cell then counts as spoiled, unless marks open a cell in at
+    most every second row.
+
+  A complete RFC-4180 file holds no `"` that wraps nothing, so it is always read as one.
 
 ### `TSV` — Tab-Separated Values
 
@@ -286,8 +303,8 @@ items — see §1.7 / §2.6).
   (recorded on workbook entries).
 - **Edge cases:** because the tab is the separator, a field that itself contains
   a tab **must** be quoted on export — the native engine quotes per RFC-4180
-  (this is the one real correctness trap of TSV and the engine handles it rather
-  than silently splitting the field).
+  (a real correctness trap of TSV, which the engine handles rather than silently
+  splitting the field). A `"` that wraps nothing is read as in CSV (above).
 
 ### `PDF` — (target only here; canonical entry in [documents.md](documents.md))
 

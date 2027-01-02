@@ -1622,10 +1622,14 @@ proves the structural half; a §0.11 T11 runtime check covers the rest, and the 
 
 ### 3.5.6 Native CSV/TSV engine (in-core Rust)
 
-- No subprocess; a single streamed pass: detect encoding/delimiter (spreadsheets.md
-  policy) → re-encode to UTF-8 (no BOM default) → swap delimiter → RFC-4180
-  re-quote where a field contains the new delimiter/quote/newline → write to
-  `out_tmp`. CSV-injection-safe (leading `= + - @` stay literal text). **Progress:**
+- No subprocess: detect encoding/delimiter (spreadsheets.md policy) → re-encode to
+  UTF-8 (no BOM default) → one look over the decoded text, whether the file knows
+  quoting at all (spreadsheets.md *CSV*, *A `"` that wraps nothing*) → a single
+  streamed pass: swap delimiter → RFC-4180 re-quote where a field contains the new
+  delimiter/quote/newline → write to `out_tmp`. The look copies nothing and reports
+  nothing; it asks for a cancel at every 1,024th mark or line, and below one chunk not at
+  all, like the pass (§1.7). CSV-injection-safe (leading `= + - @` stay literal text).
+  **Progress:**
   `ProgressModel::InProcessFraction` (§3.2.2) — because it streams the file, it
   **self-reports `bytes_processed / source_size`** per N-KB chunk over the §1.7
   `InProcessNative` `progress_tx: mpsc::Sender<f32>` (the §1.11 *Native CSV/TSV* row owns

@@ -1703,8 +1703,8 @@ impl From<TransformError> for ConversionErrorKind {
 pub enum TransformStatus {
     /// Every record was written and the writer flushed — the item Succeeded.
     Completed,
-    /// The cooperative cancel poll fired at a chunk boundary; the pass stopped mid-stream. The `out_tmp` holds
-    /// a partial, un-published `.part` temp discarded on drop (no atomic publish runs, §2.1/§3.2.2).
+    /// The cooperative cancel poll fired, in the look before the pass or at a chunk boundary in it. The `out_tmp`
+    /// holds an empty or partial, un-published `.part` temp discarded on drop (no atomic publish runs, §2.1/§3.2.2).
     Cancelled,
 }
 
@@ -1750,6 +1750,7 @@ const PROGRESS_CHANNEL_CAPACITY: usize = 16;
 /// preservation, §3.5.6, bound by G32 at P3.42). Output line terminator = LF (`\n`)
 /// [Build-Session-Entscheidung: P3.41] — deterministic + cross-platform (the P3.61 `sha256` determinism
 /// sub-assertion), never the RFC-4180 CRLF.
+/// A file that knows no quoting is read without it, line by line ([`knows_no_quoting`]).
 ///
 /// **Progress (§1.7/§1.11 InProcessFraction, P3.43):** the read is **whole-file-buffered** (the §1.10 preflight
 /// bounds the size), so the `bytes_processed / source_size` progress fraction is derived from the `csv` reader's
@@ -1766,6 +1767,7 @@ const PROGRESS_CHANNEL_CAPACITY: usize = 16;
 /// boundary** — the same granularity as the progress tick. On a `true` poll the pass stops mid-stream and
 /// returns [`TransformStatus::Cancelled`]; the caller drops the partial `out_tmp` (deleted on drop, §3.2.2)
 /// and reports `Cancelled` with no §2.1 publish. A completed pass returns [`TransformStatus::Completed`].
+/// The look before the pass polls too, at every 1,024th mark or line. Below one chunk neither of them does.
 pub fn csv_tsv_transform(
     source: &Path,
     target: CsvTsvTarget,
@@ -1810,12 +1812,26 @@ pub(crate) fn transform_bytes(
         DelimiterClass::Ambiguous => return Err(TransformError::AmbiguousDelimiter),
     };
 
+    // One look over the text comes first: does the file know quoting at all? It asks for a Cancel at every 1,024th
+    // mark or line, and below one chunk not at all, like the pass. After a Cancel its answer is worth nothing.
+    let (mut asked, mut cancelled) = (0_usize, false);
+    let quoting = !knows_no_quoting(&text, char::from(source_delimiter), &mut || {
+        asked += 1;
+        cancelled |=
+            text.len() >= PROGRESS_CHUNK_BYTES && asked.is_multiple_of(1024) && should_cancel();
+        cancelled
+    });
+    if cancelled {
+        return Ok(TransformStatus::Cancelled);
+    }
+
     // RFC-4180 read at the source delimiter → write at the target delimiter. `flexible(true)` on BOTH tolerates
     // a ragged field count (a real-world CSV edge, spreadsheets.md) rather than erroring; `has_headers(false)`
     // treats every record uniformly (the header row is data to re-delimit, not a schema). `ByteRecord`
     // preserves field VALUE bytes exactly (the decode above already produced valid UTF-8).
     let mut reader = csv::ReaderBuilder::new()
         .delimiter(source_delimiter)
+        .quoting(quoting)
         .has_headers(false)
         .flexible(true)
         .from_reader(text.as_bytes());
@@ -1896,6 +1912,72 @@ const fn delimiter_byte(delimiter: Delimiter) -> u8 {
         Delimiter::Tab => b'\t',
         Delimiter::Pipe => b'|',
     }
+}
+
+/// Did whoever wrote `text` know no quoting? Then a `"` at the start of a cell wraps nothing (`"5 inch`), and the
+/// RFC-4180 reader would take the rows below it into that cell, without an error. Read without quoting, a cell that
+/// somebody did wrap shows its marks. So that has to put more cells right than it spoils: spreadsheets.md, *CSV*,
+/// *A `"` that wraps nothing*. A complete RFC-4180 file never falls under it.
+///
+/// The text is a stranger's: nothing is copied, and the work grows with its size alone. At every mark and every line
+/// `stop` is asked. Once it has said yes it says so again, as a Cancel does, and the answer is worth nothing.
+fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() -> bool) -> bool {
+    // The reader skips a byte order mark that is still there, so a mark behind it opens a cell.
+    let text = text.trim_start_matches('\u{feff}');
+    let edges = ['\r', '\n', separator];
+    let cell = |text: &'a str| text.split(edges).next().unwrap_or_default().trim();
+    let separators = |line: &str| line.matches(separator).count();
+    let mut lines = text.split(['\r', '\n']);
+    let head = lines.find(|line| !line.is_empty()).unwrap_or_default();
+    if head.split(separator).any(|name| name.starts_with('"')) {
+        return false;
+    }
+    let (mut lone, mut taken, mut wrapped, mut doubled) = (0, 0, 0, 0);
+    let (mut sure, mut rest) = (false, text);
+    while let Some((before, held)) = rest.split_once('"') {
+        if stop() {
+            return false;
+        }
+        rest = held;
+        // Behind an edge it opens a cell. The text itself cannot begin with such a mark: no cell of the first row does.
+        if before.ends_with(edges) {
+            // On to the next mark that is not doubled.
+            let (mut next, mut twice) = (held.split_once('"'), false);
+            while let Some(more) = next.and_then(|(_, behind)| behind.strip_prefix('"')) {
+                if stop() {
+                    return false;
+                }
+                (next, twice) = (more.split_once('"'), true);
+            }
+            let behind = next.unwrap_or_default().1;
+            let text_follows = !cell(behind).is_empty();
+            if text_follows || next.is_none() {
+                // It wraps nothing. RFC-4180 takes every cell down to the next mark into its own; CR LF is one edge.
+                lone += 1;
+                let inside = held.get(..held.len() - behind.len()).unwrap_or_default();
+                for line in inside.split_inclusive('\n').take_while(|_| !stop()) {
+                    taken += line.matches(edges).count() - usize::from(line.ends_with("\r\n"));
+                }
+                // Sure: whoever wraps a text puts a mark at its end, too.
+                sure |= text_follows && !cell(held).ends_with('"');
+            } else {
+                wrapped += 1;
+                doubled += usize::from(twice);
+                rest = behind;
+            }
+        }
+    }
+    // Without a sure mark a program may have wrapped every text and left the marks inside as they were. Then the cell
+    // of a lone one is spoiled either way, and every wrapped cell would show its marks.
+    let put_right = if sure { lone + taken } else { taken };
+    let (mut rows, width) = (1, separators(head));
+    // The lines below the first row come last: a file without a lone mark is through before they are counted.
+    put_right > doubled
+        && lines.all(|line| {
+            rows += usize::from(!line.is_empty());
+            !stop() && (line.is_empty() || separators(line) == width)
+        })
+        && (sure || put_right > wrapped || 2 * (lone + wrapped) <= rows)
 }
 
 // ─── §3.5.6 CSV-injection literal-preservation rule — the G31/G32 reader-side check (P3.42) ─────────────
@@ -5126,7 +5208,7 @@ mod transform_tests {
         );
     }
 
-    // §6.4.1 unit (G15): the P3.44 cancel is polled ONLY at chunk boundaries (§1.7 InProcessNative sub-case). A
+    // §6.4.1 unit (G15): the pass polls the P3.44 cancel ONLY at chunk boundaries (§1.7 InProcessNative sub-case). A
     // sub-chunk source crosses no boundary, so an always-cancelling poll is NEVER reached — the near-instant
     // pass Completes (the §1.7 "cancelling keeps the files already finished" semantics: a tiny file finishes
     // before a cancel could be observed).
@@ -5286,6 +5368,252 @@ mod transform_tests {
             "a split / mangled injection cell is caught — the checker is not vacuous"
         );
     }
+
+    // ─── A `"` that wraps nothing (spreadsheets.md, *CSV*) ───────────────────────────────────────────────
+
+    /// The cells an RFC-4180 reader finds.
+    fn by_rfc4180(text: &[u8], separator: u8) -> Vec<Vec<String>> {
+        let mut reader = csv::ReaderBuilder::new()
+            .delimiter(separator)
+            .has_headers(false)
+            .flexible(true)
+            .from_reader(text);
+        let rows = reader.records().map(|row| row.expect("it is UTF-8"));
+        rows.map(|row| row.iter().map(str::to_owned).collect())
+            .collect()
+    }
+
+    /// The cells somebody finds who knows no quoting: a line is a row, a separator stands between two cells.
+    fn by_separators_alone(text: &str, separator: char) -> Vec<Vec<String>> {
+        let rows = text.split(['\r', '\n']).filter(|row| !row.is_empty());
+        rows.map(|row| row.split(separator).map(str::to_owned).collect())
+            .collect()
+    }
+
+    /// `text` converted, and the new file read by RFC-4180.
+    fn converted(text: &str, separator: char) -> Vec<Vec<String>> {
+        let target = if separator == '\t' {
+            CsvTsvTarget::Csv
+        } else {
+            CsvTsvTarget::Tsv
+        };
+        let new = transform(text.as_bytes(), target).expect("the separator is found");
+        by_rfc4180(&new, target.delimiter())
+    }
+
+    #[test]
+    fn a_lone_mark_stays_in_its_cell_and_every_row_below_it_a_row() {
+        for separator in ['\t', ';', ',', '|'] {
+            let mut lines = vec![format!("part{separator}size{separator}price")];
+            lines.extend((2..=532).map(|n| format!("part {n}{separator}{n} mm{separator}{n}")));
+            lines[31] = format!("pipe{separator}\"5 inch{separator}10");
+            let text = lines.join("\n");
+            let rows = converted(&text, separator);
+            assert_eq!(rows.len(), 532, "{separator:?}: every line is a row");
+            assert_eq!(rows[31], ["pipe", "\"5 inch", "10"], "{separator:?}");
+            assert_eq!(rows, by_separators_alone(&text, separator));
+        }
+    }
+
+    #[test]
+    fn a_mark_at_the_start_of_a_cell_wraps_it_or_not_as_the_rule_says() {
+        // `/` ends a line. True: the marks are signs like any other. False: as an RFC-4180 reader has it.
+        for (knows_no_quoting, table) in [
+            // Nothing closes the mark.
+            (true, r#"part;size/pipe;3/"inch;5/nut;4/"#),
+            (true, r#"part;size/pipe;3/nut;"5 inch/"#),
+            (true, r#"part;size/pipe;3/"inch;""/nut;4/"#),
+            // Text follows the next mark, and the cell does not end with one itself: a sure mark, nobody wraps every text.
+            (true, r#"title;no/"A;1/"B";2/"C";3/"D";4/"E";5/"#),
+            (true, r#"title;no/"A" by B;1/"C";2/"D";3/"#),
+            // It does: then it may be wrapped, by a program that wraps every text and forgets to double the marks inside.
+            (false, r#"note;no/"say "hi" to";1/Ann;2/Bob;3/"#),
+            (false, r#"title;no/"A" or "B" ;1/"C";2/"#),
+            // Without a sure mark all wrapped cells count, unless marks open a cell in at most every second row.
+            (true, r#"part;no/"A";1/"B";2/C;3/D;4/"5 inch;5/"#),
+            (false, r#"part;no/"A";1/"B";2/C;3/"5 inch;4/"#),
+            (true, r#"part;no/"A";1/"B";2/"5 inch;3/C;4/"#),
+            // Cells that hold a doubled mark are wrapped for certain: they count always.
+            (true, r#"part;no/pipe;1/"inch;2/"say ""hi""";3/"#),
+            (false, r#"part;no/"A" by B;1/"say ""hi""" ;2/"#),
+            // A mark in the first row matters where it opens a cell.
+            (true, r#"part;size in "/pipe;3/"inch;5/nut;4/"#),
+            (false, r#"part;"size"/pipe;3/"inch;5/nut;4/"#),
+            (false, r#"part;size/pipe;3/"inch;5/nut;4;x/"#),
+            // The file broke off inside of a wrapped cell; the second one comes from a program that wraps every text.
+            (false, r#"part;size/pipe;3/nut;"5 inc"#),
+            (false, r#"no;part/1;"pipe"/2;"nut"/3;"cap"/4;"say/5;hi"#),
+            // Properly wrapped: white space or the end of the file behind it, marks behind separators inside.
+            (false, r#"part;size/"pipe" ;3/nut;4/"#),
+            (false, r#"a;b;c/1;2;3/4;"5;6""#),
+            (false, r#"a;b;c/1;2;3/"4;""5"" x;""6"" y"/"#),
+            // A text of two lines, each like a row of the table: in the first and the last row, in each column.
+            (false, r#"a;b;c/"1;2;3/4";5;6/7;8;9/"#),
+            (false, r#"a;b;c/1;"2;3/4;5";6/7;8;9/"#),
+            (false, r#"a;b;c/1;2;"3/4;5;6"/7;8;9/"#),
+            (false, r#"a;b;c/7;8;9/"1;2;3/4";5;6/"#),
+            (false, r#"a;b;c/7;8;9/1;"2;3/4;5";6/"#),
+            (false, r#"a;b;c/7;8;9/1;2;"3/4;5;6"/"#),
+        ] {
+            for end in ["\n", "\r\n", "\r"] {
+                let table = table.replace('/', end);
+                let signs = by_separators_alone(&table, ';');
+                let wraps = by_rfc4180(table.as_bytes(), b';');
+                assert_ne!(signs, wraps, "{table:?}: the two readings differ");
+                let expected = if knows_no_quoting { signs } else { wraps };
+                assert_eq!(converted(&table, ';'), expected, "{table:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_second_byte_order_mark_hides_no_wrapped_cell() {
+        let text = "\u{feff}\u{feff}\"a;b\n\"\"c\"\" d;e\"\n1;2\n3;4\n";
+        assert_eq!(converted(text, ';')[0], ["a;b\n\"c\" d;e"]);
+    }
+
+    /// The drop sees the first lines alone and reads them by RFC-4180. A lone mark in the first line, or in the second
+    /// before its last cell, leaves it no two lines that agree.
+    #[test]
+    fn the_drop_and_the_engine_agree_on_a_lone_mark_in_every_place() {
+        for (line, column) in (0..30).flat_map(|line| (0..3).map(move |column| (line, column))) {
+            let mut rows: Vec<Vec<String>> = (0..30)
+                .map(|n| ["a", "b", "c"].map(|cell| format!("{cell}{n}")).to_vec())
+                .collect();
+            rows[line][column].insert(0, '"');
+            for separator in ['\t', ';', ',', '|'] {
+                let text: String = rows
+                    .iter()
+                    .map(|row| row.join(&separator.to_string()) + "\n")
+                    .collect();
+                let place = format!("{separator:?}, line {}, cell {}", line + 1, column + 1);
+                let taken = matches!(
+                    crate::detection::detect(text.as_bytes()),
+                    crate::domain::DetectionOutcome::Recognized { .. }
+                );
+                assert_eq!(taken, line > 1 || (line, column) == (1, 2), "{place}");
+                if taken {
+                    assert_eq!(converted(&text, separator), rows, "{place}");
+                } else {
+                    let declined = transform(text.as_bytes(), CsvTsvTarget::Tsv);
+                    assert!(
+                        matches!(declined, Err(TransformError::AmbiguousDelimiter)),
+                        "{place}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Complete RFC-4180 files, made where the rule looks closest: whole stretches of an even table, line breaks and marks
+    /// included, stand inside of wrapped cells, so that every line holds as many separators as the first.
+    #[test]
+    fn a_complete_rfc4180_file_is_never_taken_for_one_without_quoting() {
+        use proptest::prelude::*;
+        use proptest::test_runner::{RngAlgorithm, TestRng, TestRunner};
+
+        // A piece of text, and over how many pieces the cell goes that begins with it (0: it is not wrapped).
+        let texts = vec!["", "a", " ", "\"", "\"\"", "a\"", "\"a", "\"a\" b", "24\""];
+        let piece = (prop::sample::select(texts), 0..6_usize);
+        let table = (
+            prop::sample::select(vec!['\t', ';', ',', '|']),
+            prop::sample::select(vec!["\n", "\r\n", "\r"]),
+            2..5_usize,
+            prop::collection::vec(piece, 4..40),
+        );
+        TestRunner::new_with_rng(
+            ProptestConfig::with_cases(4096),
+            TestRng::deterministic_rng(RngAlgorithm::ChaCha),
+        )
+        .run(&table, |(separator, end, width, pieces)| {
+            let mut text = vec!["head"; width].join(&separator.to_string()) + end;
+            let mut left = 0;
+            for line in pieces.chunks_exact(width) {
+                for (column, (piece, over)) in line.iter().enumerate() {
+                    if column > 0 {
+                        text.push(separator);
+                    }
+                    if left == 0 && (*over > 0 || piece.contains('"')) {
+                        text.push('"');
+                        left = (*over).max(1);
+                    }
+                    text.push_str(&piece.replace('"', "\"\""));
+                    if left == 1 {
+                        text.push('"');
+                    }
+                    left = left.saturating_sub(1);
+                }
+                text.push_str(end);
+            }
+            if left > 0 {
+                text.push('"');
+            }
+            prop_assert!(
+                !knows_no_quoting(&text, separator, &mut || false),
+                "{text:?}"
+            );
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// A stranger's file full of marks: work that grew faster than the text would take hours here.
+    #[test]
+    fn a_text_full_of_marks_is_looked_through_in_proportion_to_its_size() {
+        for line in ["\"a;b\n", "\"\"a;b\n", "\"a\"\";b\n", "\"\"\"a;b\n"] {
+            let text = "a;b\n\"a;b\n".to_owned() + &line.repeat(4_000_000 / line.len());
+            let (done, answer) = std::sync::mpsc::channel();
+            std::thread::spawn(move || done.send(knows_no_quoting(&text, ';', &mut || false)));
+            let answer = answer.recv_timeout(Duration::from_secs(60));
+            assert_eq!(answer, Ok(true), "{line:?}: the look is through");
+        }
+    }
+
+    /// On each of its ways through the text the look asks for a Cancel, and it ends before a row is written. Below one
+    /// chunk it does not ask, like the pass.
+    #[test]
+    fn a_cancel_is_heard_in_the_look_before_a_row_is_written() {
+        use std::cell::Cell;
+
+        for (top, row, rows, questions) in [
+            // From mark to mark.
+            ("a;b\n", "1;\"2\"\n", 30_720, 30),
+            // Over the lines that a lone mark takes, then over all of them.
+            ("a;b\n1;2\n\"3;4\n", "5;6\n", 30_720, 60),
+            ("a;b\n1;2\n\"3;4\n", "5;6\n", 25_000, 0),
+            // Past doubled marks to the one that closes a cell, and over them again from mark to mark.
+            ("a;b\n1;2\n3;\"", "\"\"", 61_440, 180),
+        ] {
+            let text = top.to_owned() + &row.repeat(rows);
+            let (asked, in_the_look) = (Cell::new(0), Cell::new(None));
+            let done = transform_bytes(
+                text.as_bytes(),
+                CsvTsvTarget::Tsv,
+                io::sink(),
+                &mut |_| in_the_look.set(in_the_look.get().or(Some(asked.get()))),
+                &mut || {
+                    asked.set(asked.get() + 1);
+                    false
+                },
+            );
+            assert!(matches!(done, Ok(TransformStatus::Completed)), "{top:?}");
+            assert_eq!(in_the_look.get(), Some(questions), "{top:?}");
+
+            let mut out = Vec::new();
+            let target = CsvTsvTarget::Tsv;
+            let done =
+                transform_bytes(text.as_bytes(), target, &mut out, &mut |_| {}, &mut || true);
+            let heard = matches!(done, Ok(TransformStatus::Cancelled)) && out.is_empty();
+            assert_eq!(heard, questions > 0, "{top:?}");
+        }
+    }
+
+    #[test]
+    fn the_sample_with_lone_marks_keeps_every_row_and_every_mark() {
+        let sample = std::fs::read_to_string(crate::test_corpus::fixture("lone_quote.tsv"))
+            .expect("read the sample");
+        assert_eq!(converted(&sample, '\t'), by_separators_alone(&sample, '\t'));
+    }
 }
 
 #[cfg(test)]
@@ -5328,7 +5656,12 @@ mod csv_tsv_corpus_binding {
     /// The convertible TSV-source corpus fixtures — each backs the `TSV → CSV` pair (manifest `covers`).
     /// `tsv_as_csv.csv` is a `.csv`-named file that is CONTENT-detected as TSV (§04 CSV rule "content over
     /// name"), so it is a genuine TSV source of the reverse pair.
-    const TSV_TO_CSV: &[&str] = &["canonical.tsv", "quoted_fields.tsv", "tsv_as_csv.csv"];
+    const TSV_TO_CSV: &[&str] = &[
+        "canonical.tsv",
+        "quoted_fields.tsv",
+        "tsv_as_csv.csv",
+        "lone_quote.tsv",
+    ];
 
     /// The §3.5.6 CSV-injection cells authored in `injection.csv` (its formula column) — the leading
     /// `= + - @` four-token set plus the classic payload. The G31/G32 output-side check asserts every one
