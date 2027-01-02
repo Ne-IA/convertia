@@ -1225,12 +1225,18 @@ impl SpawnTier {
     }
 }
 
-/// The standard system dirs the Landlock read set grants (read + traverse + EXECUTE — the
-/// `AccessFs::from_read(ABI::V1)` group includes execute) so the confined decoder can launch
-/// and resolve its shared libraries + read config (`/etc/ld.so.cache`, fontconfig, locale).
-/// A dir that does not exist on the host is skipped (best-effort). §2.12.3 `[DEFER: tuning]`.
+/// What a foreign program may reach besides the system's own folders (§2.12.3).
 #[cfg(target_os = "linux")]
-const SANDBOX_READ_DIRS: [&str; 6] = ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc"];
+pub(crate) struct Reach<'a> {
+    /// The program itself: it may read its own folder and start what lies there.
+    pub(crate) program: &'a Path,
+    /// The item's working directory: the program may do there what it likes, except start something.
+    pub(crate) working_dir: &'a Path,
+    /// The one file it converts, read only.
+    pub(crate) source: Option<&'a Path>,
+    /// The one file it writes. The app has created it, so the program needs no right on the folder around it.
+    pub(crate) result: Option<&'a Path>,
+}
 
 /// The seccomp DENY-list (P4.15.3): syscalls never legitimately issued by a short-lived
 /// decoder, denied `EPERM` by the otherwise-ALLOW-by-default filter (so libvips/ffmpeg's
@@ -1264,62 +1270,62 @@ fn seccomp_denied_syscalls() -> Vec<i64> {
     denied
 }
 
-/// Build the §2.12.3 Landlock ruleset (P4.15.1) in the PARENT — this opens the path fds and
-/// allocates the ruleset fd, so ONLY the returned handle's `restrict_self()` (two async-signal-
-/// safe syscalls) runs in the pre-exec child. `BestEffort` compatibility means a pre-5.13 kernel
-/// yields a `NotEnforced` ruleset rather than an error, so the caller degrades silently. The
-/// granted set: `scratch` (full `from_all` rw incl. create — the engine's output lands here), `/dev`
-/// (`ReadFile|ReadDir|WriteFile` — read `/dev/urandom`, write `/dev/null`; NOT device-node create,
-/// which `from_all` would grant via MakeChar/MakeSock/…), `/proc` (read — the P4.15.2 net-ns leg writes
-/// `/proc/self/uid_map` in the SAME pre_exec closure BEFORE this Landlock applies, so read suffices),
-/// the engine's own bundle dir `program.parent()` (rx), and [`SANDBOX_READ_DIRS`] (rx). Everything else
-/// — the user's home + other files — is denied. A missing path is skipped (best-effort). Returns `None`
-/// only if the ruleset could not be created at all (the leg then degrades). NOTE (§2.12.3
-/// `[DEFER: tuning]`): the per-item INPUT-file grant is NOT here — see the PROFILE NOTE above (the
-/// real-engine consumer P4.37 adds it, since run_confined has no structured input path yet).
-/// [Build-Session-Entscheidung: P4.15]
+/// Build the §2.12.3 Landlock ruleset in the PARENT: it opens the path fds and allocates the ruleset fd, so only
+/// `restrict_self()` (two async-signal-safe syscalls) runs in the pre-exec child. `BestEffort` leaves out what an older
+/// kernel does not know.
+///
+/// `None` leaves the whole leg out: a rule set without a grant the program cannot work without would only refuse it its
+/// own source. A system path that is not there is skipped.
 #[cfg(target_os = "linux")]
-fn build_landlock_ruleset(program: &Path, scratch: &Path) -> Option<landlock::RulesetCreated> {
+fn build_landlock_ruleset(reach: &Reach<'_>) -> Option<landlock::RulesetCreated> {
     use landlock::{
-        Access, AccessFs, CompatLevel, Compatible, PathBeneath, PathFd, Ruleset, RulesetAttr,
-        RulesetCreatedAttr, ABI,
+        Access, AccessFs, BitFlags, CompatLevel, Compatible, PathBeneath, PathFd, Ruleset,
+        RulesetAttr, RulesetCreatedAttr, Scope, ABI,
     };
-    let abi = ABI::V1;
-    let read = AccessFs::from_read(abi);
+    let abi = ABI::V6;
     let all = AccessFs::from_all(abi);
-    // /dev needs read (/dev/urandom) + write (/dev/null) of EXISTING device files, never node-create —
-    // so read (ReadFile|ReadDir|Execute) plus WriteFile, NOT `from_all` (which adds MakeChar/MakeSock/
-    // RemoveFile/… a decoder never needs). Least-privilege over the "grant IS the enforcement" model.
-    let dev = read | AccessFs::WriteFile;
-    let mut rs = Ruleset::default()
-        // BestEffort + silent-degrade: never hard-error on an old/Landlock-off kernel.
+    let look = AccessFs::ReadFile | AccessFs::ReadDir;
+    let start = look | AccessFs::Execute;
+    // Image programs and FFmpeg read their own result again while they write it.
+    let rewrite = AccessFs::ReadFile | AccessFs::WriteFile | AccessFs::Truncate;
+    let work = all & !(AccessFs::Execute | AccessFs::MakeChar | AccessFs::MakeBlock);
+
+    let mut needed: Vec<(&Path, BitFlags<AccessFs>)> =
+        vec![(reach.working_dir, work), (reach.program.parent()?, start)];
+    needed.extend(reach.source.map(|path| (path, AccessFs::ReadFile.into())));
+    needed.extend(reach.result.map(|path| (path, rewrite)));
+    let system: [(&str, BitFlags<AccessFs>); 11] = [
+        ("/usr", start),
+        ("/lib", start),
+        ("/lib64", start),
+        ("/bin", start),
+        ("/sbin", start),
+        ("/etc", look),
+        ("/proc", look),
+        ("/dev/null", AccessFs::ReadFile | AccessFs::WriteFile),
+        ("/dev/zero", AccessFs::ReadFile.into()),
+        ("/dev/random", AccessFs::ReadFile.into()),
+        ("/dev/urandom", AccessFs::ReadFile.into()),
+    ];
+
+    let mut rules = Ruleset::default()
         .set_compatibility(CompatLevel::BestEffort)
-        // handle_access MUST declare the superset (from_all) or the rw grants are silently dropped.
         .handle_access(all)
+        .ok()?
+        .scope(Scope::from_all(abi))
         .ok()?
         .create()
         .ok()?;
-    // Add a `PathBeneath` rule for `path` (best-effort): a MISSING path (e.g. no /lib64 on a merged-usr
-    // host) is SKIPPED — the leg keeps its other grants (`Some(rs)`); a landlock `add_rule` failure with a
-    // valid fd is rare and degrades the WHOLE leg via `?` at the call site (`add_rule` consumes the ruleset
-    // by value, so a failed add cannot return the original — `.ok()` maps it to `None`).
-    let add =
-        |rs: landlock::RulesetCreated, path: &Path, access| -> Option<landlock::RulesetCreated> {
-            match PathFd::new(path) {
-                Ok(fd) => rs.add_rule(PathBeneath::new(fd, access)).ok(),
-                Err(_) => Some(rs),
-            }
-        };
-    rs = add(rs, scratch, all)?;
-    rs = add(rs, Path::new("/dev"), dev)?;
-    rs = add(rs, Path::new("/proc"), read)?;
-    if let Some(parent) = program.parent() {
-        rs = add(rs, parent, read)?;
+    for (path, access) in needed {
+        let place = PathFd::new(path).ok()?;
+        rules = rules.add_rule(PathBeneath::new(place, access)).ok()?;
     }
-    for dir in SANDBOX_READ_DIRS {
-        rs = add(rs, Path::new(dir), read)?;
+    for (path, access) in system {
+        if let Ok(place) = PathFd::new(path) {
+            rules = rules.add_rule(PathBeneath::new(place, access)).ok()?;
+        }
     }
-    Some(rs)
+    Some(rules)
 }
 
 /// Build the §2.12.3 seccomp-bpf program (P4.15.3) for `denied` in the PARENT (this allocates
@@ -1360,76 +1366,31 @@ fn build_seccomp_program() -> Option<seccompiler::BpfProgram> {
     build_seccomp_program_for(&seccomp_denied_syscalls())
 }
 
-/// Attach the §2.12.3 privilege-drop tier (P4.15) to `command` as ONE best-effort `pre_exec` closure:
-/// the network-namespace egress-deny leg (P4.15.2), the Landlock fs-restrict leg (P4.15.1) and the
-/// seccomp-bpf exec-deny leg (P4.15.3), applied IN THAT ORDER in the post-fork / pre-exec child.
-/// `crate::isolation::run_confined` calls this on the spawn's underlying `std::process::Command`
-/// (`command.as_std_mut()`), so `crate::isolation` stays unsafe-free. The Landlock ruleset fd, the seccomp
-/// BPF program and the identity uid/gid map bytes are built HERE in the PARENT and moved into the closure,
-/// which issues ONLY async-signal-safe syscalls. `program` is the engine binary (the Landlock bundle-dir
-/// grant keys on it); `scratch` is the per-run cwd (rw). BEST-EFFORT / NEVER-break: net-ns applies via
-/// `unshare` IN the single-threaded child, so a namespace-setup failure just SKIPS net-ns and the engine
-/// still runs; a `NotEnforced` Landlock ruleset or a failed `apply_filter` is swallowed to `Ok(())` — the
-/// tier is non-load-bearing and must NEVER fail the spawn. ORDER: net-ns FIRST (its `/proc/self/uid_map`
-/// write must precede Landlock, which grants `/proc` read-only), seccomp LAST (so it never gates the setup
-/// syscalls). The closure is ALWAYS installed (net-ns is always attempted). [Build-Session-Entscheidung: P4.15]
+/// Attach the §2.12.3 privilege-drop tier to `command` as one best-effort `pre_exec` closure: the network namespace, the
+/// Landlock rules and the seccomp filter, in that order in the post-fork child. A leg that fails is skipped, the program
+/// starts all the same. The rule set and the filter are built here in the parent, the child only applies them.
+///
+/// The child writes no uid map: Ubuntu's factory setting refuses it and logs each try. So the program is "nobody" on every
+/// system; its rights on files are those of the user all the same.
 #[cfg(target_os = "linux")]
-pub(crate) fn install_confinement(
-    command: &mut std::process::Command,
-    program: &Path,
-    scratch: &Path,
-) {
+pub(crate) fn install_confinement(command: &mut std::process::Command, reach: &Reach<'_>) {
     use std::os::unix::process::CommandExt;
-    // Build everything the closure needs in the PARENT (fd open, allocation, formatting) — the child only
-    // APPLIES it via syscalls. The identity uid/gid maps keep the engine's OWN uid inside the user namespace,
-    // so it can still read/write the per-run scratch (the correct realization of the §2.12.3 net-ns leg — a
-    // default `unshare --user` maps to nobody and would break scratch access).
-    let mut ruleset = build_landlock_ruleset(program, scratch);
+    let mut ruleset = build_landlock_ruleset(reach);
     let seccomp = build_seccomp_program();
-    // SAFETY: getuid/getgid are argument-less, pointer-free syscalls that cannot fail. Parent-side.
-    // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage
-    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
-    let uid_map = format!("{uid} {uid} 1\n").into_bytes();
-    let gid_map = format!("{gid} {gid} 1\n").into_bytes();
-
-    // The `pre_exec` closure runs post-fork / pre-exec in the child. Every operation is async-signal-safe:
-    //   - net-ns: raw `unshare` + `open`/`write`/`close` of static `/proc` control paths (no alloc/lock);
-    //   - Landlock `restrict_self()`: prctl(NO_NEW_PRIVS) + landlock_restrict_self — the `landlock` crate
-    //     resolves the BestEffort compat level in the PARENT at build time, so the child call neither
-    //     allocates nor logs (verified against landlock 0.4.5's ruleset.rs — the fork-safety guarantee);
-    //   - seccompiler `apply_filter()`: prctl + seccomp(SET_MODE_FILTER) on the parent-built BPF — stack-only.
-    // No heap allocation, no lock, no panic (every arm swallows to Ok); the ruleset fd, BPF program and map
-    // bytes are built in the PARENT and moved in by value, so no lock a sibling thread held across the fork
-    // can deadlock the child.
-    // SAFETY: the `pre_exec` contract (async-signal-safe only) is met per the rationale above.
+    // The closure runs post-fork / pre-exec: `unshare`, then the two system calls of Landlock's `restrict_self()` and the
+    // two of `apply_filter()`, both over what the parent built.
+    // SAFETY: only async-signal-safe system calls; it allocates nothing, takes no lock and cannot panic.
     // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage
     unsafe {
         command.pre_exec(move || {
-            // 1. net-ns (P4.15.2) FIRST — the child is single-threaded post-fork, so CLONE_NEWUSER is valid.
-            //    A FAILURE just skips (the engine still runs — never-break); the identity maps keep our uid.
-            //    Async-signal-safe raw syscalls (covered by the outer `unsafe`): unshare + open/write/close of
-            //    static NUL-terminated /proc paths + parent-built map bytes; every fd is closed; failure ignored.
-            if libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET) == 0 {
-                // setgroups=deny MUST precede gid_map for an unprivileged user namespace.
-                for (path, content) in [
-                    (&b"/proc/self/setgroups\0"[..], &b"deny"[..]),
-                    (&b"/proc/self/uid_map\0"[..], uid_map.as_slice()),
-                    (&b"/proc/self/gid_map\0"[..], gid_map.as_slice()),
-                ] {
-                    let fd = libc::open(path.as_ptr().cast::<libc::c_char>(), libc::O_WRONLY);
-                    if fd >= 0 {
-                        libc::write(fd, content.as_ptr().cast::<libc::c_void>(), content.len());
-                        libc::close(fd);
-                    }
-                }
+            // One call for both: with two, Ubuntu's factory setting refuses the second and the network stays open.
+            let _ = libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET);
+            if let Some(rules) = ruleset.take() {
+                let _ = rules.restrict_self();
             }
-            // 2. Landlock (P4.15.1) — restrict_self consumes the ruleset by value → Option::take (FnMut, once).
-            if let Some(rs) = ruleset.take() {
-                let _ = rs.restrict_self();
-            }
-            // 3. seccomp (P4.15.3) LAST — so it never gates the net-ns / Landlock setup syscalls above.
-            if let Some(prog) = &seccomp {
-                let _ = seccompiler::apply_filter(prog);
+            // Last, so that it never gates the calls above.
+            if let Some(filter) = &seccomp {
+                let _ = seccompiler::apply_filter(filter);
             }
             Ok(())
         });
@@ -3044,7 +3005,7 @@ mod lacks_atomic_publish_primitive_tests {
 mod privilege_drop_tests {
     use super::{
         build_seccomp_program_for, install_confinement, landlock_probe, seccomp_denied_syscalls,
-        seccomp_probe, DegradeReason, LegOutcome,
+        seccomp_probe, DegradeReason, LegOutcome, Reach,
     };
     use std::os::unix::process::CommandExt;
     use std::path::Path;
@@ -3061,7 +3022,13 @@ mod privilege_drop_tests {
         // nosemgrep: convertia-command-outside-isolation, convertia-command-missing-env-clear
         let mut cmd = Command::new(sh);
         cmd.arg("-c").arg(script).current_dir(scratch);
-        install_confinement(&mut cmd, sh, scratch);
+        let reach = Reach {
+            program: sh,
+            working_dir: scratch,
+            source: None,
+            result: None,
+        };
+        install_confinement(&mut cmd, &reach);
         cmd.output().expect("spawn /bin/sh")
     }
 

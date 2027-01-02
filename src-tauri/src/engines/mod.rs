@@ -628,6 +628,9 @@ pub struct Invocation {
     pub stdin: StdinPlan,
     /// The per-invocation progress model (§1.11) the §1.7 dispatch reads.
     pub progress: ProgressModel,
+    /// The one file the engine reads: the path `plan()` took. `None` at plan time, filled by §1.7 as `out_tmp` is, so no
+    /// engine can leave it out; it stays `None` for a run that reads no file. The §2.12.3 lock on Linux opens exactly it.
+    pub input: Option<PathBuf>,
     /// The publish-temp the engine writes to. **Constructed `None` at plan time and populated `Some(temp)` by
     /// §1.7 at spawn time** (the temp's owner; the 2026-07-07 plan-seam ruling) — so the spawn-time shape is
     /// `Some` for an encode, `None` for the read-only probe (§3.2.2); the §2.1 atomic publish consumes it on
@@ -1539,6 +1542,7 @@ impl Engine for NativeCsvTsvEngine {
             env: Vec::new(),
             stdin: StdinPlan::None,
             progress: ProgressModel::InProcessFraction,
+            input: None,
             out_tmp: None,
         }))
     }
@@ -2460,6 +2464,7 @@ mod tests {
             env: vec![(OsString::from("LC_ALL"), OsString::from("C"))],
             stdin: StdinPlan::None,
             progress: ProgressModel::InProcessFraction,
+            input: None,
             out_tmp: None,
         }
     }
@@ -2476,6 +2481,7 @@ mod tests {
                 env: Vec::new(),
                 stdin: StdinPlan::None,
                 progress: ProgressModel::InProcessFraction,
+                input: None,
                 out_tmp: None,
             },
             cancel: CancellationToken::new(),
@@ -2850,6 +2856,7 @@ mod tests {
                 env: Vec::new(),
                 stdin: StdinPlan::None,
                 progress: ProgressModel::InProcessFraction,
+                input: None,
                 out_tmp: Some(out_tmp),
             },
             cancel: CancellationToken::new(),
@@ -3863,6 +3870,7 @@ mod tests {
                 env: seam_min_env(),
                 stdin: StdinPlan::None,
                 progress: ProgressModel::CoarseSpawnDone,
+                input: None,
                 out_tmp: None,
             },
             cancel: CancellationToken::new(),
@@ -4489,6 +4497,7 @@ mod tests {
                 progress: ProgressModel::FfmpegKeyValue {
                     duration_us: probe.duration_us,
                 },
+                input: None,
                 out_tmp: None,
             })
         }

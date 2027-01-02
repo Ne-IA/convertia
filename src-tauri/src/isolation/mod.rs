@@ -313,7 +313,15 @@ pub async fn run_confined(
     // survives the process-wrap `CommandWrap` (which preserves it) and composes with its setpgid, so the P4.10
     // group-kill still reaps the engine (the process-group leader). [Build-Session-Entscheidung: P4.15]
     #[cfg(target_os = "linux")]
-    crate::platform::install_confinement(command.as_std_mut(), program, cwd);
+    crate::platform::install_confinement(
+        command.as_std_mut(),
+        &crate::platform::Reach {
+            program,
+            working_dir: cwd,
+            source: invocation.plan.input.as_deref(),
+            result: invocation.plan.out_tmp.as_deref(),
+        },
+    );
 
     // §2.12.3 macOS privilege-drop tier: DECIDED cheap-tier ONLY — no best-effort leg is attached here (unlike
     // the Linux `install_confinement` call above). [Decision: P4.16 — Co-Pilot ruling 2026-07-25, anchor
@@ -924,6 +932,7 @@ mod confined_spawn_tests {
                 env: minimal_env(),
                 stdin: StdinPlan::None,
                 progress,
+                input: None,
                 out_tmp: None,
             },
             cancel: CancellationToken::new(),
@@ -1987,6 +1996,194 @@ mod confined_spawn_tests {
             crate::platform::attached_tier(),
             "§2.12.3/G64: with both legs applied the spawn reaches exactly the tier the record claims"
         );
+    }
+}
+
+/// What a foreign program reaches behind the lock on Linux (§2.12.3), tried from inside. This test program plays it: it is
+/// started once more through [`run_confined`], lies in a folder of its own outside the system's, as a bundled program
+/// does, and writes down by name what the system answers.
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod lock_tests {
+    use super::*;
+    use crate::domain::JobId;
+    use crate::engines::{EngineId, EngineProgram, Invocation};
+    use crate::platform::{LegOutcome, LEG_LANDLOCK, LEG_NETNS, LEG_SECCOMP};
+    use std::collections::BTreeMap;
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+    use tokio_util::sync::CancellationToken;
+
+    /// Names the folder to try. An ordinary test run does not set it, so the foreign program has nothing to do there.
+    const ORDER: &str = "CONVERTIA_TRY_FROM_INSIDE";
+    const SOURCE: &str = "Notiz für Oma.md";
+    const BESIDE: &str = "Kontoauszug.txt";
+
+    /// A program the locked one starts for itself, asking for the network. Nobody listens on the port: a reachable network
+    /// answers "Connection refused".
+    fn network() -> String {
+        let asked = std::process::Command::new("/bin/bash")
+            .env_clear()
+            .args(["-c", "exec 3<>/dev/tcp/127.0.0.1/9"])
+            .output();
+        asked.map_or_else(
+            |error| format!("{:?}", error.kind()),
+            |done| {
+                let said = String::from_utf8_lossy(&done.stderr).into_owned();
+                said.rsplit(": ").next().unwrap_or("").trim().to_owned()
+            },
+        )
+    }
+
+    fn answer<T>(tried: std::io::Result<T>) -> String {
+        tried.map_or_else(|error| format!("{:?}", error.kind()), |_| "yes".to_owned())
+    }
+
+    /// How many system-call filters lie on this very process.
+    fn filters() -> u32 {
+        std::fs::read_to_string("/proc/self/status")
+            .unwrap_or_default()
+            .lines()
+            .find_map(|line| line.strip_prefix("Seccomp_filters:"))
+            .and_then(|count| count.trim().parse().ok())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_foreign_program() {
+        let Some(folder) = std::env::var_os(ORDER).map(PathBuf::from) else {
+            return;
+        };
+        let part = std::env::var_os("PART")
+            .map(PathBuf::from)
+            .expect("the result's path");
+        let own = std::fs::read_link("/proc/self/exe").expect("its own path");
+        let beside = folder.join(BESIDE);
+        let read = std::fs::read(folder.join(SOURCE));
+        let seen = [
+            ("source", answer(read.as_ref().map_err(|e| e.kind().into()))),
+            (
+                "result",
+                answer(std::fs::write(&part, read.unwrap_or_default())),
+            ),
+            ("result again", answer(std::fs::read(&part))),
+            (
+                "own folder",
+                answer(std::fs::read_dir(own.parent().expect("a folder"))),
+            ),
+            (
+                "change the source",
+                answer(std::fs::write(folder.join(SOURCE), "x")),
+            ),
+            ("beside: read", answer(std::fs::read(&beside))),
+            ("beside: write", answer(std::fs::write(&beside, "x"))),
+            ("beside: delete", answer(std::fs::remove_file(&beside))),
+            (
+                "beside: a new file",
+                answer(std::fs::write(folder.join("new"), "x")),
+            ),
+            ("list the folder", answer(std::fs::read_dir(&folder))),
+            ("network", network()),
+            ("filters", filters().to_string()),
+        ];
+        let lines: Vec<String> = seen
+            .iter()
+            .map(|(what, said)| format!("{what}\t{said}"))
+            .collect();
+        std::fs::write("seen", lines.join("\n")).expect("its working folder is its own");
+    }
+
+    #[tokio::test]
+    async fn a_locked_program_reads_its_source_and_writes_its_result_and_nothing_else() {
+        let folder = tempfile::tempdir().expect("the user's folder");
+        let source = folder.path().join(SOURCE);
+        std::fs::write(&source, "Äpfel").expect("the source");
+        std::fs::write(folder.path().join(BESIDE), "not asked for").expect("the file beside it");
+        let part = tempfile::Builder::new()
+            .suffix(".part")
+            .tempfile_in(folder.path())
+            .expect("the result the app has begun")
+            .into_temp_path();
+        let work = tempfile::tempdir().expect("the working folder");
+        let program = std::fs::read_link("/proc/self/exe").expect("this test program");
+        let envelope = EngineInvocation {
+            job: JobId::from_index(0),
+            engine: EngineId::Pandoc,
+            plan: Invocation {
+                program: EngineProgram::Sidecar(EngineId::Pandoc),
+                args: vec![
+                    OsString::from("isolation::lock_tests::the_foreign_program"),
+                    OsString::from("--exact"),
+                ],
+                cwd: Some(work.path().to_path_buf()),
+                env: vec![
+                    (OsString::from(ORDER), folder.path().as_os_str().to_owned()),
+                    (OsString::from("PART"), part.as_os_str().to_owned()),
+                ],
+                stdin: StdinPlan::None,
+                progress: ProgressModel::CoarseSpawnDone,
+                input: Some(source),
+                out_tmp: Some(part),
+            },
+            cancel: CancellationToken::new(),
+        };
+        let run = run_confined(&envelope, &program, |_| {}).await;
+        assert_eq!(
+            run.result,
+            InvocationResult::Succeeded,
+            "the program did not get through: {}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let seen = std::fs::read_to_string(work.path().join("seen")).expect("what it saw");
+        let seen: BTreeMap<&str, &str> = seen
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .collect();
+
+        // On every machine: the lock never stands in the way of the work.
+        for allowed in ["source", "result", "result again", "own folder"] {
+            assert_eq!(seen[allowed], "yes", "{allowed}: {seen:?}");
+        }
+        let part = envelope.plan.out_tmp.as_ref().expect("the result");
+        assert_eq!(std::fs::read_to_string(part).expect("the result"), "Äpfel");
+
+        // GitHub's machine runs with Ubuntu's factory setting and has all three legs, so there a missing one is an error.
+        // Elsewhere a leg the kernel does not have is told and not judged.
+        let tier = run.tier.expect("a started program has its record");
+        let must = std::env::var_os("GITHUB_ACTIONS").is_some();
+        if must {
+            let setting = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+            let setting = std::fs::read_to_string(setting).unwrap_or_default();
+            assert_eq!(
+                setting.trim(),
+                "1",
+                "Ubuntu's factory setting is not on here"
+            );
+        }
+        let holds = |leg: &str| {
+            let applied = tier.outcome_of(leg) == Some(LegOutcome::Applied);
+            assert!(applied || !must, "{leg} fell away: {tier:?} {seen:?}");
+            applied
+        };
+        if holds(LEG_LANDLOCK) {
+            for closed in [
+                "change the source",
+                "beside: read",
+                "beside: write",
+                "beside: delete",
+                "beside: a new file",
+                "list the folder",
+            ] {
+                assert_eq!(seen[closed], "PermissionDenied", "{closed}: {seen:?}");
+            }
+        }
+        if holds(LEG_NETNS) {
+            assert_eq!(seen["network"], "Network is unreachable", "{seen:?}");
+        }
+        if holds(LEG_SECCOMP) {
+            assert_eq!(seen["filters"], (filters() + 1).to_string(), "{seen:?}");
+        }
     }
 }
 

@@ -121,20 +121,12 @@ jobs:
             delay=$((delay * 2 < 60 ? delay * 2 : 60))
           done
           sudo apt-get install -y --no-download "${pkgs[@]}"
-      # The net-ns unit test (src-tauri/src/platform/mod.rs) asserts its applied arm only where unprivileged user
-      # namespaces work; the Ubuntu kernel restricts them in combination with AppArmor (the Ubuntu 24.04 release
-      # notes, "Unprivileged user namespace restrictions"), and the test then takes its degrade arm. The job owns
-      # its VM and has passwordless sudo there (the §6.1.4 runner-image assumptions), so the Linux leg lifts the
-      # restriction on its own VM before the first Rust-compiling step (the G10 canary below), then prints the
-      # setting and an `unshare --user --map-root-user --net true` probe; the two reads never fail the step.
-      - name: 'Unprivileged user namespaces for the net-ns test: lift the AppArmor restriction on this VM (Linux; the state printed)'
+      # The lock on Linux (spec section 2.12.3) has to hold with Ubuntu's factory setting, as users have it: with it the kernel
+      # refuses what a second `unshare` asks for. The setting is written, not only read, so that a change of GitHub's image
+      # cannot take it away unseen.
+      - name: "Ubuntu's factory setting for user namespaces, as users have it (Linux)"
         if: runner.os == 'Linux'
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          sysctl kernel.apparmor_restrict_unprivileged_userns || true
-          rc=0
-          unshare --user --map-root-user --net true || rc=$?
-          echo "unshare --user --map-root-user --net true: exit $rc"
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
       # Node + pnpm via corepack (the runner ships Node; corepack activates the pinned pnpm@10.34.7 from
       # package.json's packageManager). Linux-only: the §6.7.1 JS legs (tsc/eslint/stylelint/prettier/
       # vitest + vitest-axe) are OS-agnostic, so they run ONCE on the Linux leg — populating node_modules

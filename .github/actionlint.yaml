@@ -1,0 +1,4 @@
+# On the branch of the probe alone: the pinned actionlint does not know GitHub's image with Ubuntu 26.04 yet.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

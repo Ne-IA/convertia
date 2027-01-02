@@ -1988,11 +1988,13 @@ fn rewrite_temp_unlabelled(
 /// crate-root `clippy::wildcard_enum_match_arm` deny enforces). [Build-Session-Entscheidung: P4.9]
 fn encode_invocation_from_plan(
     plan_outcome: PlanOutcome,
+    input: &Path,
     tmp: TempPath,
     item: ItemId,
 ) -> Result<Invocation, WriteOutcome> {
     match plan_outcome {
         PlanOutcome::Encode(mut invocation) => {
+            invocation.input = Some(input.to_path_buf());
             invocation.out_tmp = Some(tmp);
             Ok(invocation)
         }
@@ -2241,7 +2243,7 @@ async fn convert_item(
     // `PlanOutcome` to the dispatch-ready encode `Invocation` (its §1.7-owned `out_tmp` populated `Some(tmp)`),
     // or the mis-routed-`Probe` failure. The two-shape contract + the P6.10 wiring live in
     // [`encode_invocation_from_plan`].
-    let invocation = match encode_invocation_from_plan(plan_outcome, tmp, item) {
+    let invocation = match encode_invocation_from_plan(plan_outcome, &input, tmp, item) {
         Ok(invocation) => invocation,
         Err(outcome) => return write_outcome_to_run(outcome),
     };
@@ -11840,6 +11842,7 @@ mod run_conversion_tests {
             env: Vec::new(),
             stdin: StdinPlan::None,
             progress: ProgressModel::InProcessFraction,
+            input: None,
             out_tmp: None,
         }
     }
@@ -11859,6 +11862,7 @@ mod run_conversion_tests {
     fn encode_invocation_from_plan_populates_out_tmp_on_a_single_step_encode() {
         let resolved = encode_invocation_from_plan(
             PlanOutcome::Encode(native_plan_invocation()),
+            Path::new("a.csv"),
             throwaway_publish_temp(),
             ItemId::from_index(0),
         )
@@ -11866,6 +11870,11 @@ mod run_conversion_tests {
         assert!(
             resolved.out_tmp.is_some(),
             "§1.7: the conductor populates out_tmp Some(tmp) on the encode (plan() returned None)"
+        );
+        assert_eq!(
+            resolved.input.as_deref(),
+            Some(Path::new("a.csv")),
+            "§2.12.3: and the one file the engine may read"
         );
     }
 
@@ -11876,6 +11885,7 @@ mod run_conversion_tests {
     fn encode_invocation_from_plan_fails_a_mis_routed_probe() {
         let outcome = encode_invocation_from_plan(
             PlanOutcome::Probe(native_plan_invocation()),
+            Path::new("a.csv"),
             throwaway_publish_temp(),
             ItemId::from_index(0),
         )

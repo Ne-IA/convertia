@@ -1,0 +1,74 @@
+# The probe of P4.121, on a branch that never lands: what the lock of the app does to a foreign program, on each Ubuntu, in each place a file
+# can lie, and which few rights a real program still does its work with. Both scripts print what they saw as text; the first judges nothing,
+# the second wants each planted break to turn a test red. The actions are those of ci.yml.
+name: probe-linux-lock
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-linux-lock-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  piece-by-piece:
+    name: piece-by-piece
+    if: startsWith(github.head_ref, 'probe/')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: The lock, the rules for files, the real programs
+        run: python3 -P .github/probe-linux-lock.py system calls rules links get-programs programs
+      - name: Where people keep their files
+        if: always()
+        run: python3 -P .github/probe-linux-lock.py get-places places
+  elsewhere:
+    name: elsewhere
+    if: startsWith(github.head_ref, 'probe/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Ubuntu as delivered, each in a machine of its own
+        run: python3 -P .github/probe-linux-lock.py get-machines delivered
+      - name: In a container, a Flatpak and a Snap
+        if: always()
+        run: python3 -P .github/probe-linux-lock.py get-around around
+  own-lock:
+    name: own-lock
+    if: startsWith(github.head_ref, 'probe/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: The tests of the app's own lock, then each planted break
+        run: python3 -P .github/probe-linux-lock-own.py
