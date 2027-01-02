@@ -1929,7 +1929,7 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
     // The reader skips a byte order mark that is still there, so a mark behind it opens a cell.
     let text = text.trim_start_matches('\u{feff}');
     let edges = ['\r', '\n', separator];
-    let blank = |sign: char| sign.is_whitespace() && !edges.contains(&sign);
+    let blank = |sign: char| sign == '"' || (sign.is_whitespace() && !edges.contains(&sign));
     let cell = |text: &'a str| text.split(edges).next().unwrap_or_default().trim();
     let separators = |line: &str| line.matches(separator).count();
     let mut lines = text.split(['\r', '\n']);
@@ -1959,8 +1959,8 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
             let (until, behind) = next.unwrap_or_default();
             rest = behind;
             let inside = held.get(..held.len() - rest.len()).unwrap_or_default();
-            // As many cells end between the two marks. An edge with nothing but white space between it and the one
-            // before it ends none: an empty cell or line is no loss, and CR LF is one end.
+            // As many cells end between the two marks. An edge with nothing but white space and marks between it and
+            // the one before it ends none: an empty cell, also as `""`, or line is no loss, and CR LF is one end.
             let ends = inside.match_indices(edges).take_while(|_| !stop());
             let cells = ends
                 .filter(|&(at, _)| {
@@ -1985,10 +1985,11 @@ fn knows_no_quoting<'a>(text: &'a str, separator: char, stop: &mut impl FnMut() 
         }
     }
     // Marks never outweigh what falls apart, and neither do as many cells: those may be the lines of one damaged text.
+    // In two columns with a comma nothing may fall apart at all: there a line like `Salem, OR` passes for a row.
     // The lines come last: a file without a lone mark is through before they are counted.
     let width = separators(head);
     back + kept > 0
-        && (torn == 0 || back > torn)
+        && (torn == 0 || (back > torn && (width, separator) != (1, ',')))
         && back + kept >= torn + shown
         && lines.all(|line| !stop() && (line.is_empty() || separators(line) == width))
 }
@@ -5467,10 +5468,11 @@ mod transform_tests {
             (false, r#"a;b/"1;2"/3;"4/5;6"#),
             (false, r#"a;b/1;"2/3;4"/"A" b;5/"C" d;6/"E" f;7/"G" h;8/"#),
             (false, r#"a;b/1;"2/3;4"/"C";5/"D;6/7;8"#),
-            // What a mark takes is no loss where nothing or white space alone stands in it: empty lines, empty cells.
+            // What a mark takes is no loss where nothing or white space and marks alone stand in it: it is empty.
             (false, r#"title;no/"A";1/"B";2/"C";3/"D;4///"#),
             (false, r#"title;no/"A";1/"B";2/"C";3/"D;/;/;/"#),
             (false, r#"title;no/"A";1/"B";2/"C";3/"D;4/ ; / ; /"#),
+            (false, r#"title;no/"A";1/"B";2/"C";3/"D;4/"";""/"";""/"#),
             // The mark that closes a lone one opens no cell of its own.
             (false, r#"a;b/"x ""y""";1/"z ""y""";2/"v;"w/3;4/5;6/7;8/"#),
             // A mark in the first row matters where it opens a cell; an empty line is no row.
@@ -5551,6 +5553,17 @@ mod transform_tests {
             let wraps = by_rfc4180(text.as_bytes(), b',');
             assert_eq!(converted(&text, ','), wraps, "{text:?}");
         }
+    }
+
+    /// In two columns with a comma a line of an address or a recipe passes for a row. So no text may fall apart there,
+    /// however many cells come back: a program that leaves the marks inside of its texts as they are hurts many of them
+    /// at once. In three columns, and with any other separator, the cells are weighed.
+    #[test]
+    fn in_two_columns_with_a_comma_no_text_falls_apart() {
+        let two = "dish,what\npie,\"jam\n8 g, salt\"\ntea,\"ice\n5 g, salt\n9 g, \"red\" tea\"\n";
+        assert_eq!(converted(two, ','), by_rfc4180(two.as_bytes(), b','));
+        let three = "a,b,c\npie,\"jam, red\n8 g, salt\",1\n\"inch,5,2\nnut,4,1\nrod,3,7\n";
+        assert_eq!(converted(three, ','), by_separators_alone(three, ','));
     }
 
     #[test]

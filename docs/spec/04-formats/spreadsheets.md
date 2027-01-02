@@ -274,21 +274,24 @@ items — see §1.7 / §2.6).
   - Every line holds as many separators as the first, those inside of marks included.
   - It does no more harm than good. Counted in cells, *back* + *kept* is at least 1 and
     at least *torn* + *shown*, and if *torn* is not 0, *back* alone is more than *torn*.
+    In a table of two columns with a comma between them *torn* has to be 0: there a line
+    like `Salem, OR` passes for a row.
 
   The four are counted at each cell that begins with a `"`, in the order in which an
   RFC-4180 reader comes to them: behind a closing `"` it goes on at the next edge. An
-  *edge* is a separator or a line end. What *stands behind* a `"` goes up to the next
-  edge or the end of the file, without the white space at its end (Unicode's).
+  *edge* is a separator or a line end, and white space is what Unicode calls so. What
+  *stands behind* a `"` goes up to the next edge or the end of the file, without the
+  white space at its end.
   - **It wraps nothing** where something stands behind the closing `"`, or where no `"`
     closes the cell. *Back* gets one for each edge between the two marks, or from the
-    opening one down to the end of the file, its last line end included: that many cells
-    would go into this one. An edge with nothing but white space between it and the one
-    before it adds none, so that an empty cell or line is no loss and CR LF is one.
-    *Kept* gets one where a `"` closes the cell, unless what stands behind the opening
-    `"` ends with a `"`, as a text does that a program has wrapped without doubling the
-    marks inside. *Shown* gets one if an edge stands right in front of the closing `"`
-    and what stands behind that one ends with a `"`: the cell that begins there looks
-    wrapped.
+    opening one down to the end of the file, its last line end included: each ends a
+    cell again that would otherwise run on. From the second on, an edge adds none if
+    nothing but white space and `"` stands between it and the one before it, so that an
+    empty line or an empty cell, also as `""`, is no loss and CR LF is one. *Kept* gets
+    one where a `"` closes the cell, unless what stands behind the opening `"` ends with
+    a `"`, as a text does that a program has wrapped without doubling the marks inside.
+    *Shown* gets one if an edge stands right in front of the closing `"` and what stands
+    behind that one ends with a `"`: the cell that begins there looks wrapped.
   - **It wraps its cell** otherwise. *Shown* gets one, for the cell would show its
     marks, or two if a doubled `"` stands in it, for only who knows quoting writes one.
     If an edge stands in it, the cell would fall apart with all it holds: for this cell
