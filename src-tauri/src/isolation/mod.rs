@@ -1640,10 +1640,11 @@ mod confined_spawn_tests {
             // drains reach EOF when the LAUNCHER exits — reaching the completed-wait arm while the descendant is
             // still sleeping. It stays in the launcher's process group (no job control) so `killpg` reaps it.
             // The launcher waits until `started.txt` exists before exiting, so the descendant has provably run
-            // (non-vacuity) before run_confined returns and the crash arm's kill fires.
+            // (non-vacuity) before run_confined returns and the crash arm's kill fires. It looks a thousand times
+            // at most: a lock that refuses the descendant its work shows as a red test, not as one without an end.
             let script = format!(
                 "( : > started.txt; sleep {}; : > alive.txt ) </dev/null >/dev/null 2>&1 &\n\
-                 until [ -f started.txt ]; do sleep 0.01; done\n\
+                 i=0; until [ -f started.txt ] || [ $i -ge 1000 ]; do sleep 0.01; i=$((i+1)); done\n\
                  exit {}",
                 DESCENDANT_LATE_MARKER_DELAY.as_secs(),
                 exit_code,
@@ -1731,6 +1732,10 @@ mod confined_spawn_tests {
             "§1.7: the run was not over yet, so the cancel is what ended it"
         );
 
+        assert!(
+            scratch.path().join("launcher.txt").exists(),
+            "non-vacuity: the helper was at work and the launcher had ended well"
+        );
         let ticks = scratch.path().join("ticks.txt");
         let written = || std::fs::metadata(&ticks).map_or(0, |ticks| ticks.len());
         // A line may have been under way when the kill came.

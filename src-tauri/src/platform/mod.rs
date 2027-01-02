@@ -1247,6 +1247,7 @@ const SANDBOX_READ_DIRS: [&str; 6] = ["/usr", "/lib", "/lib64", "/bin", "/sbin",
 fn seccomp_denied_syscalls() -> Vec<i64> {
     let mut denied = vec![
         libc::SYS_ptrace,
+        libc::SYS_pidfd_getfd, // takes an open file out of another process
         libc::SYS_process_vm_readv,
         libc::SYS_process_vm_writev,
         libc::SYS_mount,
@@ -3170,6 +3171,7 @@ mod privilege_drop_tests {
         }
         for primitive in [
             libc::SYS_ptrace,
+            libc::SYS_pidfd_getfd,
             libc::SYS_mount,
             libc::SYS_open_tree,
             libc::SYS_move_mount,
@@ -3285,7 +3287,8 @@ mod privilege_drop_tests {
     fn the_filters_refuse_by_themselves_what_landlock_lets_through() {
         use libc::{
             SYS_fcntl, SYS_fsconfig, SYS_getpid, SYS_io_uring_setup, SYS_ioctl, SYS_mount_setattr,
-            SYS_open_tree, SYS_openat, SYS_openat2, SYS_setpgid, SYS_setsid, SYS_truncate,
+            SYS_open_tree, SYS_openat, SYS_openat2, SYS_pidfd_getfd, SYS_setpgid, SYS_setsid,
+            SYS_truncate,
         };
         use std::os::{fd::AsRawFd, unix::ffi::OsStrExt};
         let folder = tempfile::tempdir().expect("a folder");
@@ -3320,6 +3323,7 @@ mod privilege_drop_tests {
                 ("a seal", no, [SYS_ioctl, open, 0x4080_6685, 0, 0]),
                 ("a lease", no, [SYS_fcntl, open, lease, 0, 0]),
                 ("a delegation", no, [SYS_fcntl, open, 1040, 0, 0]),
+                ("pidfd_getfd", no, [SYS_pidfd_getfd, -1, 0, 0, 0]),
                 ("open_tree", no, [SYS_open_tree, at, name, 0, 0]),
                 ("open_tree_attr", no, [467, at, name, 0, 0]),
                 ("fsconfig", no, [SYS_fsconfig, -1, 0, 0, 0]),
