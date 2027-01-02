@@ -190,12 +190,13 @@ pub(crate) enum OpenerOp {
 // fires and a leftover lint-expectation would be UNFULFILLED under -D warnings. The removed attribute line is
 // G70's token-scan FP over a production attribute removal, not a suppressed test assertion.
 pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -> Option<OpenerOp> {
-    let results = paths.item_outputs.values();
+    // What may be marked in a folder of the run: a new file, or else a dropped one.
+    let files = paths.item_outputs.values().chain(&paths.dropped);
     match target {
         // Folder browse: a run ROOT (§7.7.1). DivertRoot resolves only on a split-output run (§2.7.3) — else
         // the §7.7.3 refusal.
-        OpenTarget::CommonRoot => show_folder(&paths.common_root, results, OS),
-        OpenTarget::DivertRoot => show_folder(paths.divert_root.as_deref()?, results, OS),
+        OpenTarget::CommonRoot => show_folder(&paths.common_root, files, OS),
+        OpenTarget::DivertRoot => show_folder(paths.divert_root.as_deref()?, files, OS),
         // File launch: only a recorded OUTPUT file (§7.7.3 — never a source/intermediate); an unknown id does
         // not resolve. The real output PathBufs live off-wire in RunResultPaths.item_outputs (§2.10.1).
         OpenTarget::Item(id) => paths.item_outputs.get(id).cloned().map(OpenerOp::OpenPath),
@@ -208,8 +209,8 @@ pub(crate) fn resolve_open_target(target: &OpenTarget, paths: &RunResultPaths) -
 /// How something is marked in the file manager. On macOS a program of its own asks Finder: the plugin does it inside
 /// the app, where it can be called in two ways: with one of them two quick presses ended the app, with the other a
 /// Finder that hung held the window (§7.7.1). On Linux nothing comes where no file manager answers. Whoever lifts the
-/// plugin sees to it that this stays so (P4.114): a way of its own that opens the folder then would start what is only
-/// to be marked.
+/// plugin sees to it that this stays so: a way of its own that opens the folder then would start what is only to be
+/// marked.
 fn mark(path: PathBuf, os: &str) -> OpenerOp {
     match os {
         "macos" => OpenerOp::RevealInFinder(path),
@@ -220,11 +221,11 @@ fn mark(path: PathBuf, os: &str) -> OpenerOp {
 /// How a folder of the run comes to the screen without a program being started (§7.7.3), decided right before
 /// the call. `None` when no folder lies there any more: an opener would take whatever has that name now. The
 /// folder is opened where that shows a folder and nothing else. Elsewhere the file manager marks what in it leads
-/// to the first result, so that the folder's own window comes up; without a result in it the folder itself is
-/// marked, in the window above.
+/// to the first of the files, so that the folder's own window comes up; when none of them lies in it the folder itself
+/// is marked, in the window above.
 fn show_folder<'a>(
     folder: &Path,
-    results: impl IntoIterator<Item = &'a PathBuf>,
+    files: impl IntoIterator<Item = &'a PathBuf>,
     os: &str,
 ) -> Option<OpenerOp> {
     if !folder.is_absolute() || !folder.is_dir() {
@@ -242,26 +243,26 @@ fn show_folder<'a>(
     // Off macOS no link: on Linux the plugin makes a path real before it marks it, so the window of another folder
     // would come. On macOS one that leads somewhere: `open` marks the link itself, but looks through it first.
     let there = |step: &Path| (os == "macos" || !step.is_symlink()) && step.exists();
-    Some(mark(what_to_mark(folder, results, there)?, os))
+    Some(mark(what_to_mark(folder, files, there)?, os))
 }
 
-/// The first thing in the folder that leads to a result and is still there, else the folder itself. Its path tells
-/// whether a result lies in the folder: it begins with the folder as it was dropped or chosen, or as the disk spells
-/// it, which is how a copy beside its source is recorded. The disk is asked for that first step alone, never for a
-/// result further down or elsewhere: its drive may have stopped answering. After fifty steps that are gone it is not
-/// asked any more: on a slow drive each takes its time.
+/// The first thing in the folder that leads to one of the files and is still there, else the folder itself. The path
+/// of a file tells whether it lies in the folder: it begins with the folder as it was dropped or chosen, or as the
+/// disk spells it, which is how a copy beside its source is recorded. The disk is asked for that first step alone,
+/// never for a file further down or elsewhere: its drive may have stopped answering. After fifty steps that are gone
+/// it is not asked any more: on a slow drive each takes its time.
 fn what_to_mark<'a>(
     folder: &Path,
-    results: impl IntoIterator<Item = &'a PathBuf>,
+    files: impl IntoIterator<Item = &'a PathBuf>,
     there: impl Fn(&Path) -> bool,
 ) -> Option<PathBuf> {
     let real = dunce::canonicalize(folder).ok()?;
-    let leads_to = |result: &PathBuf| {
-        let inside = result.strip_prefix(folder);
-        let inside = inside.or_else(|_| result.strip_prefix(&real)).ok()?;
+    let leads_to = |file: &PathBuf| {
+        let inside = file.strip_prefix(folder);
+        let inside = inside.or_else(|_| file.strip_prefix(&real)).ok()?;
         Some(folder.join(inside.components().next()?))
     };
-    let mut steps = results.into_iter().filter_map(leads_to).take(50);
+    let mut steps = files.into_iter().filter_map(leads_to).take(50);
     let marked = steps.find(|step| there(step));
     Some(marked.unwrap_or_else(|| folder.to_path_buf()))
 }
@@ -444,6 +445,7 @@ mod c9_contract {
             divert_root: divert.map(PathBuf::from),
             item_outputs,
             item_residues: BTreeMap::new(),
+            dropped: Vec::new(),
         };
         store.retain(result, paths);
     }
@@ -782,6 +784,7 @@ mod c9_resolution {
                 .iter()
                 .map(|(i, p)| (ItemId::from_index(*i), PathBuf::from(p)))
                 .collect(),
+            dropped: Vec::new(),
         }
     }
 
@@ -832,6 +835,42 @@ mod c9_resolution {
         for target in [OpenTarget::CommonRoot, OpenTarget::DivertRoot] {
             let marked = Some(mark(result.clone(), OS));
             assert_eq!(resolve_open_target(&target, &paths), marked);
+        }
+    }
+
+    // Nothing was made there: after "Skip", when every file failed or was cancelled, or when the results went
+    // elsewhere. Marked is every folder on macOS, and on Linux one with a line break in its name.
+    #[cfg(unix)]
+    #[test]
+    fn where_nothing_was_made_the_first_dropped_file_is_marked() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path().join("a\nb");
+        std::fs::create_dir_all(folder.join("deeper")).expect("folders");
+        for file in ["a.csv", "b.tsv", "deeper/c.csv"] {
+            std::fs::write(folder.join(file), b"x").expect("a file");
+        }
+        let in_it = |names: &[&str]| -> Vec<PathBuf> {
+            names.iter().map(|name| folder.join(name)).collect()
+        };
+        for (made, dropped, marked) in [
+            (&["b.tsv"][..], &["a.csv"][..], "b.tsv"),
+            (&[], &["a.csv"], "a.csv"),
+            (&["/elsewhere/a.tsv"], &["a.csv"], "a.csv"),
+            (&["gone.tsv"], &["a.csv"], "a.csv"),
+            (&[], &["deeper/c.csv", "a.csv"], "deeper"),
+            (&[], &["gone.csv", "a.csv"], "a.csv"),
+            (&[], &["gone.csv"], ""),
+            // A chosen folder: what was dropped lies elsewhere.
+            (&[], &["/elsewhere/a.csv"], ""),
+        ] {
+            let paths = RunResultPaths {
+                item_outputs: (0..).map(ItemId::from_index).zip(in_it(made)).collect(),
+                dropped: in_it(dropped),
+                ..paths_with(&[], folder.to_str().expect("text"), None, &[])
+            };
+            let shown = resolve_open_target(&OpenTarget::CommonRoot, &paths);
+            let wanted = Some(mark(folder.join(marked), OS));
+            assert_eq!(shown, wanted, "{made:?} {dropped:?}");
         }
     }
 

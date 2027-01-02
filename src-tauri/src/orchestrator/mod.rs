@@ -1113,6 +1113,8 @@ pub fn project_run_result(
         divert_root,
         item_outputs: item_outputs.clone(),
         item_residues,
+        // No matter of the projection: `finish_run` has them.
+        dropped: Vec::new(),
     };
     // §1.12 (P3.59): assemble the §2.8.2 batch line + its §2.6.4 tail HERE, in the core — the one place that
     // holds both halves (`totals` + whether any residue survived). Computed BEFORE `cleanup_incomplete` moves
@@ -2407,6 +2409,7 @@ fn finish_run(
     scratch: RunScratch,
     on_progress: &Channel<ConversionEvent>,
     common_root: PathBuf,
+    dropped: Vec<PathBuf>,
     item_outputs: BTreeMap<ItemId, PathBuf>,
     failed_name_args: BTreeMap<ItemId, String>,
     residues: Vec<ResidueRecord>,
@@ -2431,7 +2434,7 @@ fn finish_run(
     on_progress
         .send(ConversionEvent::RunFinished(result.clone()))
         .ok();
-    results.retain(result, paths);
+    results.retain(result, RunResultPaths { dropped, ..paths });
     runs.finish(run_id);
     // §2.6.2 run-end cleanup. Its residue is deliberately DROPPED, not re-surfaced (see the doc comment): the
     // §2.6.4 honesty is per-item (already threaded above) and §1.12 `RunResult` has no run-level residue field
@@ -2525,6 +2528,9 @@ pub(crate) async fn run_conversion(
     // open-folder side.
     let common_root = common_ancestor(&frozen.frozen, &destination);
     let source_root = source_common_root(&frozen.frozen.roots);
+    // Fifty: "Open folder" asks the disk for no more (§7.7.3), and each press that waits keeps a copy of them.
+    let files = frozen.frozen.item_paths.values().take(50);
+    let dropped_files: Vec<PathBuf> = files.map(|file| file.raw_path.clone()).collect();
     let probe_name = move || crate::run::PublishTemp::probe_name(instance);
     let mut cache = LocationCache::new();
     let mut item_outputs: BTreeMap<ItemId, PathBuf> = BTreeMap::new();
@@ -2748,6 +2754,7 @@ pub(crate) async fn run_conversion(
         scratch,
         on_progress,
         common_root,
+        dropped_files,
         item_outputs,
         failed_name_args,
         residues,
@@ -2885,6 +2892,9 @@ pub struct RunResultPaths {
     /// Each cleanup-incomplete item's REAL residue `PathBuf` (§2.6.4), keyed by `ItemId` — the C9
     /// `OpenTarget::Residue(item)` reveal target.
     pub item_residues: BTreeMap<ItemId, PathBuf>,
+    /// The first fifty dropped files, as they were named. Where nothing was made in a folder one of them is marked in
+    /// it, so that its own window comes up (§7.7.1). No target names one, so none is ever opened (§7.7.3).
+    pub dropped: Vec<PathBuf>,
 }
 
 /// The retained terminal run — the wire `RunResult` (display strings) PLUS its off-wire `RunResultPaths`
@@ -3695,9 +3705,9 @@ pub fn ingest(
     // origin funnels uniformly since P3.78). [Build-Session-Entscheidung: P3.49]
     let _ = origin;
 
-    // From here on none of the paths holds a `..`, save one the system refuses: the walk fails on that one.
-    let plain = |path: PathBuf| without_dot_dot(&path).unwrap_or(path);
-    let paths: Vec<PathBuf> = paths.into_iter().map(plain).collect();
+    // From here on each path begins at the root and holds no `..`, save one the system refuses: the walk fails on it.
+    let read = |path: PathBuf| as_the_system_reads_it(&path).unwrap_or(path);
+    let paths: Vec<PathBuf> = paths.into_iter().map(read).collect();
 
     // Step 1 (§1.1, P2.64): the recursive walk. A tripped C13 token → discard the partial, not-yet-frozen set
     // (the §0.6 zero-collection `Empty`, §1.1); a fatal walk-root (the dropped root itself gone/unreadable) →
@@ -3751,17 +3761,18 @@ pub fn ingest(
     group(snapshot, instance, hints.unwrap_or_default())
 }
 
-/// `path` without a `..` in it. A terminal or a script can hand one over with it, and it must not go on into the run:
-/// the common root compares texts (§2.7.1), and an opener that reads the text can go another way than the system
-/// (§7.7.3).
+/// `path` from the root on and without a `..`. A terminal or a script can hand over another one, and it must not go on
+/// into the run: the common root compares texts (§2.7.1), an opener that reads the text can go another way than the
+/// system, and no folder is shown whose path does not begin at the root (§7.7.3).
 ///
 /// Behind an ordinary folder `..` leads to the one that stands before it in the path, so there the text alone would do.
 /// From a link the system goes up from where the link leads. So the disk is asked each time, and the folder it names
 /// keeps the typed names as far as they lead there, for the paths beside it have them too. Windows strikes `..` out of
-/// the text itself, and `absolute` is its own call for it. Where the system finds nothing at the path this is an error
-/// and nothing is struck out: what the rest of the text names is not what was typed.
-fn without_dot_dot(path: &Path) -> std::io::Result<PathBuf> {
-    if !path.components().any(|part| part == Component::ParentDir) {
+/// the text itself, and for `C:a.csv` it knows the folder one stands in on that drive: `absolute` is its own call for
+/// both. Where the system finds nothing at the path this is an error and the path stays as it is: what the rest of the
+/// text names is not what was typed.
+fn as_the_system_reads_it(path: &Path) -> std::io::Result<PathBuf> {
+    if path.is_absolute() && !path.components().any(|part| part == Component::ParentDir) {
         return Ok(path.to_path_buf());
     }
     path.symlink_metadata()?;
@@ -8979,6 +8990,7 @@ mod tests {
             divert_root: None,
             item_outputs: BTreeMap::new(),
             item_residues: BTreeMap::new(),
+            dropped: Vec::new(),
         }
     }
 
@@ -11916,7 +11928,39 @@ mod run_conversion_tests {
         assert_eq!(paths.common_root, folder, "the path C9 hands the system");
         assert_eq!(result.common_root_display, folder.to_string_lossy());
         assert!(folder.is_dir(), "a folder browse opens a folder");
+        let mut named = set.frozen.item_paths.values().map(|file| &file.raw_path);
+        assert_eq!(paths.dropped.first(), named.next());
         (result, paths)
+    }
+
+    // Whatever becomes of a run, "Open folder" can mark one of them (§7.7.1). Each press that waits keeps a copy, so
+    // fifty do.
+    #[tokio::test]
+    async fn a_run_keeps_the_first_fifty_dropped_files() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let one = vec![csv_at(dir.path(), "one/a.csv")];
+        let many = (10..61).map(|n| csv_at(dir.path(), &format!("many/{n}.csv")));
+        let many: Vec<PathBuf> = many.collect();
+        let (go, stopped) = (CancellationToken::new(), CancellationToken::new());
+        stopped.cancel();
+        let (fresh, skip) = (RerunDecision::FreshCopy, RerunDecision::Skip);
+        let d = deps();
+        let (channel, _events) = capture_channel();
+        for (files, rerun, token, totals, kept) in [
+            (&one, fresh, go.clone(), (1, 0, 0), 1),
+            (&one, skip, go, (0, 1, 0), 1),
+            (&many, fresh, stopped, (0, 0, 51), 50),
+        ] {
+            let set = dropped(files.clone());
+            let beside = ResolvedDestination::BesideSource;
+            let run = run_with_token(&d, &set, rerun, dir.path(), &channel, token, beside).await;
+            let seen = d.results.get(run).expect("the summary is retained").totals;
+            assert_eq!((seen.succeeded, seen.skipped, seen.cancelled), totals);
+            let paths = d.results.current_paths().expect("the paths are retained");
+            assert_eq!(paths.dropped, files[..kept]);
+        }
     }
 
     #[tokio::test]
@@ -12054,6 +12098,34 @@ mod run_conversion_tests {
             for result in results {
                 assert!(chosen.path().join(result).is_file(), "{result}");
             }
+        }
+    }
+
+    // `C:a.csv`, typed on Windows without its backslash, lies in the folder one stands in on that drive. Elsewhere the
+    // same without the letter. The tests run in src-tauri.
+    #[tokio::test]
+    async fn open_folder_opens_the_folder_of_a_path_that_does_not_begin_at_the_root() {
+        let Some(dir) = non_ephemeral_source_dir() else {
+            return;
+        };
+        let (whole, within) = (dir.path().to_path_buf(), dir.path().join("Kunden"));
+        for name in ["a.csv", "b.csv", "Kunden/c.csv"] {
+            csv_at(&whole, name);
+        }
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let letter = here
+            .components()
+            .filter(|part| matches!(part, Component::Prefix(_)));
+        let below = whole.strip_prefix(here).expect("it lies in src-tauri");
+        let typed = letter.collect::<PathBuf>().join(below);
+        for (files, folder) in [
+            (vec![typed.join("a.csv")], &whole),
+            (vec![typed.join("a.csv"), typed.join("b.csv")], &whole),
+            (vec![typed.join("Kunden")], &within),
+        ] {
+            let set = dropped(files);
+            let beside = ResolvedDestination::BesideSource;
+            run_and_expect_folder(&set, beside, &whole, folder).await;
         }
     }
 

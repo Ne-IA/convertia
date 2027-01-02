@@ -610,6 +610,7 @@ mod c8_contract {
             divert_root: None,
             item_outputs: BTreeMap::new(),
             item_residues: BTreeMap::new(),
+            dropped: Vec::new(),
         };
         (result, paths)
     }

@@ -498,9 +498,10 @@ reload (the exact case C8 names). **The retained record is the core-side
 strings, §0.6) **plus its off-wire path table** — the per-item real output
 `PathBuf`s, the real common/divert roots and any residue paths — which C9
 `open_path` resolves its `OpenTarget` against (§7.7.3): the wire carries only
-display strings, so the openable REAL paths live here and nowhere else. "The
-cancellation token is dropped on `RunFinished`" (above) drops only the *token*,
-**not** the `RunResult` — the result outlives the token for re-fetch.
+display strings, so the openable REAL paths live here and nowhere else. The table also
+keeps the first fifty dropped files. No target names them: they are only ever marked
+(§7.7.1). "The cancellation token is dropped on `RunFinished`" (above) drops only the
+*token*, **not** the `RunResult` — the result outlives the token for re-fetch.
 
 > **Reload-during-run is NOT a supported recovery path on macOS in v1 `[DECIDED]`.**
 > There is a **known still-open macOS Tauri crash when the WebView reloads while an async
