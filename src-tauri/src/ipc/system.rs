@@ -268,9 +268,8 @@ fn what_to_mark<'a>(
 
 /// Not on macOS, where opening starts a folder that is a program package, and no name tells which one is. On Linux
 /// not with an `AppRun` in it, which makes it a program for some file managers, not with an ending that makes it one
-/// for GNUstep's opener, nor with `..` at the end, behind which such an ending is not seen, and not with a control
-/// character or a backslash in its path: an opener script may read such a name as something else. Windows asks no
-/// script.
+/// for GNUstep's opener, and not with a control character or a backslash in its path: an opener script may read such
+/// a name as something else. Windows asks no script.
 fn opens_only_as_a_folder(folder: &Path, os: &str) -> bool {
     folder.to_str().is_some_and(|path| match os {
         "macos" => false,
@@ -280,11 +279,9 @@ fn opens_only_as_a_folder(folder: &Path, os: &str) -> bool {
             // disk does not say it.
             let look = folder.join("AppRun").symlink_metadata();
             let none = look.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
-            // The three `gopen` starts. Like there, separators at the end do not count, and no other spelling does. A
-            // `..` at the end hides such an ending, and `gopen` finds it all the same.
+            // The three `gopen` starts. Like there, separators at the end do not count, and no other spelling does.
             let ending = folder.extension().and_then(std::ffi::OsStr::to_str);
-            let program =
-                matches!(ending, Some("app" | "debug" | "profile")) || folder.ends_with("..");
+            let program = matches!(ending, Some("app" | "debug" | "profile"));
             none && !program && !path.contains(|sign: char| sign.is_control() || sign == '\\')
         }
     })
@@ -974,14 +971,6 @@ mod c9_resolution {
             ("/Kunden.app/2026", "linux", true),
             ("/a/.app/", "linux", true),
             ("/a/.x.app", "linux", false),
-            // That name seen through other ends of a path, hidden behind `..`, and two ends that only look like it.
-            ("/Kunden.app/.", "linux", false),
-            ("/Kunden.app//", "linux", false),
-            ("/Kunden.app/unten/..", "linux", false),
-            ("/Kunden.app/unten/../", "linux", false),
-            ("/Kunden.app/unten/../.", "linux", false),
-            ("/Kunden.app/../2026", "linux", true),
-            ("/Kunden..", "linux", true),
             // No name Windows can look for.
             #[cfg(unix)]
             ("/50% #1?x=1 \"a\" $(id)", "linux", true),

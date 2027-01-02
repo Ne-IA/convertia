@@ -545,7 +545,8 @@ pub struct DroppedItem {
 /// `PartialEq`+`Eq` back the projection tests. [Build-Session-Entscheidung: P3.76]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemPaths {
-    /// The path as the OS handed it at drop/pick time (the former wire `DroppedItem.raw_path`).
+    /// The path as the OS handed it at drop/pick time, a typed one without its `..` (§1.1; the former wire
+    /// `DroppedItem.raw_path`).
     pub raw_path: PathBuf,
     /// The symlink/junction/alias-resolved real path (§2.3, the former wire `DroppedItem.resolved_path`)
     /// — the §2.3.2 first-seen representative and the engine's ultimate target (the §2.4 de-dup keys on

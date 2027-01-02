@@ -106,6 +106,16 @@ fn ingest(paths: Vec<PathBuf>, origin: IntakeOrigin) -> CollectedSet;
 // request carries an origin, so the WebView never supplies one.
 ```
 
+**A path with `..` in it** comes from a terminal or a script. `ingest` strikes the `..` out
+first, the way the system reads it, so that no path of the frozen set holds one: the common root
+compares texts (§2.7.1), and an opener that reads the text can go another way than the system
+(§7.7.3). Behind an ordinary folder `..` leads to the one before it in the path, but from a link
+the system goes up from where the link leads. So the disk is asked each time, and the folder it
+names keeps the typed names as far as they lead there, for the paths beside it have them too.
+Windows strikes `..` out of the text itself, and there its own call does it. A link at the end
+stays the link. A path the system refuses stays as it was typed and fails clearly, and a path
+without `..` goes on byte for byte.
+
 ### Folder recursion (Rust-side) `[DECIDED]`
 
 A dropped/picked **folder** is expanded **recursively in Rust** — the WebView
