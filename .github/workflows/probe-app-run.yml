@@ -1,0 +1,94 @@
+# The second probe for P4.106, on a branch that never lands: does the run through the window of the built app (spec §6.4.6) turn
+# red without a fault? Ten machines play the flow `everyday` thirty times each, each time with the program that can be asked and
+# with the one users get. None of the three hundred may be red, so that it happens less than once in a hundred times.
+#
+# What else only GitHub can show comes in the same draft by itself: app-run.yml plays the breaks, for tests/app-run/ is new
+# there, and compile-sanity in ci.yml shows how long it takes. The steps are those of app-run.yml.
+name: probe-app-run
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-app-run-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rounds:
+    name: rounds ${{ matrix.machine }}
+    if: github.head_ref == 'probe/app-run-rounds' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50            # 30 for the run + 20 for its slowest retried fetch, the apt-get loop (440 + 300 + 440 s; computed by g24-net-retry.py, build-gates §0)
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Node/pnpm toolchain via corepack
+        run: corepack enable pnpm
+      - name: Tauri v2 Linux compile deps, and what the run needs of the system
+        run: |
+          apt_opts=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+          pkgs=(
+            libwebkit2gtk-4.1-dev
+            libgtk-3-dev
+            libsoup-3.0-dev
+            libjavascriptcoregtk-4.1-dev
+            libdbus-1-dev
+            dbus
+            xvfb
+            libxtst6
+            xdg-utils
+            fonts-dejavu-core
+          )
+          delay=2 deadline=
+          while :; do
+            rc=0
+            sudo timeout -k 10 120 apt-get "${apt_opts[@]}" update || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              sudo timeout -k 10 300 apt-get "${apt_opts[@]}" install -y --download-only "${pkgs[@]}" || rc=$?
+            fi
+            if [ "$rc" -eq 0 ]; then break; fi
+            deadline=${deadline:-$((SECONDS + 300))}
+            left=$((deadline - SECONDS))
+            if [ "$left" -le 0 ]; then echo "::error::apt failed with exit $rc through its retry window"; exit 1; fi
+            pause=$((delay / 2 + RANDOM % (delay / 2 + 1)))
+            if [ "$pause" -gt "$left" ]; then pause=$left; fi
+            echo "::warning::apt try failed with exit $rc (124 = a wall bound fired); retrying in ${pause}s"
+            sleep "$pause"
+            delay=$((delay * 2 < 60 ? delay * 2 : 60))
+          done
+          sudo apt-get install -y --no-download "${pkgs[@]}"
+      - name: Install JS deps (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Pre-fetch crates
+        shell: bash
+        run: |
+          delay=2 deadline=
+          until cargo fetch --locked; do
+            deadline=${deadline:-$((SECONDS + 300))}
+            left=$((deadline - SECONDS))
+            if [ "$left" -le 0 ]; then echo "::error::cargo fetch failed through its retry window"; exit 1; fi
+            pause=$((delay / 2 + RANDOM % (delay / 2 + 1)))
+            if [ "$pause" -gt "$left" ]; then pause=$left; fi
+            echo "::warning::cargo fetch failed; retrying in ${pause}s"
+            sleep "$pause"
+            delay=$((delay * 2 < 60 ? delay * 2 : 60))
+          done
+      - name: The app as users get it
+        run: |
+          pnpm build
+          pnpm tauri build --no-bundle
+      - name: Thirty rounds of the flow
+        run: python3 -P tests/app-run/run.py --flow everyday --rounds 30
